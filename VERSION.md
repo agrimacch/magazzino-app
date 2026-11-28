@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.4.1 - 2026-11-28 (PRODUZIONE)
+conto expo migliorata e nuvoletta versione
+
 ## v8.4.0 - 2026-11-28 (PRODUZIONE)
 Turnstile login + 2FA tecnici"
 
