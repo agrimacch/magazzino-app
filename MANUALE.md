@@ -780,6 +780,7 @@ git rm --cached localhost.pem localhost-key.pem
 - **v8.2.0 (nov 2026)** - Interventi esterni: **furgone per tecnico** per giorno e mezza giornata (admin e operatori), mai lo stesso furgone a due tecnici insieme, avviso ricambi sotto scorta, ricambi compatibili con i modelli scritti negli interventi, furgone nel messaggio Telegram. Script `supabase/interventi-furgoni.sql`, funzione `notifica-interventi` aggiornata.
 - **v8.3.0 (nov 2026)** - Rapportini: **diritto di uscita automatico** per comune (zone 45 / 65 &euro; IVA compresa), zone modificabili dall'admin in Dati aziendali. Script `supabase/azienda-uscita.sql`. Ordini Fornitore: **inserimento veloce** di pi&ugrave; righe insieme (es. "5 HRM1500", una per riga) nella finestra dell'ordine; ordini fatti **dal pi&ugrave; vecchio al pi&ugrave; recente** e le macchine **da ordinare in fondo**. Corretto l'avviso "aggiunta alla bozza ordine" (e quello del rapportino) che restava sempre visibile.
 - **v8.4.0 (nov 2026)** - Interventi esterni: pulsante **Crea rapportino** nella finestra del cliente: apre il rapportino del Magazzino esterno mezzi gi&agrave; compilato (cliente, indirizzo, telefono, data, tecnico, uscita).
+- **v8.4.1 (nov 2026)** - Grafica: la scheda **Conto esposizione** (Magazzino) non spagina pi&ugrave; su smartphone; la sezione Contanti si chiama **Incasso macchine**, con **Situazione** e **Movimenti** apribili e chiusi di default; nuvoletta della versione scritta "V 8.4.1" e sempre dentro lo schermo.
 - **v8.5.0 (nov 2026)** - Magazzino esterno mezzi aperto a **operatori** (tutto) e **tecnici** (cerca, quantit&agrave; in sola lettura, rapportini). Script `supabase/mezzi-ruoli.sql`, funzione `rapportini-drive` aggiornata.
 - **v8.5.1 (nov 2026)** - Logout e uscita per inattivit&agrave; chiudono **solo il browser in uso**: prima Supabase chiudeva la sessione dell'utente anche sugli altri dispositivi (altro PC, telefono), che si trovavano scollegati prima dei 60 minuti.
 - **v8.6.0 (nov 2026)** - Magazzino esterno mezzi: **Inventario** dei furgoni dal telefono (primo carico / conta), con bozza condivisa, ricambi non in elenco e conferma che aggiorna le quantit&agrave;. Script `supabase/mezzi-inventario.sql`.
@@ -866,7 +867,7 @@ Nel quaderno di Inventario Macchine e nel libro Ordini Fornitore ogni marchio ha
 
 **Iniziali:** ogni acconto e ogni saldo registrati mostrano nell'app le iniziali di chi li ha registrati (chi ha ricevuto i soldi). Sul PDF del cliente NON compaiono.
 
-**Dove:** Dashboard > Ordini > **Contanti** (admin e operatori; i tecnici no). Solo da **smartphone e tablet**: sul PC la card non c'e'.
+**Dove:** Dashboard > Ordini > **Incasso macchine** (prima si chiamava Contanti) (admin e operatori; i tecnici no). Solo da **smartphone e tablet**: sul PC la card non c'e'.
 - In alto: i **tuoi contanti** (totale e incassi), poi i contanti in mano a ciascun collega e gli ultimi passaggi.
 - Contano solo acconti e saldi in **CONTANTI** registrati da quando la sezione e' attiva.
 

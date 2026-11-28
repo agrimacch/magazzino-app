@@ -2393,7 +2393,7 @@
 .mac-esp-box.mac-esp-attiva { border-style: solid; }
 .mac-esp-box strong { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .mac-esp-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; align-items: center; }
-.mac-esp-form select, .mac-esp-form input { flex: 1 1 160px; margin: 0; width: auto; }
+.mac-esp-form select, .mac-esp-form input { flex: 1 1 160px; margin: 0; width: auto; min-width: 0; max-width: 100%; }   /* v8.4.1: min-width 0, altrimenti la tendina si allarga quanto il nome piu' lungo e su telefono spagina */
 .mac-esp-form button { width: auto; margin: 0; }
 .mac-esp-azioni { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .mac-esp-azioni button { width: auto; margin: 0; }
@@ -2412,3 +2412,12 @@
 .mac-esp-nome small { color: #6b7280; }
 .mac-esp-dal { font-size: 12px; color: #854d0e; white-space: nowrap; }
 .mac-esp-riga .mac-esp-azioni { margin-top: 0; }
+
+
+/* v8.4.1: Conto esposizione su smartphone - campi a tutta larghezza, testo 16px (sotto i 16px iPhone fa lo zoom quando tocchi il campo) */
+@media (max-width: 768px) {
+    .mac-esp-form select, .mac-esp-form input { flex-basis: 100%; font-size: 16px; }
+    .mac-esp-form button { width: 100%; }
+    .mac-esp-nome { flex-basis: 100%; }
+    .mac-esp-coll-az { margin-left: 0; }
+}

@@ -155,6 +155,10 @@ header {
     font-weight: 600;
     z-index: 999;
     box-shadow: 0 2px 8px rgba(22, 163, 74, 0.3);
+    white-space: nowrap;
+    /* v8.4.1: su iPhone resta dentro lo schermo (bordi arrotondati e barra in basso) */
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
 }
 
 /* ============================================ */

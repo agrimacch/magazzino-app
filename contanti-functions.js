@@ -16,7 +16,10 @@ const CONT_PREFISSO_QR = 'AGRICASH:';
 const CONT_LIB_QR = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
 
 let contIncassi = [];        // contanti_incassi non versati e non spariti
-let contPassaggi = [];       // ultimi passaggi
+let contPassaggi = [];       // ultimi passaggi (blocco Movimenti)
+const contBlocchiAperti = { situazione: false, movimenti: false };   // v8.4.1: Situazione e Movimenti chiusi di default
+
+function contBlocco(nome, aperto) { contBlocchiAperti[nome] = !!aperto; }
 let contOrdini = {};         // ordine_id -> { numero, anno, cliente }
 let contSel = new Set();     // miei incassi scelti per il QR / versamento
 let contQr = null;           // QR mostrato: { token, scade, timer, poll }
@@ -69,12 +72,12 @@ function contErrore(err, cosa) {
     const m = String((err && err.message) || err || '');
     const manca = /contanti_|function .* does not exist|schema cache/i.test(m)
         ? '<br><br>Esegui su Supabase gli script <strong>supabase/ordini-incasso.sql</strong> e <strong>supabase/contanti-setup.sql</strong>.' : '';
-    if (typeof showCustomAlert === 'function') showCustomAlert(contEsc(m) + manca, 'Contanti', '&#10060;');
+    if (typeof showCustomAlert === 'function') showCustomAlert(contEsc(m) + manca, 'Incasso macchine', '&#10060;');
 }
 
 function contToast(html) {
     if (typeof cartToast === 'function') { cartToast(html); return; }
-    if (typeof showCustomAlert === 'function') showCustomAlert(html, 'Contanti', '&#10004;');
+    if (typeof showCustomAlert === 'function') showCustomAlert(html, 'Incasso macchine', '&#10004;');
 }
 
 // ---------- Caricamento ----------
@@ -108,7 +111,7 @@ async function openContanti() {
     try {
         await contCarica();
     } catch (err) {
-        if (box) box.innerHTML = '<p class="cont-vuoto">&#10060; Contanti non caricati. Hai eseguito su Supabase <strong>supabase/ordini-incasso.sql</strong> e <strong>supabase/contanti-setup.sql</strong>?</p>';
+        if (box) box.innerHTML = '<p class="cont-vuoto">&#10060; Incassi non caricati. Hai eseguito su Supabase <strong>supabase/ordini-incasso.sql</strong> e <strong>supabase/contanti-setup.sql</strong>?</p>';
         console.error('Contanti - caricamento:', err);
         return;
     }
@@ -158,7 +161,8 @@ function contRender() {
                 '</label>').join('') + '</div>'
             : '<p class="cont-vuoto">Non hai contanti in mano.</p>') +
 
-        '<h3 class="cont-tit">&#128101; Contanti in giro</h3>' +
+        '<details class="cont-blocco"' + (contBlocchiAperti.situazione ? ' open' : '') + ' ontoggle="contBlocco(\'situazione\', this.open)">' +
+        '<summary class="cont-tit">&#128101; Situazione <small>' + contEuro(contSomma(contIncassi)) + '</small></summary>' +
         (persone.length
             ? '<div class="cont-persone">' + persone.map(k =>
                 '<details class="cont-persona"' + (k === contMe() ? ' open' : '') + '>' +
@@ -168,8 +172,10 @@ function contRender() {
                         '<span class="cont-inc-testo">' + contTestoIncasso(i) + '</span><strong class="cont-inc-euro">' + contEuro(i.importo) + '</strong></div>').join('') +
                 '</details>').join('') + '</div>'
             : '<p class="cont-vuoto">Nessun contante da versare.</p>') +
+        '</details>' +
 
-        '<h3 class="cont-tit">&#128260; Ultimi passaggi</h3>' +
+        '<details class="cont-blocco"' + (contBlocchiAperti.movimenti ? ' open' : '') + ' ontoggle="contBlocco(\'movimenti\', this.open)">' +
+        '<summary class="cont-tit">&#128260; Movimenti</summary>' +
         (contPassaggi.length
             ? '<div class="cont-passaggi">' + contPassaggi.map(p =>
                 '<div class="cont-pass' + (p.tipo === 'VERSATO' ? ' cont-pass-versato' : '') + '">' +
@@ -179,8 +185,7 @@ function contRender() {
                     '<strong>' + contEuro(p.importo) + '</strong>' +
                 '</div>').join('') + '</div>'
             : '<p class="cont-vuoto">Nessun passaggio.</p>') +
-        '<p class="cont-aiuto">Contano gli acconti e i saldi in <strong>contanti</strong> registrati da quando la sezione &#232; attiva. ' +
-            'I soldi passano a un collega solo quando lui legge il QR e preme &quot;Ricevo&quot;.</p>';
+        '</details>';
 }
 
 function contScegli(id, si) {
@@ -225,7 +230,7 @@ function contMostraQr(token, importo, scade, n) {
         '<div class="cont-qr-euro">' + contEuro(importo) + '</div>' +
         '<div class="cont-qr-n">' + n + (n === 1 ? ' incasso' : ' incassi') + '</div>' +
         '<div class="cont-qr-img">' + qr.createSvgTag(8, 2) + '</div>' +
-        '<div class="cont-qr-aiuto">Fai leggere questo QR a chi riceve i soldi<br>(Contanti &#10140; <strong>Ricevo contanti</strong>)</div>' +
+        '<div class="cont-qr-aiuto">Fai leggere questo QR a chi riceve i soldi<br>(Incasso macchine &#10140; <strong>Ricevo contanti</strong>)</div>' +
         '<div id="cont-qr-tempo" class="cont-qr-tempo"></div>';
     document.getElementById('cont-qr-modal').classList.remove('hidden');
     contQr = { token: token, scade: scade, timer: null, poll: null };

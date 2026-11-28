@@ -100,3 +100,12 @@
     .cont-pulsanti button { flex: 1 1 100%; }
     .cont-mio-tot { font-size: 30px; }
 }
+
+
+/* v8.4.1: Situazione e Movimenti apribili (chiusi di default) */
+.cont-blocco { margin-top: 18px; border-top: 1px solid #e5e7eb; }
+.cont-blocco > summary.cont-tit { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 0 10px; cursor: pointer; list-style: none; user-select: none; }
+.cont-blocco > summary.cont-tit::-webkit-details-marker { display: none; }
+.cont-blocco > summary.cont-tit::after { content: "\25B8"; margin-left: auto; color: #9ca3af; font-size: 14px; }
+.cont-blocco[open] > summary.cont-tit::after { content: "\25BE"; }
+.cont-blocco > summary.cont-tit small { color: #6b7280; font-size: 13px; font-weight: 600; }

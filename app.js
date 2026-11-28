@@ -3178,6 +3178,14 @@ function aggConfrontaVersioni(a, b) {
     return 0;
 }
 
+// v8.4.1: la nuvoletta mostra "V 8.4.1". Nel file resta scritto "v8.4.1" perche' update-version.sh e il controllo
+// degli aggiornamenti (anche quello delle versioni vecchie gia' aperte sui telefoni) cercano proprio quel testo.
+(function versioneLeggibile() {
+    const b = document.querySelector('.version-badge');
+    const m = b ? b.textContent.match(/([0-9]+(?:\.[0-9]+)*)/) : null;
+    if (m) b.textContent = 'V ' + m[1];
+})();
+
 async function aggLeggiVersionePubblicata() {
     const indirizzo = location.href.split('#')[0].split('?')[0];
     const risposta = await fetch(indirizzo + '?controllo-versione=' + Date.now(), { cache: 'no-store' });
