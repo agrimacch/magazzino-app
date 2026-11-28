@@ -110,8 +110,15 @@ La sezione **Vendite** &egrave; visibile ad admin e operatori. La sezione **Tecn
 ### 3.4 Password dimenticata
 Chiedi a un admin di reimpostarla da Gestione Utenti oppure dal pannello Supabase (Authentication &rarr; Users).
 
-### 3.5 Verifica in due passaggi per admin e operatori (v7.9, operatori dalla v7.9.1)
-- Dopo email e password, **admin e operatori** scrivono anche il **codice di 6 cifre** dell'app **Authenticator** del telefono (Google Authenticator o Microsoft Authenticator). I tecnici no (si cambia in `MFA_RUOLI_OBBLIGATORI`).
+### 3.4b Controllo anti-robot Cloudflare Turnstile (v8.4.0)
+- Nel **login** e in **Gestione Utenti &gt; Aggiungi Nuovo Utente** c'&egrave; il riquadro di verifica di Cloudflare: prima di premere il pulsante deve comparire la spunta verde (di solito da sola, in un paio di secondi).
+- Account Cloudflare **dell'azienda** (separato da quello di chi gestisce il sito agrimacch.it): Turnstile &gt; widget `AGRIDESK login`, hostname `magazzino.agrimacch.it` e `localhost`, modalit&agrave; Gestita.
+- Chiave **pubblica** del sito in `app.js` (`TURNSTILE_SITEKEY`). Chiave **segreta** solo in Supabase: Authentication &gt; Bot and Abuse Protection &gt; CAPTCHA (Turnstile).
+- Con il CAPTCHA attivo in Supabase, login e creazione utenti senza spunta vengono rifiutati. Se il riquadro non compare (rete, blocco pubblicit&agrave;): ricaricare la pagina. Emergenza: in Supabase si spegne l'interruttore del CAPTCHA e si entra come prima.
+- Prove dal telefono sul server HTTPS locale (indirizzo IP del Mac) non passano la verifica: provare da `https://localhost` sul Mac o direttamente online.
+
+### 3.5 Verifica in due passaggi per tutti (v7.9, operatori dalla v7.9.1, tecnici dalla v8.5.0)
+- Dopo email e password, **admin, operatori e tecnici** scrivono anche il **codice di 6 cifre** dell'app **Authenticator** del telefono (Google Authenticator o Microsoft Authenticator). I ruoli obbligati sono in `MFA_RUOLI_OBBLIGATORI` (`app.js`). Al primo accesso chi non l'ha ancora attivata inquadra il QR.
 - **Prima volta**: l'app mostra un **codice QR**; si inquadra con l'app Authenticator (tasto +) e si scrive il codice che compare per AGRIDESK. Finch&eacute; non &egrave; attivata non si entra (si pu&ograve; solo uscire). Ognuno la attiva sul **proprio** telefono.
 - La sessione verificata resta valida come le altre (non chiede il codice a ogni apertura, solo a ogni nuovo accesso).
 - Funziona con l'MFA di Supabase (TOTP, attivo di default: Authentication &rarr; Multi-Factor). Codice: `mfaPoiEntra`, `mfaControlla`, `mfaChiediCodice`, `mfaAttiva` in `app.js` (`MFA_RUOLI_OBBLIGATORI`), finestra `mfa-modal`.

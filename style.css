@@ -2256,3 +2256,12 @@ button, input, textarea, select, label, span, div, td, th, p, h1, h2, h3, h4 {
 .inatt-avviso.hidden {
     display: none;
 }
+
+
+/* v8.4.0: riquadro Cloudflare Turnstile (login e nuovo utente). Nessun z-index: sta nel flusso del form, sotto ai modali */
+.ts-box {
+    display: flex;
+    justify-content: center;
+    min-height: 65px;
+    margin: 12px 0 16px;
+}

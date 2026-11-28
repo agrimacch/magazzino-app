@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.4.0 - 2026-11-28 (PRODUZIONE)
+Turnstile login + 2FA tecnici"
+
 ## v8.3.8 - 2026-11-28 (PRODUZIONE)
 ok netti prest
 

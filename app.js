@@ -11,7 +11,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // ========================================
 // VARIABILI GLOBALI
 // ========================================
-const CURRENT_VERSION = '8.3.8';
+const CURRENT_VERSION = '8.4.0';
 const SHOW_WHATS_NEW_POPUP = false;
 
 let currentUser = null;
@@ -430,13 +430,13 @@ function inattAvvia() {
 }
 
 // ========================================
-// VERIFICA IN DUE PASSAGGI (v7.9) - obbligatoria per admin e operatori (v7.9.1)
+// VERIFICA IN DUE PASSAGGI (v7.9) - obbligatoria per admin e operatori (v7.9.1) e tecnici (v8.4.0)
 // Supabase Auth MFA (codice di 6 cifre dall'app Authenticator del telefono, TOTP).
 // Dopo email e password: chi ha la verifica attiva scrive il codice; un admin che non l'ha ancora attivata
 // (o un operatore) deve attivarla (QR da inquadrare) prima di entrare. Recupero (telefono perso): in Supabase si cancella
 // il fattore dell'utente (vedi MANUALE, sezione 3.5).
 // ========================================
-const MFA_RUOLI_OBBLIGATORI = ['admin', 'operatore'];   // v7.9.1: anche gli operatori (i tecnici no)
+const MFA_RUOLI_OBBLIGATORI = ['admin', 'operatore', 'tecnico'];   // v7.9.1 operatori, v8.4.0 anche i tecnici
 let mfaInCorso = null;
 
 // Prima di mostrare l'app: controlla la verifica in due passaggi
@@ -1053,6 +1053,7 @@ function openSection(sectionName) {
         setTimeout(() => initScanner(), 100);
     } else if (sectionName === 'utenti') {
         renderUsersList();
+        tsMostra('newuser-turnstile');
     } else if (sectionName === 'azienda') {
         if (typeof openDatiAzienda === 'function') openDatiAzienda();
     } else if (sectionName === 'magazzino') {
@@ -1211,6 +1212,59 @@ function switchTab(tabName, sectionPrefix) {
 }
 
 // ========================================
+// CLOUDFLARE TURNSTILE (v8.4.0) - controllo anti-robot
+// Il riquadro "Verifica" compare nel login e in "Aggiungi Nuovo Utente". Il "visto" (token) passa a Supabase
+// come captchaToken: quando in Supabase (Authentication > Bot and Abuse Protection) il CAPTCHA e' attivo,
+// senza visto login e creazione utenti vengono rifiutati. Il visto vale una volta sola: dopo ogni tentativo si rinnova.
+// La chiave qui sotto e' quella PUBBLICA del sito (la segreta sta solo in Supabase).
+// ========================================
+const TURNSTILE_SITEKEY = '0x4AAAAAAGXUUTvg6s7HuM6e';
+const tsWidget = {};
+const tsToken = {};
+
+// Chiamata dallo script di Cloudflare quando e' caricato (onload=tsCaricato in index.html)
+function tsCaricato() {
+    tsMostra('login-turnstile');
+    if (currentSection === 'utenti') tsMostra('newuser-turnstile');
+}
+
+function tsMostra(idBox) {
+    if (!window.turnstile || !document.getElementById(idBox)) return;
+    if (tsWidget[idBox] !== undefined) return;
+    tsWidget[idBox] = window.turnstile.render('#' + idBox, {
+        sitekey: TURNSTILE_SITEKEY,
+        language: 'it',
+        theme: 'light',   // sempre bianco, anche col Mac in modalita' scura
+        callback: (t) => { tsToken[idBox] = t; },
+        'expired-callback': () => { tsToken[idBox] = null; },
+        'error-callback': () => { tsToken[idBox] = null; }
+    });
+}
+
+function tsPrendi(idBox) {
+    return tsToken[idBox] || null;
+}
+
+function tsRinnova(idBox) {
+    tsToken[idBox] = null;
+    if (window.turnstile && tsWidget[idBox] !== undefined) {
+        try { window.turnstile.reset(tsWidget[idBox]); } catch (e) { console.warn('Turnstile reset:', e); }
+    }
+}
+
+// Se lo script di Cloudflare e' arrivato prima di app.js, il suo onload non trovava ancora tsCaricato
+if (window.turnstile) setTimeout(tsCaricato, 0);
+
+async function tsAvvisoAttendi(idBox) {
+    if (!window.turnstile) {
+        await showCustomAlert('Il controllo di sicurezza non si &egrave; caricato. Controlla la connessione e ricarica la pagina.', 'Verifica', '&#128274;');
+    } else {
+        tsMostra(idBox);
+        await showCustomAlert('Attendi che il riquadro di verifica mostri la spunta verde, poi riprova.', 'Verifica', '&#128274;');
+    }
+}
+
+// ========================================
 // AUTENTICAZIONE
 // ========================================
 async function handleLogin(e) {
@@ -1218,11 +1272,20 @@ async function handleLogin(e) {
     const email = document.getElementById('login-email').value;
     const password = document.getElementById('login-password').value;
     const rememberMe = document.getElementById('remember-me').checked;
+
+    // v8.4.0: visto di Cloudflare Turnstile
+    const captchaToken = tsPrendi('login-turnstile');
+    if (!captchaToken) {
+        await tsAvvisoAttendi('login-turnstile');
+        return;
+    }
     
     const { data, error } = await supabaseClient.auth.signInWithPassword({
         email,
-        password
+        password,
+        options: { captchaToken }
     });
+    tsRinnova('login-turnstile');   // il visto vale una volta sola
     
     if (error) {
         await showCustomAlert('Errore login: ' + error.message, 'Errore', '&#10060;');
@@ -2681,10 +2744,19 @@ async function handleNewUserForm(e) {
         const adminEmail = adminSession.user.email;
         const adminRefreshToken = adminSession.refresh_token;
         
+        // v8.4.0: visto di Cloudflare Turnstile
+        const captchaToken = tsPrendi('newuser-turnstile');
+        if (!captchaToken) {
+            await tsAvvisoAttendi('newuser-turnstile');
+            return;
+        }
+
         const { data: authData, error: authError } = await supabaseClient.auth.signUp({
             email,
-            password
+            password,
+            options: { captchaToken }
         });
+        tsRinnova('newuser-turnstile');   // il visto vale una volta sola
         
         if (authError) {
             await showCustomAlert('Errore creazione utente:<br>' + authError.message, 'Errore', '&#10060;');
