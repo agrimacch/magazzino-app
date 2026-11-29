@@ -105,7 +105,7 @@ function inviaSettimana(giorno) {
   const j = chiama({ azione: 'settimana', dal: giorno });
   const r = j.report;
   controllaDestinatari(j.destinatari);
-  const file = creaFile(r.nomeFile, function (ss) { foglioSettimana(ss, r, j.azienda); });
+  const file = creaFile(r.nomeFile, function (ss) { return foglioSettimana(ss, r, j.azienda); });
   const righeTot = r.totaliMetodo.filter(function (m) { return m.totale > 0; }).map(function (m) {
     return rigaMail(m.metodo, euro(m.totale));
   }).join('');
@@ -121,7 +121,7 @@ function inviaMese(anno, mese) {
   const j = chiama({ azione: 'mese', anno: anno, mese: mese });
   const r = j.report;
   controllaDestinatari(j.destinatari);
-  const file = creaFile(r.nomeFile, function (ss) { foglioMese(ss, r, j.azienda); });
+  const file = creaFile(r.nomeFile, function (ss) { return foglioMese(ss, r, j.azienda); });
   const righe = r.righe.map(function (x) {
     return rigaMail(x.operatore + ' <span style="color:' + GRIGIO + '">(' + x.ordini + (x.ordini === 1 ? ' ordine, ' : ' ordini, ') + x.macchine + (x.macchine === 1 ? ' macchina)' : ' macchine)') + '</span>', euro(x.totale));
   }).join('');
@@ -306,7 +306,7 @@ function creaFile(nome, riempi) {
   try {
     ss.setSpreadsheetLocale('it_IT');
     ss.setSpreadsheetTimeZone(FUSO);
-    const sh = riempi(ss);
+    const sh = riempi(ss) || ss.getSheets()[0];
     sh.setHiddenGridlines(true);
     sh.setFrozenRows(0);
     // via le colonne e le righe vuote in piu' (il PDF resta di una pagina quando ci sta)
