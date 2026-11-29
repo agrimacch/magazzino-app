@@ -36,6 +36,7 @@ let aziendaDati = Object.assign({}, AZIENDA_PREDEFINITA);
 let aziendaCaricata = false;
 let aziendaUscitaColonna = false;  // colonna uscita_zone presente su Supabase?
 let aziendaLogoNuovo = null;    // logo scelto nel pannello e non ancora salvato ('' = togli)
+let aziendaReportColonna = false; // v8.5.0: colonna report_email presente su Supabase?
 
 function aziendaEsc(v) {
     return String(v === null || v === undefined ? '' : v)
@@ -51,6 +52,8 @@ async function aziendaCarica() {
             AZIENDA_CAMPI.concat(['logo']).forEach(c => { if (data[c] !== null && data[c] !== undefined) d[c] = data[c]; });
             if (Array.isArray(data.uscita_zone)) d.uscita_zone = data.uscita_zone;
             aziendaUscitaColonna = Object.prototype.hasOwnProperty.call(data, 'uscita_zone');
+            aziendaReportColonna = Object.prototype.hasOwnProperty.call(data, 'report_email');
+            d.report_email = Array.isArray(data.report_email) ? data.report_email : [];
             aziendaDati = d;
         }
         aziendaCaricata = true;
@@ -146,6 +149,107 @@ function aziendaUscitaTogli(i) {
     aziendaUscitaRender();
 }
 
+// ---------- Report incassi macchine per e-mail (v8.5.0) ----------
+const AZ_MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+
+function aziendaIso(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function aziendaDataCorta(d) {
+    return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+// Ultime 12 settimane (lunedi'-domenica), la prima e' quella in corso
+function aziendaSettimane() {
+    const oggi = new Date();
+    const lun = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() - ((oggi.getDay() + 6) % 7));
+    const out = [];
+    for (let i = 0; i < 12; i++) {
+        const d = new Date(lun.getFullYear(), lun.getMonth(), lun.getDate() - 7 * i);
+        const dom = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6);
+        out.push({ valore: aziendaIso(d), testo: 'dal ' + aziendaDataCorta(d) + ' al ' + aziendaDataCorta(dom) + '/' + dom.getFullYear() + (i === 0 ? ' (in corso)' : '') });
+    }
+    return out;
+}
+
+// Ultimi 12 mesi, il primo e' quello in corso
+function aziendaMesi() {
+    const oggi = new Date();
+    const out = [];
+    for (let i = 0; i < 12; i++) {
+        const d = new Date(oggi.getFullYear(), oggi.getMonth() - i, 1);
+        out.push({ valore: aziendaIso(d), testo: AZ_MESI[d.getMonth()] + ' ' + d.getFullYear() + (i === 0 ? ' (in corso)' : '') });
+    }
+    return out;
+}
+
+function aziendaReportRender() {
+    const box = document.getElementById('az-report');
+    if (!box) return;
+    if (!aziendaReportColonna) {
+        box.innerHTML = '<div class="az-avviso">&#9888;&#65039; Per usare i report per e-mail esegui una volta su Supabase lo script <strong>supabase/report-incassi.sql</strong>, poi riapri questo pannello.</div>';
+        return;
+    }
+    const opz = lista => lista.map(x => '<option value="' + x.valore + '">' + x.testo + '</option>').join('');
+    box.innerHTML =
+        '<label for="az-report-email">Chi riceve i report <small>(una e-mail per riga)</small></label>' +
+        '<textarea id="az-report-email" class="az-minuscolo" rows="3" placeholder="nome@agrimacch.it">' + aziendaEsc((aziendaDati.report_email || []).join('\n')) + '</textarea>' +
+        '<div class="az-report-invia">' +
+            '<div class="az-report-riga">' +
+                '<select id="az-report-settimana">' + opz(aziendaSettimane()) + '</select>' +
+                '<button type="button" class="btn-back mac-btn-piccolo" onclick="aziendaReportChiedi(\'SETTIMANA\')">&#128228; Invia report settimana</button>' +
+            '</div>' +
+            '<div class="az-report-riga">' +
+                '<select id="az-report-mese">' + opz(aziendaMesi()) + '</select>' +
+                '<button type="button" class="btn-back mac-btn-piccolo" onclick="aziendaReportChiedi(\'MESE\')">&#128228; Invia report mese</button>' +
+            '</div>' +
+            '<p class="mac-aiuto">Invio a mano (per esempio per una settimana passata): la mail arriva ai destinatari salvati entro 5 minuti.</p>' +
+        '</div>';
+}
+
+// Legge il riquadro delle e-mail: { lista, sbagliate }
+function aziendaReportLeggi() {
+    const el = document.getElementById('az-report-email');
+    const parti = (el ? el.value : '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+    const lista = [];
+    const sbagliate = [];
+    parti.forEach(x => {
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)) sbagliate.push(x);
+        else if (!lista.includes(x)) lista.push(x);
+    });
+    return { lista, sbagliate };
+}
+
+async function aziendaReportChiedi(tipo) {
+    if (currentUserRole !== 'admin') return;
+    const salvate = aziendaDati.report_email || [];
+    const scritte = aziendaReportLeggi().lista;
+    if (!salvate.length) {
+        await showCustomAlert('Prima scrivi chi riceve i report e premi <strong>Salva dati aziendali</strong>.', 'Report incassi', '&#9888;&#65039;');
+        return;
+    }
+    if (scritte.join(',') !== salvate.join(',')) {
+        await showCustomAlert('Hai cambiato le e-mail dei destinatari: premi prima <strong>Salva dati aziendali</strong>.', 'Report incassi', '&#9888;&#65039;');
+        return;
+    }
+    const sel = document.getElementById(tipo === 'SETTIMANA' ? 'az-report-settimana' : 'az-report-mese');
+    const testo = sel.options[sel.selectedIndex].text.replace(' (in corso)', '');
+    try {
+        const { error } = await supabaseClient.from('report_richieste').insert({
+            tipo, dal: sel.value, richiesto_da: (currentUser && currentUser.email) || null
+        });
+        if (error) throw error;
+        await showCustomAlert('Report ' + (tipo === 'SETTIMANA' ? 'della settimana ' : 'di ') + aziendaEsc(testo) +
+            ' richiesto.<br>Entro 5 minuti arriva a: ' + salvate.map(aziendaEsc).join(', '), 'Report incassi', '&#9989;');
+    } catch (err) {
+        const msg = err && err.message ? err.message : String(err);
+        await showCustomAlert('Richiesta non salvata:<br>' + aziendaEsc(msg) +
+            (/report_richieste|relation|schema cache/i.test(msg) ? '<br><br>Esegui prima su Supabase lo script <strong>supabase/report-incassi.sql</strong>.' : ''),
+            'Errore', '&#10060;');
+    }
+}
+
 // ---------- Pannello (solo admin) ----------
 async function openDatiAzienda() {
     aziendaLogoNuovo = null;
@@ -157,6 +261,7 @@ async function openDatiAzienda() {
     document.getElementById('az-logo-file').value = '';
     aziendaUscitaBozza = aziendaZoneUscita().map(z => ({ importo: z.importo, comuni: z.comuni.slice() }));
     aziendaUscitaRender();
+    aziendaReportRender();
     aziendaMostraLogo();
     aziendaAnteprima();
     const avviso = document.getElementById('az-avviso');
@@ -235,6 +340,14 @@ async function aziendaSalva() {
         }
         dati.uscita_zone = zone;
     }
+    if (aziendaReportColonna) {
+        const rep = aziendaReportLeggi();
+        if (rep.sbagliate.length) {
+            await showCustomAlert('Queste e-mail dei report non sono scritte bene:<br><strong>' + rep.sbagliate.map(aziendaEsc).join('<br>') + '</strong>', 'Report incassi', '&#9888;&#65039;');
+            return;
+        }
+        dati.report_email = rep.lista;
+    }
     dati.id = 1;
     dati.updated_at = new Date().toISOString();
     dati.updated_by = (currentUser && currentUser.email) || null;
@@ -247,6 +360,7 @@ async function aziendaSalva() {
         await aziendaCarica();
         aziendaUscitaBozza = aziendaZoneUscita().map(z => ({ importo: z.importo, comuni: z.comuni.slice() }));
         aziendaUscitaRender();
+        aziendaReportRender();
         aziendaMostraLogo();
         aziendaAnteprima();
         document.getElementById('az-avviso').classList.add('hidden');
@@ -287,3 +401,4 @@ document.addEventListener('DOMContentLoaded', () => {
 window.openDatiAzienda = openDatiAzienda;
 window.aziendaCarica = aziendaCarica;
 window.aziendaUscitaPer = aziendaUscitaPer;
+window.aziendaReportChiedi = aziendaReportChiedi;

@@ -79,3 +79,15 @@
     .az-zona-testa { grid-template-columns: minmax(0, 1fr) 90px; }
     .az-zona-testa .mac-btn-piccolo { grid-column: 1 / -1; justify-self: start; }
 }
+
+
+/* Report incassi macchine per e-mail (v8.5.0) */
+#az-report textarea { text-transform: none; }
+.az-report-invia { border: 1px solid #e5e7eb; border-radius: var(--border-radius-sm); padding: 10px 12px; margin-bottom: 16px; background: #fafcf8; }
+.az-report-riga { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.az-report-riga select { flex: 1 1 220px; min-width: 0; max-width: 100%; margin: 0; }
+.az-report-riga .mac-btn-piccolo { width: auto; margin: 0; }
+@media (max-width: 768px) {
+    .az-report-riga select { flex-basis: 100%; font-size: 16px; }
+    .az-report-riga .mac-btn-piccolo { width: 100%; }
+}

@@ -17,21 +17,21 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=8.4.1">
-    <link rel="stylesheet" href="listino.css?v=8.4.1">
-    <link rel="stylesheet" href="listini-fornitori.css?v=8.4.1">
-    <link rel="stylesheet" href="fornitori.css?v=8.4.1">
-    <link rel="stylesheet" href="interventi.css?v=8.4.1">
-    <link rel="stylesheet" href="macchine.css?v=8.4.1">
-    <link rel="stylesheet" href="ordini.css?v=8.4.1">
-    <link rel="stylesheet" href="ordini-macchine.css?v=8.4.1">
-    <link rel="stylesheet" href="azienda.css?v=8.4.1">
-    <link rel="stylesheet" href="richieste.css?v=8.4.1">
-    <link rel="stylesheet" href="buoni.css?v=8.4.1">
-    <link rel="stylesheet" href="mezzi.css?v=8.4.1">
-    <link rel="stylesheet" href="cartellini.css?v=8.4.1">
-    <link rel="stylesheet" href="contanti.css?v=8.4.1">
-    <link rel="stylesheet" href="daltonici.css?v=8.4.1">
+    <link rel="stylesheet" href="style.css?v=8.4.2">
+    <link rel="stylesheet" href="listino.css?v=8.4.2">
+    <link rel="stylesheet" href="listini-fornitori.css?v=8.4.2">
+    <link rel="stylesheet" href="fornitori.css?v=8.4.2">
+    <link rel="stylesheet" href="interventi.css?v=8.4.2">
+    <link rel="stylesheet" href="macchine.css?v=8.4.2">
+    <link rel="stylesheet" href="ordini.css?v=8.4.2">
+    <link rel="stylesheet" href="ordini-macchine.css?v=8.4.2">
+    <link rel="stylesheet" href="azienda.css?v=8.4.2">
+    <link rel="stylesheet" href="richieste.css?v=8.4.2">
+    <link rel="stylesheet" href="buoni.css?v=8.4.2">
+    <link rel="stylesheet" href="mezzi.css?v=8.4.2">
+    <link rel="stylesheet" href="cartellini.css?v=8.4.2">
+    <link rel="stylesheet" href="contanti.css?v=8.4.2">
+    <link rel="stylesheet" href="daltonici.css?v=8.4.2">
 
     <!-- SheetJS per import Excel -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
@@ -92,7 +92,7 @@
 
 <body class="loading">
     <!-- Version badge -->
-    <div class="version-badge">v8.4.1</div>
+    <div class="version-badge">v8.4.2</div>
 
     <!-- SCHERMATA LOGIN -->
     <div id="login-screen" class="screen">
@@ -2309,6 +2309,11 @@
                         <p class="mac-aiuto">Nel rapportino del Magazzino esterno mezzi l'uscita si compila da sola in base al paese del cliente (resta modificabile a mano). Se il comune non &egrave; in nessuna zona l'uscita si scrive a mano.</p>
                         <div id="az-uscita"></div>
 
+                        <!-- v8.5.0: report incassi macchine per e-mail (google/report-incassi.gs + Edge Function report-incassi) -->
+                        <div class="az-titolo">&#128231; Report incassi macchine (e-mail)</div>
+                        <p class="mac-aiuto">Ogni <strong>luned&igrave; alle 6:00</strong> arriva il report della settimana appena finita (da luned&igrave; a domenica, cos&igrave; ci sono anche le fiere: battute giorno per giorno e totali per tipo di pagamento). Il <strong>primo del mese alle 6:00</strong> arriva quello del mese prima (macchine vendute per operatore). Ogni mail ha in allegato PDF ed Excel.</p>
+                        <div id="az-report"></div>
+
                         <button type="submit" id="az-salva" class="btn-primary">&#128190; Salva dati aziendali</button>
                     </form>
                 </div>
@@ -3505,7 +3510,7 @@
         <div class="modal-content whats-new-content">
             <div class="whats-new-header">
                 <h3>&#127881; AGRIDESK v - Aggiornamento!</h3>
-                <p class="version-date">28 Novembre 2026</p>
+                <p class="version-date">29 Novembre 2026</p>
             </div>
 
             <!-- INIZIO_FEATURES -->
@@ -4121,23 +4126,23 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Versione bloccata (la libreria non e' piu' mantenuta: cosi' non cambia mai da sola) -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <script src="ricambi-functions.js?v=8.4.1"></script>
-    <script src="listino-functions.js?v=8.4.1"></script>
-    <script src="fornitori-functions.js?v=8.4.1"></script>
-    <script src="interventi-functions.js?v=8.4.1"></script>
-    <script src="macchine-functions.js?v=8.4.1"></script>
-    <script src="macchine-esposizione.js?v=8.4.1"></script>
-    <script src="macchine-report.js?v=8.4.1"></script>
-    <script src="macchine-raffica.js?v=8.4.1"></script>
-    <script src="listini-fornitori-functions.js?v=8.4.1"></script>
-    <script src="ordini-functions.js?v=8.4.1"></script>
-    <script src="ordini-macchine-functions.js?v=8.4.1"></script>
-    <script src="azienda-functions.js?v=8.4.1"></script>
-    <script src="richieste-robot-functions.js?v=8.4.1"></script>
-    <script src="buoni-functions.js?v=8.4.1"></script>
-    <script src="mezzi-functions.js?v=8.4.1"></script>
-    <script src="cartellini-functions.js?v=8.4.1"></script>
-    <script src="contanti-functions.js?v=8.4.1"></script>
-    <script src="app.js?v=8.4.1"></script>
+    <script src="ricambi-functions.js?v=8.4.2"></script>
+    <script src="listino-functions.js?v=8.4.2"></script>
+    <script src="fornitori-functions.js?v=8.4.2"></script>
+    <script src="interventi-functions.js?v=8.4.2"></script>
+    <script src="macchine-functions.js?v=8.4.2"></script>
+    <script src="macchine-esposizione.js?v=8.4.2"></script>
+    <script src="macchine-report.js?v=8.4.2"></script>
+    <script src="macchine-raffica.js?v=8.4.2"></script>
+    <script src="listini-fornitori-functions.js?v=8.4.2"></script>
+    <script src="ordini-functions.js?v=8.4.2"></script>
+    <script src="ordini-macchine-functions.js?v=8.4.2"></script>
+    <script src="azienda-functions.js?v=8.4.2"></script>
+    <script src="richieste-robot-functions.js?v=8.4.2"></script>
+    <script src="buoni-functions.js?v=8.4.2"></script>
+    <script src="mezzi-functions.js?v=8.4.2"></script>
+    <script src="cartellini-functions.js?v=8.4.2"></script>
+    <script src="contanti-functions.js?v=8.4.2"></script>
+    <script src="app.js?v=8.4.2"></script>
 </body>
 </html>

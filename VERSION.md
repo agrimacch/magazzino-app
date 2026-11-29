@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.4.2 - 2026-11-29 (PRODUZIONE)
+report settimanali e mensili
+
 ## v8.4.1 - 2026-11-28 (PRODUZIONE)
 conto expo migliorata e nuvoletta versione
 
