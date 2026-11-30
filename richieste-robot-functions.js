@@ -129,6 +129,13 @@ function rrNorm(s) {
         .replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// v8.5.2: il paese e' gia' scritto nella via? Solo a PAROLE intere: "VIA MIRANESE" non contiene il paese "MIRA",
+// "VIA NOALESE" non contiene "NOALE" (prima il paese veniva tolto e Google Maps cercava la via senza paese)
+function rrViaHaPaese(r) {
+    const paese = rrNorm(r && r.paese);
+    return !!paese && (' ' + rrNorm(r.indirizzo) + ' ').indexOf(' ' + paese + ' ') >= 0;
+}
+
 function rrPuoModificare() {
     return RR_RUOLI_MODIFICA.includes(currentUserRole);
 }
@@ -183,7 +190,7 @@ function rrTelHref(tel) {
 // Indirizzo completo = via e civico + paese (il paese non si ripete se e' gia' scritto nella via, richieste vecchie)
 function rrIndirizzoCompleto(r) {
     if (!r) return '';
-    return [r.indirizzo, (r.paese && rrNorm(r.indirizzo).indexOf(rrNorm(r.paese)) < 0) ? r.paese : ''].filter(Boolean).join(', ');
+    return [r.indirizzo, (r.paese && !rrViaHaPaese(r)) ? r.paese : ''].filter(Boolean).join(', ');
 }
 
 // Paese della richiesta: quello salvato, altrimenti dedotto dall'indirizzo
@@ -200,7 +207,7 @@ function rrPaese(r) {
 }
 
 function rrMapsUrl(r) {
-    const q = [r.indirizzo, (r.paese && rrNorm(r.indirizzo).indexOf(rrNorm(r.paese)) < 0) ? r.paese : ''].filter(Boolean).join(', ');
+    const q = [r.indirizzo, (r.paese && !rrViaHaPaese(r)) ? r.paese : ''].filter(Boolean).join(', ');
     if (r.lat && r.lon && !q) return 'https://www.google.com/maps/search/?api=1&query=' + r.lat + ',' + r.lon;
     return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((q || rrPaese(r)) + ', Italia');
 }
@@ -553,7 +560,7 @@ function rrRenderTabella() {
                 (r.ordine_id ? '<span class="rr-tag-ordine" title="Creata da un ordine cliente">ORDINE</span>' : '') + '</td>' +
             '<td class="rr-c-ind">' + (r.indirizzo || r.paese
                 ? '<a href="' + rrEsc(rrMapsUrl(r)) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">' + rrEsc(r.indirizzo || r.paese) + '</a>' +
-                  (r.paese && rrNorm(r.indirizzo).indexOf(rrNorm(r.paese)) < 0 ? '<span class="rr-paese">' + rrEsc(r.paese) + '</span>' : '')
+                  (r.paese && !rrViaHaPaese(r) ? '<span class="rr-paese">' + rrEsc(r.paese) + '</span>' : '')
                 : '') +
                 (r.geo_stato === 'NON_TROVATO' ? '<span class="rr-geo-ko" title="Indirizzo non trovato sulla mappa">&#128205;?</span>' : '') + '</td>' +
             '<td class="rr-c-tel">' + (tel ? '<a href="' + rrTelHref(tel) + '" onclick="event.stopPropagation()">' + rrEsc(tel) + '</a>' : '') + '</td>' +
@@ -853,7 +860,7 @@ async function rrNominatimLista(testo, quanti) {
 // Photon, poi Nominatim (OpenStreetMap)
 async function rrGeocodifica(r) {
     const testo = r.paese ? r.paese
-        : [r.indirizzo, (r.paese && rrNorm(r.indirizzo).indexOf(rrNorm(r.paese)) < 0) ? r.paese : ''].filter(Boolean).join(', ');
+        : [r.indirizzo, (r.paese && !rrViaHaPaese(r)) ? r.paese : ''].filter(Boolean).join(', ');
     if (!testo) return null;
     try {
         const lista = await rrPhoton(testo, 5);
@@ -1057,7 +1064,7 @@ function rrDocAnno(anno) {
                 colonne: [{ t: 'OP', w: '5%' }, { t: 'Data', w: '9%' }, { t: 'Cognome nome', w: '15%' }, { t: 'Indirizzo', w: '17%' },
                     { t: 'Telefono', w: '11%' }, { t: 'Note', w: '28%' }, { t: 'Tipo', w: '5%' }, { t: 'Urg.', w: '5%' }, { t: 'Esito', w: '5%' }],
                 righe: righe.map(r => [rrEsc(r.operatore), rrDataIt(r.data), rrEsc(r.cliente),
-                    rrEsc([r.indirizzo, r.paese && rrNorm(r.indirizzo).indexOf(rrNorm(r.paese)) < 0 ? r.paese : ''].filter(Boolean).join(', ')),
+                    rrEsc([r.indirizzo, r.paese && !rrViaHaPaese(r) ? r.paese : ''].filter(Boolean).join(', ')),
                     rrEsc(r.telefono), rrEsc(r.note), rrEsc(r.tipo), rrUrgenzaTesto(r), rrEsc(r.esito || '')])
             }]
         }
