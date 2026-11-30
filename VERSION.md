@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.4.3 - 2026-11-30 (PRODUZIONE)
+ok qr code za
+
 ## v8.4.2 - 2026-11-29 (PRODUZIONE)
 report settimanali e mensili
 

@@ -6,7 +6,8 @@
 //
 //   SETTIMANA (da lunedi' a domenica, mandata il lunedi' dopo alle 6): le "battute" degli ordini clienti giorno per giorno.
 //     Ogni acconto e ogni saldo e' una battuta (senza distinguere acconto o saldo), con la sua data,
-//     il metodo di pagamento, il cliente e l'importo. Totali della settimana per metodo.
+//     il metodo di pagamento, il cliente e l'importo; per contanti e assegni anche chi li ha ricevuti.
+//     Totali della settimana per metodo.
 //   MESE: per ogni operatore (chi ha fatto l'ordine, non chi ha incassato) gli ordini SALDATI nel mese
 //     (data del saldo), le macchine e il totale dell'ordine intero. Gli ordini annullati non contano.
 //
@@ -80,11 +81,19 @@ function numeroOrdine(o: any): string {
 }
 
 // ---------- Calcoli (funzioni pure, provate a parte) ----------
-export type Battuta = { data: string; cliente: string; ordine: string; metodo: string; operatore: string; importo: number; annullato: boolean };
+export type Battuta = { data: string; cliente: string; ordine: string; metodo: string; operatore: string; ricevuto: string; importo: number; annullato: boolean };
+
+// Solo per contanti e assegni si scrive chi li ha ricevuti (iniziali); per gli altri pagamenti resta vuoto
+const METODI_A_MANO = ['CONTANTI', 'ASSEGNO'];
 
 // Tutte le battute di un ordine: un acconto datato = una battuta; il saldo (ordine "pagato") = totale - acconti.
 // Stesse regole del PDF dell'ordine (ordMetodiPdfHtml in ordini-functions.js).
-export function battuteOrdine(o: any): Battuta[] {
+export function battuteOrdine(o: any, iniziali: Record<string, string> = {}): Battuta[] {
+    const chi = (email: unknown, metodo: string): string => {
+        if (!METODI_A_MANO.includes(metodo) || !email) return '';
+        const e = String(email).trim().toLowerCase();
+        return iniziali[e] || e.split('@')[0].toUpperCase();
+    };
     const base = {
         cliente: String(o.cliente || '').trim().toUpperCase(),
         ordine: numeroOrdine(o),
@@ -96,7 +105,8 @@ export function battuteOrdine(o: any): Battuta[] {
     for (const a of acconti) {
         const data = soloData(a && a.data);
         const imp = cent(Number(a && a.importo) || 0);
-        if (data && imp > 0) out.push({ ...base, data, metodo: metodoPulito(a.metodo), importo: imp });
+        const metodo = metodoPulito(a.metodo);
+        if (data && imp > 0) out.push({ ...base, data, metodo, ricevuto: chi(a.operatore, metodo), importo: imp });
     }
     // Vecchi ordini con un solo acconto senza data: non si sa in che giorno e' stato battuto, non entra nel report
     if (o.pagato) {
@@ -105,16 +115,17 @@ export function battuteOrdine(o: any): Battuta[] {
         const resto = cent((Number(o.totale) || 0) - (Number(o.acconto) || 0));
         if (data && resto > 0) {
             const metodo = conAcconto ? (o.metodo_saldo || o.metodo_pagamento) : o.metodo_pagamento;
-            out.push({ ...base, data, metodo: metodoPulito(metodo), importo: resto });
+            const m = metodoPulito(metodo);
+            out.push({ ...base, data, metodo: m, ricevuto: chi(o.saldo_operatore, m), importo: resto });
         }
     }
     return out;
 }
 
-export function calcolaSettimana(ordini: any[], giorno: string) {
+export function calcolaSettimana(ordini: any[], giorno: string, iniziali: Record<string, string> = {}) {
     const dal = lunediDi(giorno);
     const al = piuGiorni(dal, 6);              // domenica (fiere)
-    const tutte = ordini.flatMap(battuteOrdine).filter(b => b.data >= dal && b.data <= al);
+    const tutte = ordini.flatMap(o => battuteOrdine(o, iniziali)).filter(b => b.data >= dal && b.data <= al);
     const giorni = [];
     for (let i = 0; i < 7; i++) {
         const data = piuGiorni(dal, i);
@@ -199,7 +210,17 @@ async function dbTutto(percorso: string): Promise<any[]> {
     return tutti;
 }
 
-const CAMPI_ORDINE = 'id,anno,numero,cliente,operatore,totale,acconto,acconti,metodo_pagamento,metodo_saldo,pagato,saldo_data,annullato_at';
+const CAMPI_ORDINE = 'id,anno,numero,cliente,operatore,totale,acconto,acconti,metodo_pagamento,metodo_saldo,pagato,saldo_data,saldo_operatore,annullato_at';
+
+// email -> iniziali (user_roles), per scrivere chi ha ricevuto contanti e assegni
+async function iniziali(): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    try {
+        const r = await db('user_roles?select=email,iniziali');
+        (r || []).forEach((u: any) => { if (u.email && u.iniziali) out[String(u.email).toLowerCase()] = String(u.iniziali).toUpperCase(); });
+    } catch { /* senza iniziali si usa la parte prima della @ */ }
+    return out;
+}
 
 async function azienda(): Promise<any> {
     const r = await db('impostazioni_azienda?id=eq.1&select=*');
@@ -239,7 +260,7 @@ Deno.serve(async (req) => {
             const giorno = soloData(dati.dal);
             if (!giorno) return risposta({ ok: false, errore: 'Data della settimana mancante' }, 400);
             const ordini = await dbTutto('macchine_ordini?select=' + CAMPI_ORDINE);
-            return risposta({ ok: true, ...comuni, report: calcolaSettimana(ordini, giorno) });
+            return risposta({ ok: true, ...comuni, report: calcolaSettimana(ordini, giorno, await iniziali()) });
         }
 
         if (dati.azione === 'mese') {

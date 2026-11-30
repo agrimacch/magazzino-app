@@ -11,7 +11,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // ========================================
 // VARIABILI GLOBALI
 // ========================================
-const CURRENT_VERSION = '8.4.2';
+const CURRENT_VERSION = '8.4.3';
 const SHOW_WHATS_NEW_POPUP = false;
 
 let currentUser = null;
@@ -474,15 +474,63 @@ async function mfaControlla() {
 }
 
 // Finestra: testo, eventuale QR, campo codice. Resolve(codice) o null (Esci)
-function mfaFinestra(titolo, testo, qr, segreto) {
+// v8.5.1: il QR lo disegna l'app (quadratini neri su fondo bianco, PNG). Quello SVG di Supabase su alcuni
+// telefoni con la modalita' scura forzata (es. Samsung Internet) restava un riquadro vuoto.
+const MFA_LIB_QR = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
+
+function mfaCaricaLibQr() {
+    if (typeof window.qrcode === 'function') return Promise.resolve();
+    return new Promise((ok, ko) => {
+        const s = document.createElement('script');
+        s.src = MFA_LIB_QR;
+        s.onload = () => ok();
+        s.onerror = () => ko(new Error('libreria QR non caricata'));
+        document.head.appendChild(s);
+    });
+}
+
+async function mfaQrPng(uri) {
+    await mfaCaricaLibQr();
+    const q = window.qrcode(0, 'M');
+    q.addData(uri);
+    q.make();
+    const n = q.getModuleCount();
+    const scala = 8, bordo = 4;
+    const lato = (n + bordo * 2) * scala;
+    const c = document.createElement('canvas');
+    c.width = lato; c.height = lato;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, lato, lato);
+    g.fillStyle = '#000000';
+    for (let r = 0; r < n; r++) {
+        for (let k = 0; k < n; k++) {
+            if (q.isDark(r, k)) g.fillRect((k + bordo) * scala, (r + bordo) * scala, scala, scala);
+        }
+    }
+    return c.toDataURL('image/png');
+}
+
+function mfaCopiaSegreto() {
+    const testo = (document.getElementById('mfa-segreto').textContent || '').trim();
+    const btn = document.getElementById('mfa-copia');
+    const fatto = () => { if (btn) { btn.innerHTML = '&#9989; Copiato'; setTimeout(() => { btn.innerHTML = '&#128203; Copia codice'; }, 2000); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(testo).then(fatto).catch(() => {});
+    }
+}
+
+function mfaFinestra(titolo, testo, qr, segreto, uri) {
     return new Promise(resolve => {
         const modal = document.getElementById('mfa-modal');
         const campo = document.getElementById('mfa-codice');
         document.getElementById('mfa-titolo').innerHTML = titolo;
         document.getElementById('mfa-testo').innerHTML = testo;
         const boxQr = document.getElementById('mfa-qr-box');
-        if (qr) {
-            document.getElementById('mfa-qr').src = qr;
+        if (qr || uri) {
+            const img = document.getElementById('mfa-qr');
+            img.src = qr || '';
+            if (uri) mfaQrPng(uri).then(png => { img.src = png; }).catch(e => console.warn('QR disegnato da Supabase:', e && e.message));
             document.getElementById('mfa-segreto').textContent = segreto || '';
             boxQr.classList.remove('hidden');
         } else {
@@ -553,7 +601,7 @@ async function mfaAttiva() {
             '1. Installa sul telefono <strong>Google Authenticator</strong> (o Microsoft Authenticator).<br>' +
             '2. Nell\'app tocca <strong>+</strong> e <strong>inquadra il codice QR</strong> qui sotto.<br>' +
             '3. Scrivi il codice di 6 cifre che compare per <strong>AGRIDESK</strong>.',
-            data.totp.qr_code, data.totp.secret);
+            data.totp.qr_code, data.totp.secret, data.totp.uri);
         if (codice === null) { await mfaEsci(); return false; }
         const { error: err } = await supabaseClient.auth.mfa.challengeAndVerify({ factorId: data.id, code: codice });
         if (!err) {

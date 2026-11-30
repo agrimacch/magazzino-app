@@ -162,10 +162,10 @@ function tabellaMail(righe) {
 function foglioSettimana(ss, r, azienda) {
   const sh = ss.getSheets()[0];
   sh.setName('Settimana');
-  [110, 230, 80, 150, 45, 105].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  [100, 220, 75, 145, 75, 100].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
   let riga = intestazione(sh, 6, r.titolo, 'dal ' + giornoLungo(r.dal) + ' a ' + giornoLungo(r.al), azienda);
 
-  intestazioneTabella(sh, riga, ['Giorno', 'Cliente', 'Ordine', 'Pagamento', 'Op.', 'Importo']);
+  intestazioneTabella(sh, riga, ['Giorno', 'Cliente', 'Ordine', 'Pagamento', 'Ricevuto da', 'Importo']);
   riga++;
   r.giorni.forEach(function (g) {
     // riga del giorno con il suo totale
@@ -180,11 +180,15 @@ function foglioSettimana(ss, r, azienda) {
       return;
     }
     const valori = g.battute.map(function (b) {
-      return ['', b.cliente + (b.annullato ? ' (ORDINE ANNULLATO)' : ''), b.ordine, b.metodo, b.operatore, b.importo];
+      return ['', b.cliente + (b.annullato ? ' (ORDINE ANNULLATO)' : ''), b.ordine, b.metodo, b.ricevuto || '', b.importo];
     });
     sh.getRange(riga, 1, valori.length, 6).setValues(valori)
       .setBorder(null, null, true, null, null, true, '#e5e7eb', SpreadsheetApp.BorderStyle.SOLID);
     sh.getRange(riga, 6, valori.length, 1).setNumberFormat(EURO);
+    // nomi lunghi: vanno a capo invece di tagliarsi
+    sh.getRange(riga, 1, valori.length, 6).setVerticalAlignment('top');
+    sh.getRange(riga, 2, valori.length, 1).setWrap(true);
+    sh.getRange(riga, 4, valori.length, 1).setWrap(true);
     sh.getRange(riga, 3, valori.length, 1).setHorizontalAlignment('center');
     sh.getRange(riga, 5, valori.length, 1).setHorizontalAlignment('center');
     riga += valori.length;
@@ -208,7 +212,7 @@ function foglioSettimana(ss, r, azienda) {
   rigaTotale(sh, riga, 2, 'TOTALE SETTIMANA', r.totale, 6);
   riga += 2;
   nota(sh, riga, 6, r.battute + (r.battute === 1 ? ' battuta' : ' battute') +
-    '. Contano acconti e saldi degli ordini clienti di AGRIDESK nel giorno in cui sono stati battuti (senza distinguere acconto o saldo). Op. = chi ha fatto l\'ordine.');
+    '. Contano acconti e saldi degli ordini clienti di AGRIDESK nel giorno in cui sono stati battuti (senza distinguere acconto o saldo). Ricevuto da = chi ha preso contanti o assegni (vuoto per gli altri pagamenti).');
   return sh;
 }
 
