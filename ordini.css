@@ -149,7 +149,7 @@
     grid-column: 1 / -1;
 }
 
-/* v8.6.x: prezzo riga libera + tasto cambia segno (iPhone non ha il meno sulla tastiera numerica) */
+/* v8.5.2: prezzo riga libera + tasto cambia segno (iPhone non ha il meno sulla tastiera numerica) */
 .ord-segno-box {
     display: flex;
     gap: 4px;

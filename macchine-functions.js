@@ -352,23 +352,36 @@ function macMontaggioDi(p) {
     return p && p.ordine_riga_id ? (macRigheMontaggio[p.ordine_riga_id] || null) : null;
 }
 
+// ---------- DDT del fornitore (v8.6.0) ----------
+// Sulle macchine caricate: ddt_numero e ddt_data (supabase/macchine-ddt.sql). Facoltativo.
+function macDdtTesto(numero, data) {
+    if (!numero) return '';
+    return 'DDT ' + numero + (data ? ' del ' + macDataCorta(data) : '');
+}
+
+function macDdtDiPezzo(p) {
+    return p ? macDdtTesto(p.ddt_numero, p.ddt_data) : '';
+}
+
 // Inizio di un carico: da qui macCaricaPezzi annota cosa arriva e a chi
 function macArriviInizia() {
     macArrivi = { clienti: [], liberi: [] };
 }
 
 // Fine del carico: apre il report (solo per chi vede montata / in scatola)
+// v8.6.0: con il DDT del fornitore: colonna DDT e "Riepilogo per DDT" (macchine accorpate per bolla)
 function macArriviMostra() {
     const a = macArrivi;
     macArrivi = null;
     if (!a || !macPuoMontaggio() || (a.clienti.length === 0 && a.liberi.length === 0)) return;
     macArriviUltimo = a;
     const gruppi = macArriviGruppi(a);
+    const conDdt = gruppi.perDdt.some(d => d.ddt);
     const riga = x => '<tr><td>' + macEsc(x.pezzo.cliente || '') + (x.ordine ? ' <small>(' + x.ordine + ')</small>' : '') + '</td>' +
         '<td>' + macNomeHtml(x.art) + (x.setArt ? ' <small>(' + macEsc(macNome(x.setArt)) + ')</small>' : '') + '</td>' +
-        '<td>' + macEsc(x.pezzo.matricola || '') + '</td></tr>';
-    const tabella = (lista) => '<div class="table-container"><table class="listino-table mac-arr-tab"><thead><tr><th>Cliente</th><th>Macchina</th><th>Matricola</th></tr></thead><tbody>' +
-        lista.map(riga).join('') + '</tbody></table></div>';
+        '<td>' + macEsc(x.pezzo.matricola || '') + '</td>' + (conDdt ? '<td>' + macEsc(x.ddt || '') + '</td>' : '') + '</tr>';
+    const tabella = (lista) => '<div class="table-container"><table class="listino-table mac-arr-tab"><thead><tr><th>Cliente</th><th>Macchina</th><th>Matricola</th>' +
+        (conDdt ? '<th>DDT</th>' : '') + '</tr></thead><tbody>' + lista.map(riga).join('') + '</tbody></table></div>';
     let html = '';
     html += '<h4 class="mac-arr-titolo mac-arr-montare">&#128295; Da montare (' + gruppi.montare.length + ')</h4>' +
         (gruppi.montare.length ? tabella(gruppi.montare) : '<p class="mac-aiuto">Nessuna.</p>');
@@ -379,8 +392,19 @@ function macArriviMostra() {
     }
     html += '<h4 class="mac-arr-titolo mac-arr-casa">&#127968; In casa, disponibili (' + gruppi.totLiberi + ')</h4>' +
         (gruppi.liberi.length ? '<ul class="mac-arr-liberi">' + gruppi.liberi.map(x => '<li><strong>' + x.n + '</strong> ' + macNomeHtml(x.art) +
-            (x.matricole.length ? ' <small>matr. ' + x.matricole.map(macEsc).join(', ') + '</small>' : '') + '</li>').join('') + '</ul>'
+            (x.matricole.length ? ' <small>matr. ' + x.matricole.map(macEsc).join(', ') + '</small>' : '') +
+            (conDdt && x.ddt ? ' <small class="mac-arr-ddt">' + macEsc(x.ddt) + '</small>' : '') + '</li>').join('') + '</ul>'
             : '<p class="mac-aiuto">Nessuna: sono andate tutte ai clienti.</p>');
+    if (conDdt) {
+        html += '<h4 class="mac-arr-titolo mac-arr-ddt-titolo">&#128196; Riepilogo per DDT</h4>' + gruppi.perDdt.map(d =>
+            '<div class="mac-arr-ddt-blocco"><div class="mac-arr-ddt-testa"><strong>' + macEsc(d.ddt || 'Senza DDT') + '</strong> &middot; ' +
+                d.tot + (d.tot === 1 ? ' pezzo' : ' pezzi') + '</div>' +
+            '<ul class="mac-arr-liberi">' + d.voci.map(v => '<li><strong>' + v.n + '</strong> ' + macNomeHtml(v.art) +
+                (v.setArt ? ' <small>(' + macEsc(macNome(v.setArt)) + ')</small>' : '') +
+                (v.matricole.length ? ' <small>matr. ' + v.matricole.map(macEsc).join(', ') + '</small>' : '') +
+                (v.cliente ? ' <small>&#128100; ' + macEsc(v.cliente) + '</small>' : '') + '</li>').join('') + '</ul></div>'
+        ).join('');
+    }
     document.getElementById('mac-arr-corpo').innerHTML = html;
     document.getElementById('mac-arr-modal').classList.remove('hidden');
 }
@@ -396,34 +420,82 @@ function macArriviGruppi(a) {
         else if (m === 'SCATOLA') scatola.push(x);
         else nonIndicato.push(x);
     });
+    // Disponibili: stesso modello e stesso DDT = una riga
     const per = {};
+    const chiavi = [];
     a.liberi.forEach(x => {
-        if (!per[x.art.id]) per[x.art.id] = { art: x.art, n: 0, matricole: [] };
-        per[x.art.id].n += x.n;
-        x.matricole.forEach(m => { if (m) per[x.art.id].matricole.push(m); });
+        const k = x.art.id + '|' + (x.ddt || '');
+        if (!per[k]) { per[k] = { art: x.art, n: 0, matricole: [], ddt: x.ddt || '' }; chiavi.push(k); }
+        per[k].n += x.n;
+        x.matricole.forEach(m => { if (m) per[k].matricole.push(m); });
     });
-    const liberi = listinoOrdina(Object.keys(per).map(id => per[id].art)).map(art => per[art.id]);
-    return { montare, scatola, nonIndicato, liberi, totLiberi: liberi.reduce((t, x) => t + x.n, 0) };
+    const ordineArt = listinoOrdina(chiavi.map(k => per[k].art).filter((art, i, l) => l.indexOf(art) === i));
+    const liberi = [];
+    ordineArt.forEach(art => chiavi.filter(k => per[k].art === art).forEach(k => liberi.push(per[k])));
+    // Riepilogo per DDT (nell'ordine in cui sono stati caricati; "senza DDT" in fondo)
+    const ddtMappa = {};
+    const ddtOrdine = [];
+    const voceDdt = (ddt) => {
+        if (!ddtMappa[ddt]) { ddtMappa[ddt] = { ddt: ddt, tot: 0, voci: [] }; ddtOrdine.push(ddt); }
+        return ddtMappa[ddt];
+    };
+    a.clienti.concat(a.liberi).forEach(x => voceDdt(x.ddt || ''));
+    a.clienti.forEach(x => {
+        const d = voceDdt(x.ddt || '');
+        d.voci.push({ n: 1, art: x.art, setArt: x.setArt, matricole: x.pezzo.matricola ? [x.pezzo.matricola] : [], cliente: x.pezzo.cliente || '' });
+        d.tot += 1;
+    });
+    liberi.forEach(x => {
+        const d = voceDdt(x.ddt || '');
+        d.voci.push({ n: x.n, art: x.art, setArt: null, matricole: x.matricole, cliente: '' });
+        d.tot += x.n;
+    });
+    const perDdt = ddtOrdine.filter(k => k).concat(ddtOrdine.filter(k => !k)).map(k => ddtMappa[k]);
+    return { montare, scatola, nonIndicato, liberi, totLiberi: liberi.reduce((t, x) => t + x.n, 0), perDdt };
 }
 
 function macArriviStampa() {
     const a = macArriviUltimo;
     if (!a || typeof rptCreaPdfBlob !== 'function') return;
     const g = macArriviGruppi(a);
-    const righe = lista => lista.map(x => [macEsc(x.pezzo.cliente || ''), x.ordine, macEsc(macNome(x.art)) + (x.setArt ? ' (' + macEsc(macNome(x.setArt)) + ')' : ''), macEsc(x.pezzo.matricola || '')]);
-    const col = [{ t: 'Cliente', w: '30%' }, { t: 'Ordine' }, { t: 'Macchina', w: '40%' }, { t: 'Matricola' }];
+    const conDdt = g.perDdt.some(d => d.ddt);
+    const righe = lista => lista.map(x => {
+        const r = [macEsc(x.pezzo.cliente || ''), x.ordine, macEsc(macNome(x.art)) + (x.setArt ? ' (' + macEsc(macNome(x.setArt)) + ')' : ''), macEsc(x.pezzo.matricola || '')];
+        if (conDdt) r.push(macEsc(x.ddt || ''));
+        return r;
+    });
+    const col = conDdt
+        ? [{ t: 'Cliente', w: '24%' }, { t: 'Ordine' }, { t: 'Macchina', w: '34%' }, { t: 'Matricola' }, { t: 'DDT' }]
+        : [{ t: 'Cliente', w: '30%' }, { t: 'Ordine' }, { t: 'Macchina', w: '40%' }, { t: 'Matricola' }];
     const sezioni = [
         { titolo: 'Da montare (' + g.montare.length + ')', colonne: col, righe: righe(g.montare) },
         { titolo: 'Da tenere in scatola (' + g.scatola.length + ')', colonne: col, righe: righe(g.scatola) }
     ];
     if (g.nonIndicato.length) sezioni.push({ titolo: 'Per un cliente, montaggio non indicato (' + g.nonIndicato.length + ')', colonne: col, righe: righe(g.nonIndicato) });
-    sezioni.push({ titolo: 'In casa, disponibili (' + g.totLiberi + ')', colonne: [{ t: 'Pezzi', num: true }, { t: 'Macchina', w: '55%' }, { t: 'Matricole' }],
-        righe: g.liberi.map(x => [x.n, macEsc(macNome(x.art)), x.matricole.map(macEsc).join(', ')]) });
+    sezioni.push({ titolo: 'In casa, disponibili (' + g.totLiberi + ')',
+        colonne: conDdt ? [{ t: 'Pezzi', num: true }, { t: 'Macchina', w: '45%' }, { t: 'Matricole' }, { t: 'DDT' }]
+                        : [{ t: 'Pezzi', num: true }, { t: 'Macchina', w: '55%' }, { t: 'Matricole' }],
+        righe: g.liberi.map(x => {
+            const r = [x.n, macEsc(macNome(x.art)), x.matricole.map(macEsc).join(', ')];
+            if (conDdt) r.push(macEsc(x.ddt || ''));
+            return r;
+        }) });
+    // v8.6.0: una sezione per ogni DDT, con le macchine accorpate (per spuntare la bolla)
+    if (conDdt) {
+        g.perDdt.forEach(d => sezioni.push({
+            titolo: macEsc(d.ddt || 'Senza DDT') + ' (' + d.tot + (d.tot === 1 ? ' pezzo)' : ' pezzi)'),
+            colonne: [{ t: 'Pezzi', num: true }, { t: 'Macchina', w: '42%' }, { t: 'Matricole' }, { t: 'Cliente' }],
+            righe: d.voci.map(v => [v.n, macEsc(macNome(v.art)) + (v.setArt ? ' (' + macEsc(macNome(v.setArt)) + ')' : ''),
+                v.matricole.map(macEsc).join(', '), macEsc(v.cliente || '')])
+        }));
+    }
     const oggi = new Date();
+    const kpi = [{ e: 'Da montare', v: g.montare.length }, { e: 'In scatola', v: g.scatola.length }, { e: 'In casa', v: g.totLiberi }];
+    if (conDdt) kpi.push({ e: 'DDT', v: g.perDdt.filter(d => d.ddt).length });
     const doc = {
         titolo: 'Arrivo merce: cosa fare',
         sottotitolo: 'Carico del ' + String(oggi.getDate()).padStart(2, '0') + '/' + String(oggi.getMonth() + 1).padStart(2, '0') + '/' + oggi.getFullYear(),
-        kpi: [{ e: 'Da montare', v: g.montare.length }, { e: 'In scatola', v: g.scatola.length }, { e: 'In casa', v: g.totLiberi }],
+        kpi: kpi,
         sezioni: sezioni
     };
     pdfApriInScheda(() => rptCreaPdfBlob(doc), 'ARRIVO MERCE ' + oggi.toISOString().slice(0, 10) + '.pdf');
@@ -629,6 +701,7 @@ function macSwitchTab(tab, senzaRender) {
 }
 
 function macRenderTutto() {
+    macAggiornaPulsantiCarico();
     if (!macCaricato) return;
     const tab = macSessione('macchineTab') || 'inventario';
     if (tab === 'inventario') macRenderInventario();
@@ -726,8 +799,22 @@ function macPopolaFiltri(base, ricerca, valori) {
     });
 }
 
+// v8.6.0: Carico macchine (singolo) e Carico a raffica solo per l'admin; gli operatori usano Carico piu' modelli
+function macPuoCaricoSingolo() {
+    return typeof currentUserRole !== 'undefined' && currentUserRole === 'admin';
+}
+
+function macAggiornaPulsantiCarico() {
+    const admin = macPuoCaricoSingolo();
+    ['mac-btn-carico', 'mac-btn-raffica'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.classList.toggle('hidden', !admin);
+    });
+}
+
 function macRenderInventario() {
     const container = document.getElementById('mac-inv-container');
+    macAggiornaPulsantiCarico();
     if (!container || !macCaricato) return;
 
     const searchEl = document.getElementById('mac-inv-search');
@@ -807,8 +894,9 @@ function macRenderInventario() {
         lista.forEach(a => {
             const isSet = macIsSet(a.id);
             const c = macConteggi(a.id);
-            const azioni =
-                '<button type="button" class="mac-azione" data-carico="' + a.id + '" title="Carica">&#10133;</button>' +
+            const btnCarico = macPuoCaricoSingolo()
+                ? '<button type="button" class="mac-azione" data-carico="' + a.id + '" title="Carica' + (isSet ? ' set' : '') + '">&#10133;</button>' : '';
+            const azioni = btnCarico +
                 '<button type="button" class="mac-azione" data-quaderno="' + a.id + '" title="Vedi nel quaderno">&#128210;</button>';
             let numeri;
             if (isSet) {
@@ -831,7 +919,7 @@ function macRenderInventario() {
                 '<td><strong>' + listinoVal(a.modello) + '</strong>' + macHtmlOrfano(a) + '</td>' +
                 '<td class="listino-col-note">' + listinoVal(a.note) + '</td>' +
                 numeri +
-                '<td class="mac-col-azioni">' + (isSet ? '<button type="button" class="mac-azione" data-carico="' + a.id + '" title="Carica set">&#10133;</button>' : azioni) + '</td>' +
+                '<td class="mac-col-azioni">' + (isSet ? btnCarico : azioni) + '</td>' +
                 '</tr>';
 
             const sotto = [a.alimentazione, a.tipologia_alimentazione].filter(Boolean).map(macEsc).join(' &middot; ');
@@ -839,7 +927,7 @@ function macRenderInventario() {
                 '<div class="mac-inv-card">' +
                     '<div class="mac-inv-card-top">' +
                         '<div>' + macNomeHtml(a) + macHtmlOrfano(a) + (sotto ? '<div class="mac-inv-card-sub">' + sotto + '</div>' : '') + '</div>' +
-                        '<div class="mac-inv-card-btns">' + (isSet ? '<button type="button" class="mac-azione" data-carico="' + a.id + '" title="Carica set">&#10133;</button>' : azioni) + '</div>' +
+                        '<div class="mac-inv-card-btns">' + (isSet ? btnCarico : azioni) + '</div>' +
                     '</div>' +
                     (isSet
                         ? '<div class="mac-inv-card-set">&#129513; <strong>' + macSetComponibili(a.id) + '</strong> set componibili<br><small>' + macEsc(macDescrizioneComponenti(a.id)) + '</small></div>'
@@ -898,7 +986,7 @@ function macPezzoCorrispondeRicerca(p, a, ricerca) {
     const testo = [
         a ? a.attrezzo : '', a ? a.marchio : '', a ? a.modello : '', a ? a.note : '',
         a ? a.alimentazione : '', a ? a.tipologia_alimentazione : '', a ? listinoCodiceBarrePerRicerca(a.codice_barre) : '',
-        p.cliente, p.matricola, p.note
+        p.cliente, p.matricola, p.note, p.ddt_numero ? 'DDT ' + p.ddt_numero : ''
     ].filter(Boolean).join(' ').toUpperCase();
     return ricerca.split(' ').every(parola => testo.indexOf(parola) !== -1);
 }
@@ -1014,6 +1102,7 @@ function macSlotHtml(p) {
         (p.stato === 'ORDINATA' && macOfTesto(p)) ? macOfTesto(p) : '',
         p.cliente ? 'Cliente: ' + p.cliente : '',
         p.matricola ? 'Matricola: ' + p.matricola : '',
+        p.ddt_numero ? 'Arrivata con ' + macDdtDiPezzo(p) : '',
         p.set_id ? 'Venduta nel ' + macNome(macArticolo(p.set_id)) : '',
         (p.ordine_id && typeof ordNumeroDiPezzo === 'function' && ordNumeroDiPezzo(p)) ? 'Ordine N. ' + ordNumeroDiPezzo(p) : '',
         p.note ? 'Note: ' + p.note : ''
@@ -1232,6 +1321,8 @@ function macApriNuovaVoce(articoloId) {
     ['cliente', 'matricola', 'netto', 'note'].forEach(c => { document.getElementById('mac-pezzo-' + c).value = ''; });
     document.getElementById('mac-pezzo-qta').value = '1';
     document.getElementById('mac-pezzo-qta-box').classList.remove('hidden');
+    const ddtBoxNuova = document.getElementById('mac-pezzo-ddt');
+    if (ddtBoxNuova) { ddtBoxNuova.innerHTML = ''; ddtBoxNuova.classList.add('hidden'); }
     document.getElementById('mac-pezzo-elimina').classList.add('hidden');
     document.getElementById('mac-pezzo-storico').innerHTML = '';
     if (typeof macEspRenderBox === 'function') macEspRenderBox(null);
@@ -1251,6 +1342,11 @@ function macApriPezzo(id) {
     document.getElementById('mac-pezzo-titolo').innerHTML = '&#9997;&#65039; Riga del quaderno';
     document.getElementById('mac-pezzo-cliente').value = p.cliente || '';
     document.getElementById('mac-pezzo-matricola').value = p.matricola || '';
+    const ddtBox = document.getElementById('mac-pezzo-ddt');
+    if (ddtBox) {
+        ddtBox.innerHTML = p.ddt_numero ? '&#128196; Arrivata con <strong>' + macEsc(macDdtDiPezzo(p)) + '</strong>' : '';
+        ddtBox.classList.toggle('hidden', !p.ddt_numero);
+    }
     document.getElementById('mac-pezzo-netto').value = listinoNumeroPerForm(p.netto_carico);
     document.getElementById('mac-pezzo-note').value = p.note || '';
     document.getElementById('mac-pezzo-qta-box').classList.add('hidden');
@@ -1462,6 +1558,7 @@ async function macEliminaPezzo() {
 let macCaricoArticolo = null;
 
 function macApriCarico(articoloId) {
+    if (!macPuoCaricoSingolo()) return;   // v8.6.0: solo admin
     macCaricoArticolo = articoloId ? macArticolo(articoloId) : null;
     document.getElementById('mac-carico-qta').value = '1';
     document.getElementById('mac-carico-netto').value = '';
@@ -1814,12 +1911,15 @@ function macCaricoAnteprima() {
 // Carica N pezzi di UN articolo: prima ai clienti in attesa (se richiesto, chi ha ordinato prima),
 // poi alle ordinate senza cliente (prestagionali liberi), il resto disponibili. Vedi macPianoCarico.
 // Aggiorna anche macPezzi in memoria, cosi' piu' carichi di fila non assegnano due volte lo stesso cliente.
-// opz: { art, n, netto, matricole: [], assegna, setArt, dettaglio }
+// opz: { art, n, netto, matricole: [], assegna, setArt, dettaglio, ddt: { numero, data } }
 async function macCaricaPezzi(opz) {
     const adesso = new Date().toISOString();
     const utente = macUtente();
     const matricole = opz.matricole || [];
-    const extra = (opz.setArt ? ' (' + macNome(opz.setArt) + ')' : '') + (opz.dettaglio ? ' - ' + opz.dettaglio : '');
+    // v8.6.0: DDT del fornitore (solo se scritto: senza DDT il carico funziona come prima)
+    const ddt = opz.ddt && opz.ddt.numero ? { ddt_numero: opz.ddt.numero, ddt_data: opz.ddt.data || null } : null;
+    const ddtTesto = ddt ? macDdtTesto(ddt.ddt_numero, ddt.ddt_data).toUpperCase() : '';
+    const extra = (opz.setArt ? ' (' + macNome(opz.setArt) + ')' : '') + (opz.dettaglio ? ' - ' + opz.dettaglio : '') + (ddtTesto ? ' - ' + ddtTesto : '');
     const piano = opz.assegna ? macPianoCarico(opz.art.id, opz.n) : { arrivati: [], clienti: [], nuovi: opz.n, togliLibere: [], declassa: [], passaggi: [] };
     const attesa = piano.arrivati;
     const log = [];
@@ -1831,6 +1931,7 @@ async function macCaricaPezzi(opz) {
         // v8.4.0: opz.nettoOrdine = ogni macchina ordinata prende il netto del suo ordine (se c'e')
         const nettoP = opz.nettoOrdine && p.netto_ordine !== null && p.netto_ordine !== undefined ? Number(p.netto_ordine) : opz.netto;
         const agg = { stato: 'IN_CASA', data_carico: adesso, netto_carico: nettoP, updated_at: adesso, updated_by: utente };
+        if (ddt) Object.assign(agg, ddt);
         if (matricole[i]) agg.matricola = matricole[i];
         const passa = piano.passaggi.find(x => x.pezzo === p);
         if (passa) agg.ordine_fornitore_id = passa.of;
@@ -1867,11 +1968,11 @@ async function macCaricaPezzi(opz) {
     // 3. Il resto: disponibili alla vendita
     const nuovi = [];
     for (let i = attesa.length; i < opz.n; i++) {
-        nuovi.push({
+        nuovi.push(Object.assign({
             articolo_id: opz.art.id, stato: 'IN_CASA', cliente: null,
             matricola: matricole[i] || null,
             netto_carico: opz.netto, data_carico: adesso, updated_at: adesso, updated_by: utente
-        });
+        }, ddt || {}));
     }
     if (nuovi.length) {
         const { data, error } = await supabaseClient.from('macchine_pezzi').insert(nuovi).select('*');
@@ -1887,10 +1988,11 @@ async function macCaricaPezzi(opz) {
     await macRegistra(log);
     // Report del carico (montata / in scatola / in casa)
     if (macArrivi) {
-        piano.clienti.forEach(p => macArrivi.clienti.push({ pezzo: p, art: opz.art, setArt: opz.setArt || null }));
+        const ddtRep = ddt ? macDdtTesto(ddt.ddt_numero, ddt.ddt_data) : '';
+        piano.clienti.forEach(p => macArrivi.clienti.push({ pezzo: p, art: opz.art, setArt: opz.setArt || null, ddt: ddtRep }));
         const liberi = piano.libereArrivate.length + nuovi.length;
         if (liberi) {
-            macArrivi.liberi.push({ art: opz.art, n: liberi,
+            macArrivi.liberi.push({ art: opz.art, n: liberi, ddt: ddtRep, setArt: opz.setArt || null,
                 matricole: piano.libereArrivate.map(p => p.matricola).concat(nuovi.map(r => r.matricola)).filter(Boolean) });
         }
     }
@@ -3502,8 +3604,9 @@ function macCorrListaHtml(pezzi, conNome) {
         const info = [
             p.matricola ? 'Matr. <strong>' + macEsc(p.matricola) + '</strong>' : 'senza matricola',
             'caricata il ' + macData(p.data_carico || p.created_at),
+            p.ddt_numero ? macEsc(macDdtDiPezzo(p)) : '',
             'netto ' + macEuro(p.netto_carico)
-        ].join(' &middot; ');
+        ].filter(Boolean).join(' &middot; ');
         return '<div class="mac-corr-riga' + (ok ? '' : ' mac-corr-no') + '">' +
             '<div class="mac-corr-testo">' + (conNome ? '<div>' + macNomeHtml(a) + '</div>' : '') +
                 '<div class="mac-corr-info">' + info + (ok ? '' : ' &middot; <em>' + macEsc(macCorrPerche(p)) + '</em>') + '</div></div>' +
@@ -3637,7 +3740,7 @@ window.macSwitchTab = macSwitchTab;
 // con lo stesso salvataggio del Carico macchine (macCaricaPezzi): prima ai clienti in attesa (se spuntato),
 // il resto disponibili; i set caricano i componenti (matricole al componente principale).
 // ========================================
-let macMultiRighe = [];   // [{ art, n, netto: testo, matricole: [una per pezzo] }] - l'ultima aggiunta e' la prima
+let macMultiRighe = [];   // [{ art, n, netto: testo, matricole: [una per pezzo], ddtNum, ddtData }] - l'ultima aggiunta e' la prima
 let macMultiCodiceSospeso = null;   // codice a barre letto nella ricerca e non ancora di nessun articolo (v8.8.1)
 
 function macMultiApri() {
@@ -3646,6 +3749,9 @@ function macMultiApri() {
     macMultiMessaggio('');
     document.getElementById('mac-multi-search').value = '';
     document.getElementById('mac-multi-assegna').checked = true;
+    // v8.6.0: DDT del fornitore (facoltativo): vuoto, data di oggi
+    document.getElementById('mac-multi-ddt-num').value = '';
+    document.getElementById('mac-multi-ddt-data').value = macMultiOggi();
     macMultiRender();
     document.getElementById('mac-multi-modal').classList.remove('hidden');
     setTimeout(() => document.getElementById('mac-multi-search').focus(), 50);
@@ -3655,6 +3761,18 @@ function macMultiChiudi() {
     document.getElementById('mac-multi-modal').classList.add('hidden');
     macPickerChiudi('mac-multi-search');
     macMultiRighe = [];
+}
+
+function macMultiOggi() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+// DDT scritto in alto: lo prendono i modelli che si aggiungono da qui in poi
+function macMultiDdtCorrente() {
+    const num = listinoPulisciTesto(document.getElementById('mac-multi-ddt-num').value) || '';
+    const data = num ? (document.getElementById('mac-multi-ddt-data').value || '') : '';
+    return { num: num, data: data };
 }
 
 async function macMultiAggiungi(a) {
@@ -3671,14 +3789,17 @@ async function macMultiAggiungi(a) {
             macMultiMessaggio('');
         }
     }
-    const gia = macMultiRighe.find(r => r.art.id === a.id);
+    // stesso modello ma DDT diverso = riga a parte
+    const ddt = macMultiDdtCorrente();
+    const gia = macMultiRighe.find(r => r.art.id === a.id && (r.ddtNum || '') === ddt.num && (r.ddtNum ? (r.ddtData || '') === ddt.data : true));
     if (gia) {
         gia.n = Math.min(MAC_MAX_QTA, gia.n + 1);
         // la riga toccata di nuovo torna in cima
         macMultiRighe = [gia].concat(macMultiRighe.filter(r => r !== gia));
     } else {
         const np = macIsSet(a.id) ? null : macNettoProposto(a);   // v8.4.0: prezzo dell'ordine se c'e'
-        macMultiRighe.unshift({ art: a, n: 1, netto: np === null || np === undefined ? '' : String(np).replace('.', ','), matricole: [] });
+        macMultiRighe.unshift({ art: a, n: 1, netto: np === null || np === undefined ? '' : String(np).replace('.', ','), matricole: [],
+            ddtNum: ddt.num, ddtData: ddt.data });
     }
     macMultiRender();
     setTimeout(() => document.getElementById('mac-multi-search').focus(), 30);
@@ -3692,6 +3813,10 @@ function macMultiLeggi() {
         const m = document.getElementById('mac-multi-m-' + i);
         if (q) r.n = parseInt(q.value, 10) || 0;
         if (n) r.netto = n.value;
+        const dn = document.getElementById('mac-multi-dn-' + i);
+        const dd = document.getElementById('mac-multi-dd-' + i);
+        if (dn) r.ddtNum = dn.value;
+        if (dd) r.ddtData = dd.value;
         r.matricole = (r.matricole || []).slice();
         for (let k = 0; k < Math.min(r.n, MAC_MAX_QTA); k++) {
             const m = document.getElementById('mac-multi-m-' + i + '-' + k);
@@ -3756,6 +3881,10 @@ function macMultiRender() {
                     '<input type="text" id="mac-multi-cb-' + i + '" value="' + macEsc(r.art.codice_barre || '') + '" placeholder="leggi o scrivi" autocomplete="off"' +
                     ' onkeydown="macMultiCbTasto(event, ' + i + ')" onchange="macMultiCbSalva(' + i + ')"></label>' +
                 '<button type="button" class="mac-multi-togli" onclick="macMultiTogli(' + i + ')" title="Togli dall&#39;elenco" aria-label="Togli">&#10006;</button>' +
+            '</div>' +
+            '<div class="mac-multi-ddt-riga"><span>DDT</span>' +
+                '<input type="text" id="mac-multi-dn-' + i + '" value="' + macEsc(r.ddtNum || '') + '" placeholder="n. (facoltativo)" autocomplete="off" oninput="macMultiLeggi()">' +
+                '<span>del</span><input type="date" id="mac-multi-dd-' + i + '" value="' + macEsc(r.ddtData || '') + '" onchange="macMultiLeggi()">' +
             '</div>' +
             '<div class="mac-multi-matr"><span>Matricole' + (set ? ' <small>(componente principale)</small>' : '') + '</span>' +
                 '<div class="mac-multi-mbox" id="mac-multi-mbox-' + i + '">' + macMultiHtmlMatricole(r, i) + '</div></div>' +
@@ -3846,16 +3975,18 @@ function macMultiElenco() {
     macMultiRighe.forEach(r => {
         if (!(r.n >= 1)) return;
         const matr = macMultiMatricole(r);
+        const numDdt = listinoPulisciTesto(r.ddtNum);
+        const ddt = numDdt ? { numero: numDdt, data: r.ddtData || null } : null;
         if (macIsSet(r.art.id)) {
             const princ = macComponentePrincipale(r.art.id);
             macComponenti(r.art.id).forEach(c => {
                 const art = macArticolo(c.componente_id);
                 if (!art) return;
-                elenco.push({ art: art, n: c.quantita * r.n, netto: art.netto_1, matricole: princ && art.id === princ.id ? matr : [], setArt: r.art });
+                elenco.push({ art: art, n: c.quantita * r.n, netto: art.netto_1, matricole: princ && art.id === princ.id ? matr : [], setArt: r.art, ddt: ddt });
             });
         } else {
             const netto = listinoParseNumero(r.netto);
-            elenco.push({ art: r.art, n: r.n, netto: (typeof netto === 'number' && !isNaN(netto)) ? netto : null, matricole: matr, setArt: null });
+            elenco.push({ art: r.art, n: r.n, netto: (typeof netto === 'number' && !isNaN(netto)) ? netto : null, matricole: matr, setArt: null, ddt: ddt });
         }
     });
     return elenco;
@@ -3880,7 +4011,8 @@ function macMultiAnteprima() {
             usati[x.art.id] = gia + x.n;
         }
         const liberi = x.n - clienti.length;
-        html += '<li><strong>' + macEsc(macNome(x.art)) + '</strong>' + (x.setArt ? ' <small>(' + macEsc(macNome(x.setArt)) + ')</small>' : '') + ': ' + x.n +
+        html += '<li><strong>' + macEsc(macNome(x.art)) + '</strong>' + (x.setArt ? ' <small>(' + macEsc(macNome(x.setArt)) + ')</small>' : '') +
+            (x.ddt ? ' <small>[' + macEsc(macDdtTesto(x.ddt.numero, x.ddt.data)) + ']</small>' : '') + ': ' + x.n +
             (clienti.length ? ' &middot; &#128100; ' + clienti.map(p => macEsc(p.cliente)).join(', ') : '') +
             (liberi > 0 ? ' &middot; &#9989; ' + liberi + ' disponibil' + (liberi === 1 ? 'e' : 'i') : '') + '</li>';
     });
@@ -3914,7 +4046,7 @@ async function macMultiSalva() {
     try {
         for (const x of elenco) {
             const res = await macCaricaPezzi({ art: x.art, n: x.n, netto: x.netto, matricole: x.matricole, assegna: assegna, setArt: x.setArt,
-                dettaglio: 'CARICO DI PIU\' MODELLI' });
+                dettaglio: 'CARICO DI PIU\' MODELLI', ddt: x.ddt });
             riepilogo.push('<strong>' + macEsc(macNome(x.art)) + '</strong>: ' + x.n + ' caricat' + (x.n === 1 ? 'o' : 'i') +
                 (res.clienti.length ? ' (' + res.clienti.length + ' ai clienti in attesa)' : '') +
                 (res.declassati.length ? '<br><small>&#8617;&#65039; tornano da ordinare: ' + res.declassati.map(macEsc).join(', ') + '</small>' : ''));
@@ -3923,7 +4055,9 @@ async function macMultiSalva() {
         console.error('Errore carico di piu\' modelli:', error);
         btn.disabled = false;
         await macRicarica();
+        const mancaDdt = /ddt_numero|ddt_data/i.test(error.message || '');
         await showCustomAlert('Errore durante il carico:<br>' + macEsc(error.message) +
+            (mancaDdt ? '<br><br><strong>Manca lo script del DDT su Supabase:</strong> esegui supabase/macchine-ddt.sql nel SQL Editor.' : '') +
             (riepilogo.length ? '<br><br>Gi&agrave; caricati:<br>' + riepilogo.join('<br>') : '') +
             '<br><br>Controlla nel quaderno cosa &egrave; stato salvato prima di riprovare.', 'Errore', '&#10060;');
         macArriviMostra();

@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.5.3 - 2026-11-30 (PRODUZIONE)
+ok ddt fornitore su carico merce
+
 ## v8.5.2 - 2026-11-30 (PRODUZIONE)
 ok segno meno da smartphone ordine cliente
 

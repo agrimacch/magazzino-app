@@ -19,21 +19,21 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=8.5.2">
-    <link rel="stylesheet" href="listino.css?v=8.5.2">
-    <link rel="stylesheet" href="listini-fornitori.css?v=8.5.2">
-    <link rel="stylesheet" href="fornitori.css?v=8.5.2">
-    <link rel="stylesheet" href="interventi.css?v=8.5.2">
-    <link rel="stylesheet" href="macchine.css?v=8.5.2">
-    <link rel="stylesheet" href="ordini.css?v=8.5.2">
-    <link rel="stylesheet" href="ordini-macchine.css?v=8.5.2">
-    <link rel="stylesheet" href="azienda.css?v=8.5.2">
-    <link rel="stylesheet" href="richieste.css?v=8.5.2">
-    <link rel="stylesheet" href="buoni.css?v=8.5.2">
-    <link rel="stylesheet" href="mezzi.css?v=8.5.2">
-    <link rel="stylesheet" href="cartellini.css?v=8.5.2">
-    <link rel="stylesheet" href="contanti.css?v=8.5.2">
-    <link rel="stylesheet" href="daltonici.css?v=8.5.2">
+    <link rel="stylesheet" href="style.css?v=8.5.3">
+    <link rel="stylesheet" href="listino.css?v=8.5.3">
+    <link rel="stylesheet" href="listini-fornitori.css?v=8.5.3">
+    <link rel="stylesheet" href="fornitori.css?v=8.5.3">
+    <link rel="stylesheet" href="interventi.css?v=8.5.3">
+    <link rel="stylesheet" href="macchine.css?v=8.5.3">
+    <link rel="stylesheet" href="ordini.css?v=8.5.3">
+    <link rel="stylesheet" href="ordini-macchine.css?v=8.5.3">
+    <link rel="stylesheet" href="azienda.css?v=8.5.3">
+    <link rel="stylesheet" href="richieste.css?v=8.5.3">
+    <link rel="stylesheet" href="buoni.css?v=8.5.3">
+    <link rel="stylesheet" href="mezzi.css?v=8.5.3">
+    <link rel="stylesheet" href="cartellini.css?v=8.5.3">
+    <link rel="stylesheet" href="contanti.css?v=8.5.3">
+    <link rel="stylesheet" href="daltonici.css?v=8.5.3">
 
     <!-- SheetJS per import Excel -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
@@ -94,7 +94,7 @@
 
 <body class="loading">
     <!-- Version badge -->
-    <div class="version-badge">v8.5.2</div>
+    <div class="version-badge">v8.5.3</div>
 
     <!-- SCHERMATA LOGIN -->
     <div id="login-screen" class="screen">
@@ -2598,6 +2598,7 @@
                     <input type="text" id="mac-pezzo-matricola" placeholder="Scrivi o leggi con la fotocamera">
                     <button type="button" class="mac-btn-scan" data-scan="mac-pezzo-matricola" title="Leggi QR / codice a barre">&#128247;</button>
                 </div>
+                <div id="mac-pezzo-ddt" class="mac-aiuto mac-pezzo-ddt hidden"></div>
 
                 <div id="mac-pezzo-netto-box">
                     <label>Netto &#8364; <small>(netto 1 al carico, serve per il valore di magazzino)</small></label>
@@ -2715,6 +2716,16 @@
                 <button type="button" class="modal-close" id="mac-multi-close">&times;</button>
             </div>
             <p class="mac-aiuto mac-multi-aiuto">Cerca ogni modello per descrizione, marchio o codice e toccalo: si aggiunge in cima all&#39;elenco (toccandolo di nuovo aumenta la quantit&agrave;). Per ognuno scrivi quantit&agrave;, netto e le matricole: un campo per ogni pezzo (Invio passa alla successiva). Nel campo <strong>Codice a barre</strong> leggi o scrivi il codice del modello: si salva sull&#39;articolo del listino. Puoi anche leggere il codice nella ricerca: se &egrave; di un articolo lo aggiunge, se no lo salva sul modello che tocchi dopo. Alla fine <strong>Carica tutto</strong>: funziona come il Carico macchine, un modello dopo l&#39;altro.</p>
+            <!-- v8.6.0: DDT del fornitore (facoltativo) -->
+            <div class="mac-multi-ddt">
+                <label class="mac-multi-ddt-campo">DDT n. <small>(facoltativo)</small>
+                    <input type="text" id="mac-multi-ddt-num" placeholder="numero della bolla" autocomplete="off">
+                </label>
+                <label class="mac-multi-ddt-campo mac-multi-ddt-data">del
+                    <input type="date" id="mac-multi-ddt-data">
+                </label>
+                <p class="mac-aiuto">I modelli che aggiungi prendono questo DDT. Arriva un&#39;altra bolla? Cambia il numero e continua: le macchine vanno sul nuovo DDT (stesso modello su due DDT = due righe). Nel report di fine carico le trovi accorpate per DDT.</p>
+            </div>
             <div class="mac-picker">
                 <input type="text" id="mac-multi-search" placeholder="&#128269; Cerca modello, descrizione, marchio, codice..." autocomplete="off">
                 <div id="mac-multi-results" class="mac-picker-lista hidden"></div>
@@ -4129,24 +4140,24 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Versione bloccata (la libreria non e' piu' mantenuta: cosi' non cambia mai da sola) -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <script src="ricambi-functions.js?v=8.5.2"></script>
-    <script src="listino-functions.js?v=8.5.2"></script>
-    <script src="fornitori-functions.js?v=8.5.2"></script>
-    <script src="interventi-functions.js?v=8.5.2"></script>
-    <script src="macchine-functions.js?v=8.5.2"></script>
-    <script src="macchine-esposizione.js?v=8.5.2"></script>
-    <script src="macchine-report.js?v=8.5.2"></script>
-    <script src="macchine-raffica.js?v=8.5.2"></script>
-    <script src="listini-fornitori-functions.js?v=8.5.2"></script>
-    <script src="ordini-functions.js?v=8.5.2"></script>
-    <script src="ordini-macchine-functions.js?v=8.5.2"></script>
-    <script src="azienda-functions.js?v=8.5.2"></script>
-    <script src="richieste-robot-functions.js?v=8.5.2"></script>
-    <script src="buoni-functions.js?v=8.5.2"></script>
-    <script src="mezzi-functions.js?v=8.5.2"></script>
-    <script src="cartellini-functions.js?v=8.5.2"></script>
-    <script src="contanti-functions.js?v=8.5.2"></script>
-    <script src="server-functions.js?v=8.5.2"></script>
-    <script src="app.js?v=8.5.2"></script>
+    <script src="ricambi-functions.js?v=8.5.3"></script>
+    <script src="listino-functions.js?v=8.5.3"></script>
+    <script src="fornitori-functions.js?v=8.5.3"></script>
+    <script src="interventi-functions.js?v=8.5.3"></script>
+    <script src="macchine-functions.js?v=8.5.3"></script>
+    <script src="macchine-esposizione.js?v=8.5.3"></script>
+    <script src="macchine-report.js?v=8.5.3"></script>
+    <script src="macchine-raffica.js?v=8.5.3"></script>
+    <script src="listini-fornitori-functions.js?v=8.5.3"></script>
+    <script src="ordini-functions.js?v=8.5.3"></script>
+    <script src="ordini-macchine-functions.js?v=8.5.3"></script>
+    <script src="azienda-functions.js?v=8.5.3"></script>
+    <script src="richieste-robot-functions.js?v=8.5.3"></script>
+    <script src="buoni-functions.js?v=8.5.3"></script>
+    <script src="mezzi-functions.js?v=8.5.3"></script>
+    <script src="cartellini-functions.js?v=8.5.3"></script>
+    <script src="contanti-functions.js?v=8.5.3"></script>
+    <script src="server-functions.js?v=8.5.3"></script>
+    <script src="app.js?v=8.5.3"></script>
 </body>
 </html>

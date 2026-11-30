@@ -803,7 +803,7 @@ function ordRenderFormRighe() {
                       '<div class="ord-campo ord-campo-disp"><label>Magazzino</label>' + sceltaDisp + '</div>'
                     // v8.4.0: riga libera: prezzo a pezzo, il totale si calcola da solo (quantita' x prezzo)
                     : '<div class="ord-campo ord-campo-prezzo"><label>P. cad. &#8364;</label>' +
-                        // v8.6.x: tasto +/- (la tastiera numerica di iPhone non ha il segno meno: sconti, resi, permute)
+                        // v8.5.2: tasto +/- (la tastiera numerica di iPhone non ha il segno meno: sconti, resi, permute)
                         '<div class="ord-segno-box"><input type="text" inputmode="decimal" data-campo="unitario" data-i="' + i + '" value="' + listinoNumeroPerForm(r.unitario) + '" placeholder="a pezzo" autocomplete="off">' +
                         '<button type="button" class="ord-segno" data-segno="' + i + '" title="Cambia segno (importo negativo)">&#177;</button></div></div>' +
                       '<div class="ord-campo ord-campo-disp"><label>P. totale &#8364;</label>' +
@@ -2154,7 +2154,7 @@ function ordHtmlStampa(o, righeTotali) {
     // Stesso stile dei report (rpt-*): intestazione logo + titolo, sezioni con titolo verde, tabelle leggere
     const righe = ordRigheOrdine(o);
     const pezzi = ordPezziOrdine(o);
-    // v8.6.x: colonna Magazzino dallo stato ATTUALE delle macchine della riga (non dalla scelta fatta quando
+    // v8.5.2: colonna Magazzino dallo stato ATTUALE delle macchine della riga (non dalla scelta fatta quando
     // e' stato creato l'ordine): dopo un carico la macchina risulta Disponibile anche sul PDF.
     const magRiga = (r) => {
         if (!r.articolo_id) return '';
@@ -2803,7 +2803,7 @@ document.addEventListener('DOMContentLoaded', () => {
     righe.addEventListener('input', ordCampoRigaCambiato);
     righe.addEventListener('change', ordCampoRigaCambiato);
     righe.addEventListener('click', (e) => {
-        // v8.6.x: riga libera, cambia il segno del prezzo (+ / -)
+        // v8.5.2: riga libera, cambia il segno del prezzo (+ / -)
         const sg = e.target.closest('[data-segno]');
         if (sg) {
             const i = parseInt(sg.dataset.segno, 10);

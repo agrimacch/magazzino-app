@@ -268,6 +268,7 @@ function rafScatolaDiLettura(id) {
 // ========================================
 async function rafApri() {
     if (typeof macPuoGestire === 'function' && !macPuoGestire()) return;
+    if (typeof macPuoCaricoSingolo === 'function' && !macPuoCaricoSingolo()) return;   // v8.6.0: solo admin
     if (!macCaricato) {
         try {
             await listinoArticoliAggiorna();   // v8.8.2: sempre gli articoli aggiornati
