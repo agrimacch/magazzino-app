@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.5.4 - 2026-11-30 (PRODUZIONE)
+ok finestra carico + modelli
+
 ## v8.5.3 - 2026-11-30 (PRODUZIONE)
 ok ddt fornitore su carico merce
 

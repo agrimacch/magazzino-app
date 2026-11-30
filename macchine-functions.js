@@ -3404,6 +3404,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('mac-multi-annulla').addEventListener('click', macMultiChiudi);
     document.getElementById('mac-multi-salva').addEventListener('click', macMultiSalva);
     document.getElementById('mac-multi-assegna').addEventListener('change', macMultiAnteprima);
+    document.getElementById('mac-multi-info').addEventListener('click', () => macMultiGuida());
+    document.getElementById('mac-multi-anteprima-btn').addEventListener('click', macMultiAnteprimaToggle);
     document.getElementById('mac-multi-search').addEventListener('keydown', macMultiCercaTasto);
 
     // ----- Finestra carico -----
@@ -3741,6 +3743,7 @@ window.macSwitchTab = macSwitchTab;
 // il resto disponibili; i set caricano i componenti (matricole al componente principale).
 // ========================================
 let macMultiRighe = [];   // [{ art, n, netto: testo, matricole: [una per pezzo], ddtNum, ddtData }] - l'ultima aggiunta e' la prima
+let macMultiAnteprimaAperta = false;   // v8.6.1: "Cosa succede" chiuso di default
 let macMultiCodiceSospeso = null;   // codice a barre letto nella ricerca e non ancora di nessun articolo (v8.8.1)
 
 function macMultiApri() {
@@ -3752,6 +3755,8 @@ function macMultiApri() {
     // v8.6.0: DDT del fornitore (facoltativo): vuoto, data di oggi
     document.getElementById('mac-multi-ddt-num').value = '';
     document.getElementById('mac-multi-ddt-data').value = macMultiOggi();
+    macMultiAnteprimaAperta = false;
+    macMultiGuida(false);
     macMultiRender();
     document.getElementById('mac-multi-modal').classList.remove('hidden');
     setTimeout(() => document.getElementById('mac-multi-search').focus(), 50);
@@ -3761,6 +3766,21 @@ function macMultiChiudi() {
     document.getElementById('mac-multi-modal').classList.add('hidden');
     macPickerChiudi('mac-multi-search');
     macMultiRighe = [];
+}
+
+// v8.6.1: istruzioni a comparsa (pulsante "i") e "Cosa succede" apribile
+function macMultiGuida(apri) {
+    const box = document.getElementById('mac-multi-guida');
+    const btn = document.getElementById('mac-multi-info');
+    if (!box) return;
+    const aperta = apri === undefined ? box.classList.contains('hidden') : apri;
+    box.classList.toggle('hidden', !aperta);
+    if (btn) { btn.classList.toggle('attivo', aperta); btn.setAttribute('aria-expanded', aperta ? 'true' : 'false'); }
+}
+
+function macMultiAnteprimaToggle() {
+    macMultiAnteprimaAperta = !macMultiAnteprimaAperta;
+    macMultiAnteprima();
 }
 
 function macMultiOggi() {
@@ -3882,12 +3902,14 @@ function macMultiRender() {
                     ' onkeydown="macMultiCbTasto(event, ' + i + ')" onchange="macMultiCbSalva(' + i + ')"></label>' +
                 '<button type="button" class="mac-multi-togli" onclick="macMultiTogli(' + i + ')" title="Togli dall&#39;elenco" aria-label="Togli">&#10006;</button>' +
             '</div>' +
+            '<div class="mac-multi-sotto">' +
             '<div class="mac-multi-ddt-riga"><span>DDT</span>' +
                 '<input type="text" id="mac-multi-dn-' + i + '" value="' + macEsc(r.ddtNum || '') + '" placeholder="n. (facoltativo)" autocomplete="off" oninput="macMultiLeggi()">' +
                 '<span>del</span><input type="date" id="mac-multi-dd-' + i + '" value="' + macEsc(r.ddtData || '') + '" onchange="macMultiLeggi()">' +
             '</div>' +
             '<div class="mac-multi-matr"><span>Matricole' + (set ? ' <small>(componente principale)</small>' : '') + '</span>' +
                 '<div class="mac-multi-mbox" id="mac-multi-mbox-' + i + '">' + macMultiHtmlMatricole(r, i) + '</div></div>' +
+            '</div>' +
         '</div>';
     }).join('');
     macMultiAnteprima();
@@ -3998,7 +4020,13 @@ function macMultiAnteprima() {
     const elenco = macMultiElenco();
     const tot = elenco.reduce((t, x) => t + x.n, 0);
     btn.textContent = tot ? 'Carica tutto (' + tot + (tot === 1 ? ' macchina)' : ' macchine)') : 'Carica tutto';
-    if (!elenco.length) { box.innerHTML = ''; return; }
+    const tasto = document.getElementById('mac-multi-anteprima-btn');
+    if (!elenco.length) {
+        box.innerHTML = '';
+        box.classList.add('hidden');
+        if (tasto) tasto.classList.add('hidden');
+        return;
+    }
     const assegna = document.getElementById('mac-multi-assegna').checked;
     // simulo in ordine (stesso modello su piu' righe: i clienti non si contano due volte)
     const usati = {};
@@ -4017,6 +4045,21 @@ function macMultiAnteprima() {
             (liberi > 0 ? ' &middot; &#9989; ' + liberi + ' disponibil' + (liberi === 1 ? 'e' : 'i') : '') + '</li>';
     });
     box.innerHTML = html + '</ul>';
+    // v8.6.1: chiuso di default; sul pulsante il riassunto (quante ai clienti, quante disponibili)
+    let aClienti = 0;
+    const usati2 = {};
+    if (assegna) elenco.forEach(x => {
+        const gia = usati2[x.art.id] || 0;
+        aClienti += macPianoCarico(x.art.id, gia + x.n).clienti.slice(gia).length;
+        usati2[x.art.id] = gia + x.n;
+    });
+    box.classList.toggle('hidden', !macMultiAnteprimaAperta);
+    if (tasto) {
+        tasto.classList.remove('hidden');
+        tasto.setAttribute('aria-expanded', macMultiAnteprimaAperta ? 'true' : 'false');
+        tasto.innerHTML = (macMultiAnteprimaAperta ? '&#9650;' : '&#9660;') + ' Cosa succede <small>(' +
+            (aClienti ? '&#128100; ' + aClienti + ' ai clienti &middot; ' : '') + '&#9989; ' + (tot - aClienti) + ' disponibil' + (tot - aClienti === 1 ? 'e' : 'i') + ')</small>';
+    }
 }
 
 async function macMultiSalva() {
