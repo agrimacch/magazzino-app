@@ -509,7 +509,7 @@ function lfRenderElenco() {
         const righe = lista.map(a =>
             '<tr>' +
                 '<td class="sti-col-codice">' + listinoVal(a.codice) + (a.ean ? '<br><small class="sti-ean" title="Codice a barre EAN">&#9646;&#9647;&#9646; ' + listinoEsc(a.ean) + '</small>' : '') + '</td>' +
-                '<td><strong>' + listinoVal(a.descrizione) + '</strong></td>' +
+                '<td class="lf-col-descr"><strong>' + listinoVal(a.descrizione) + '</strong></td>' +
                 '<td class="lf-col-prezzi">' + lfPrezziHtml(a, soloListino) + '</td>' +
                 '<td class="sti-col-azioni">' + lfAzioniHtml(a) + '</td>' +
             '</tr>').join('');
@@ -1653,7 +1653,7 @@ function lfCalcoloCambiato() {
 }
 
 function lfRigaAnteprima(x, ric, extra) {
-    return '<tr><td class="sti-col-codice">' + listinoEsc(x.codice) + '</td><td>' + listinoVal(x.descrizione) + '</td>' +
+    return '<tr><td class="sti-col-codice">' + listinoEsc(x.codice) + '</td><td class="lf-col-descr">' + listinoVal(x.descrizione) + '</td>' +
         '<td class="listino-col-prezzo">' + listinoFormatEuro(lfIvato(x.listino_escl)) + '</td>' +
         '<td class="listino-col-prezzo">' + listinoFormatEuro(lfIvato(x.netto_escl)) + '</td>' +
         '<td class="listino-col-prezzo"><strong>' + lfEuroIntero(typeof ric === 'object' ? lfPrezzoClienteAnteprima(x, ric) : lfPrezzoClienteRic(x.netto_escl, ric)) + '</strong></td>' +

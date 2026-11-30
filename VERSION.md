@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.5.5 - 2026-11-30 (PRODUZIONE)
+ok tabella fornitori
+
 ## v8.5.4 - 2026-11-30 (PRODUZIONE)
 ok finestra carico + modelli
 

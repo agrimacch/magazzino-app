@@ -625,3 +625,12 @@
     margin: 10px 0;
     line-height: 1.5;
 }
+
+/* v8.5.5: descrizioni lunghe vanno a capo (prima spingevano fuori schermo prezzi e pulsanti) */
+.listino-table td.lf-col-descr {
+    white-space: normal !important;
+    min-width: 220px;
+    max-width: 520px;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+}
