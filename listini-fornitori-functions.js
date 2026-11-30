@@ -35,6 +35,11 @@ const LF_RUOLI_CARICARE = ['admin'];
 const LF_RUOLI_COLLEGARE = ['admin', 'operatore'];   // Collega / Crea (deve corrispondere a lf_collega() su Supabase)
 const LF_IVA = 1.22;
 const LF_RICARICO_DEFAULT = 30;
+// v8.5.5: prezzo minimo (solo calcolo netto + ricarico, solo prezzi sotto 10 euro): se il prezzo cliente viene piu' basso
+// del listino del fornitore IVA inclusa si usa listino IVA incl. x moltiplicatore (lf_listini.minimo_molt, 0 = regola spenta).
+// Sotto LF_SOGLIA_CENTESIMI euro il prezzo si arrotonda ai 50 centesimi per eccesso, sopra all'euro.
+const LF_MOLT_DEFAULT = 2;
+const LF_SOGLIA_CENTESIMI = 10;
 const LF_GIORNI_AVVISO = 7;
 const LF_MAX_RIGHE_VISTA = 400;
 const LF_NUOVO = 'NUOVO';
@@ -115,16 +120,49 @@ function lfPrezzoClientePubblico(listinoEscl) {
     return n === null ? null : Math.round(n * LF_IVA * 100) / 100;
 }
 
-function lfPrezzoCliente(prezzo) {
+// Moltiplicatore del prezzo minimo di un listino (manca la colonna = 2)
+function lfMoltMinimo(l) {
+    const m = l ? lfNum(l.minimo_molt) : null;
+    return m === null || isNaN(m) ? LF_MOLT_DEFAULT : m;
+}
+
+// Arrotondamento del prezzo cliente "ricarico": sotto 10 euro ai 50 centesimi per eccesso, sopra all'euro
+function lfArrotondaCliente(v) {
+    if (v === null || v === undefined || isNaN(v)) return null;
+    if (v < LF_SOGLIA_CENTESIMI) return Math.ceil(Math.round(v * 100) / 50) / 2;
+    return Math.round(v);
+}
+
+// Netto + ricarico, IVA, con il prezzo minimo (listino IVA incl. x molt) e l'arrotondamento.
+// Restituisce { v: prezzo, minimo: true se e' scattato il prezzo minimo }
+function lfCalcolaRicarico(nettoEscl, listinoEscl, ric, molt) {
+    const netto = lfNum(nettoEscl);
+    const listino = lfNum(listinoEscl);
+    if (netto === null) {
+        // senza netto ma con il listino: niente calcolo (come prima)
+        return { v: null, minimo: false };
+    }
+    const r = (ric === null || ric === undefined || isNaN(ric)) ? LF_RICARICO_DEFAULT : ric;
+    const grezzo = netto * (1 + r / 100) * LF_IVA;
+    const listinoIva = listino !== null && listino > 0 ? listino * LF_IVA : null;
+    // solo sui prezzi piccoli (sotto 10 euro): su macchine e articoli cari netto + ricarico sotto il listino e' normale
+    if (listinoIva !== null && molt > 0 && grezzo < LF_SOGLIA_CENTESIMI && grezzo < listinoIva - 0.005) {
+        return { v: lfArrotondaCliente(listinoIva * molt), minimo: true };
+    }
+    return { v: lfArrotondaCliente(grezzo), minimo: false };
+}
+
+function lfPrezzoClienteInfo(prezzo) {
     const l = lfListino(prezzo.listino_id);
     if (lfUsaPubblico(l)) {
         const pubb = lfPrezzoClientePubblico(prezzo.listino_escl);
-        if (pubb !== null) return pubb;
+        if (pubb !== null) return { v: pubb, minimo: false };
     }
-    const netto = lfNum(prezzo.netto_escl);
-    if (netto === null) return null;
-    const ric = l ? lfNum(l.ricarico) : null;
-    return Math.round(netto * (1 + (ric === null ? LF_RICARICO_DEFAULT : ric) / 100) * LF_IVA);
+    return lfCalcolaRicarico(prezzo.netto_escl, prezzo.listino_escl, l ? lfNum(l.ricarico) : null, lfMoltMinimo(l));
+}
+
+function lfPrezzoCliente(prezzo) {
+    return lfPrezzoClienteInfo(prezzo).v;
 }
 
 // Testo breve del calcolo, per le righe dei prezzi
@@ -458,6 +496,8 @@ function lfPrezziHtml(a, soloListino) {
             '<span class="lf-pr-listino lf-' + st + '" title="' + listinoEsc(lfTestoScadenza(l)) + '">' + listinoEsc(l.nome) +
                 (l.scadenza ? ' <small>' + (st === 'scaduto' ? 'scad. ' : 'al ') + lfDataIt(l.scadenza).slice(0, 5) + '</small>' : '') + '</span>' +
             '<span class="lf-pr-cliente" title="Prezzo cliente IVA incl.">' + lfEuroIntero(lfPrezzoCliente(p)) + '</span>' +
+            (lfPrezzoClienteInfo(p).minimo ? '<span class="lf-pr-minimo" title="Con netto + ricarico veniva sotto il listino del fornitore: usato listino IVA incl. x ' +
+                listinoEsc(String(lfMoltMinimo(l)).replace('.', ',')) + ' (arrotondato)">listino &times; ' + listinoEsc(String(lfMoltMinimo(l)).replace('.', ',')) + '</span>' : '') +
             '<span class="lf-pr-dett">list. ' + listinoFormatEuro(lfIvato(p.listino_escl)) +
                 ' &middot; <span class="netto-val">netto ' + listinoFormatEuro(lfIvato(p.netto_escl)) + ' &middot; ' + listinoEsc(lfTestoCalcolo(l)) + (lfUsaPubblico(l) ? '' : '%') + '</span></span>' +
             (migliore ? '<span class="lf-pr-stella" title="Prezzo cliente pi&ugrave; basso tra i listini validi">&#9733;</span>' : '') +
@@ -965,8 +1005,13 @@ function lfRenderListini() {
                         '<option value="RICARICO"' + (lfUsaPubblico(l) ? '' : ' selected') + '>Netto + ricarico</option>' +
                         '<option value="PUBBLICO"' + (lfUsaPubblico(l) ? ' selected' : '') + '>Pubblico consigliato</option></select>' +
                       '<div class="lf-scad-riga"><input type="text" inputmode="decimal" class="sti-ric-input" data-lf-ric-input="' + l.id + '" value="' + listinoEsc(String(lfNum(l.ricarico)).replace('.', ',')) + '"' + (lfUsaPubblico(l) ? ' disabled' : '') + '> % ' +
-                      '<button type="button" class="btn-back mac-btn-piccolo" data-lf-ric="' + l.id + '">Applica</button></div>'
-                    : (lfUsaPubblico(l) ? 'Pubblico consigliato' : listinoEsc(String(lfNum(l.ricarico))) + '%')) + '</td>' +
+                      '<button type="button" class="btn-back mac-btn-piccolo" data-lf-ric="' + l.id + '">Applica</button></div>' +
+                      // v8.5.5: prezzo minimo = listino x moltiplicatore (0 = spento)
+                      '<div class="lf-scad-riga lf-minimo-riga" title="Solo prezzi sotto 10 euro: se netto + ricarico viene sotto il listino del fornitore (IVA incl.), il prezzo cliente diventa listino x questo numero. 0 = regola spenta.">' +
+                        '<small>Minimo: listino &times;</small><input type="text" inputmode="decimal" class="sti-ric-input" data-lf-molt-input="' + l.id + '" value="' + listinoEsc(String(lfMoltMinimo(l)).replace('.', ',')) + '"' + (lfUsaPubblico(l) ? ' disabled' : '') + '>' +
+                        '<button type="button" class="btn-back mac-btn-piccolo" data-lf-molt="' + l.id + '">Salva</button></div>'
+                    : (lfUsaPubblico(l) ? 'Pubblico consigliato' : listinoEsc(String(lfNum(l.ricarico))) + '%' +
+                        (lfMoltMinimo(l) > 0 ? '<br><small>minimo: listino &times; ' + listinoEsc(String(lfMoltMinimo(l)).replace('.', ',')) + '</small>' : ''))) + '</td>' +
                 '<td><small>' + listinoVal(l.file_nome) + '<br>' + listinoEsc(macDataOra(l.caricato_il)) + ' ' + listinoEsc(macChi(l.caricato_da)) + '</small></td>' +
                 (admin ? '<td><button type="button" class="btn-danger mac-btn-piccolo" data-lf-elimina-listino="' + l.id + '">&#128465;</button></td>' : '') +
             '</tr>';
@@ -1007,6 +1052,27 @@ async function lfCambiaRicarico(id) {
         return;
     }
     if (l) Object.assign(l, aggiorna);
+    lfRenderTutto();
+}
+
+// v8.5.5: moltiplicatore del prezzo minimo (listino IVA incl. x molt quando netto + ricarico viene sotto il listino)
+async function lfSalvaMoltiplicatore(id) {
+    const input = document.querySelector('[data-lf-molt-input="' + id + '"]');
+    const m = listinoParseNumero(input ? input.value : '');
+    if (typeof m !== 'number' || isNaN(m) || m < 0 || m > 20 || (m > 0 && m < 1)) {
+        await showCustomAlert('Scrivi un numero da 1 a 20 (es. 2 = il doppio del listino), oppure 0 per spegnere la regola.', 'Controlla i dati', '&#9888;&#65039;');
+        return;
+    }
+    const l = lfListino(id);
+    if (!window.confirm(m > 0
+        ? 'Listino ' + (l ? l.nome : '') + ': per i prezzi sotto 10 euro, quando netto + ricarico viene sotto il listino del fornitore, usare listino x ' + String(m).replace('.', ',') + '?'
+        : 'Spegnere il prezzo minimo per il listino ' + (l ? l.nome : '') + '?')) return;
+    const { error } = await supabaseClient.from('lf_listini').update({ minimo_molt: m }).eq('id', id);
+    if (error) {
+        await showCustomAlert('Non salvato:<br>' + listinoEsc(error.message) + (/minimo_molt/.test(error.message) ? '<br><br>Esegui prima su Supabase lo script <strong>supabase/lf-prezzo-minimo.sql</strong>.' : ''), 'Errore', '&#10060;');
+        return;
+    }
+    if (l) l.minimo_molt = m;
     lfRenderTutto();
 }
 
@@ -1630,8 +1696,14 @@ async function lfAnteprima() {
     lfRenderAnteprima();
 }
 
-function lfPrezzoClienteRic(netto, ric) {
-    return netto === null ? null : Math.round(netto * (1 + ric / 100) * LF_IVA);
+// Anteprima del caricamento: stesso calcolo dei prezzi salvati (minimo = moltiplicatore del listino che si sostituisce, se no 2)
+function lfMoltAnteprima() {
+    const imp = lfPiano ? lfPiano.imp : null;
+    return lfMoltMinimo(imp && imp.destinazione ? lfListino(imp.destinazione) : null);
+}
+
+function lfPrezzoClienteRic(netto, ric, listinoEscl) {
+    return lfCalcolaRicarico(netto, listinoEscl === undefined ? null : listinoEscl, ric, lfMoltAnteprima()).v;
 }
 
 // Prezzo cliente in anteprima, secondo il calcolo scelto
@@ -1640,7 +1712,7 @@ function lfPrezzoClienteAnteprima(x, imp) {
         const pubb = lfPrezzoClientePubblico(x.listino_escl);
         if (pubb !== null) return pubb;
     }
-    return lfPrezzoClienteRic(x.netto_escl, imp.ricarico);
+    return lfPrezzoClienteRic(x.netto_escl, imp.ricarico, x.listino_escl);
 }
 
 // Carica file: con "pubblico consigliato" il ricarico non serve
@@ -1656,7 +1728,7 @@ function lfRigaAnteprima(x, ric, extra) {
     return '<tr><td class="sti-col-codice">' + listinoEsc(x.codice) + '</td><td class="lf-col-descr">' + listinoVal(x.descrizione) + '</td>' +
         '<td class="listino-col-prezzo">' + listinoFormatEuro(lfIvato(x.listino_escl)) + '</td>' +
         '<td class="listino-col-prezzo">' + listinoFormatEuro(lfIvato(x.netto_escl)) + '</td>' +
-        '<td class="listino-col-prezzo"><strong>' + lfEuroIntero(typeof ric === 'object' ? lfPrezzoClienteAnteprima(x, ric) : lfPrezzoClienteRic(x.netto_escl, ric)) + '</strong></td>' +
+        '<td class="listino-col-prezzo"><strong>' + lfEuroIntero(typeof ric === 'object' ? lfPrezzoClienteAnteprima(x, ric) : lfPrezzoClienteRic(x.netto_escl, ric, x.listino_escl)) + '</strong></td>' +
         (extra !== undefined ? '<td>' + extra + '</td>' : '') + '</tr>';
 }
 
@@ -1700,7 +1772,8 @@ function lfRenderAnteprima() {
         (p.imp.calcolo === 'PUBBLICO'
             ? 'Prezzo cliente = <strong>prezzo al pubblico consigliato</strong> del fornitore (colonna Listino) + IVA 22%' +
               (p.righe.some(x => x.listino_escl === null) ? '; dove manca: netto + ' + listinoEsc(String(p.imp.ricarico)) + '%, IVA, all\'euro' : '') + '. '
-            : 'Prezzo cliente = netto + ' + listinoEsc(String(p.imp.ricarico)) + '%, poi IVA 22%, arrotondato all\'euro. ') +
+            : 'Prezzo cliente = netto + ' + listinoEsc(String(p.imp.ricarico)) + '%, poi IVA 22%, arrotondato all\'euro (sotto 10 &euro; ai 50 centesimi per eccesso). ' +
+              (lfMoltAnteprima() > 0 ? 'Se un prezzo sotto 10 &euro; viene sotto il listino del fornitore: <strong>listino &times; ' + listinoEsc(String(lfMoltAnteprima()).replace('.', ',')) + '</strong>. ' : '')) +
         (p.doppie ? p.doppie + ' codici ripetuti nel file: vale l\'ultima riga. ' : '') +
         (p.imp.destinazione ? 'Il file <strong>sostituisce per intero</strong> il listino: i prezzi vecchi spariscono. ' : '') +
         'Collegamenti con il Listino Agrimacch ed EAN restano.</p>';
@@ -2288,11 +2361,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!sel) return;
         const inp = document.querySelector('[data-lf-ric-input="' + sel.dataset.lfCalcoloSel + '"]');
         if (inp) inp.disabled = sel.value === 'PUBBLICO';
+        const molt = document.querySelector('[data-lf-molt-input="' + sel.dataset.lfCalcoloSel + '"]');
+        if (molt) molt.disabled = sel.value === 'PUBBLICO';
     });
     document.getElementById('lf-listini').addEventListener('click', (e) => {
         let el;
         if ((el = e.target.closest('[data-lf-scad]'))) { lfSalvaScadenza(parseInt(el.dataset.lfScad, 10)); return; }
         if ((el = e.target.closest('[data-lf-ric]'))) { lfCambiaRicarico(parseInt(el.dataset.lfRic, 10)); return; }
+        if ((el = e.target.closest('[data-lf-molt]'))) { lfSalvaMoltiplicatore(parseInt(el.dataset.lfMolt, 10)); return; }
         if ((el = e.target.closest('[data-lf-elimina-listino]'))) lfEliminaListino(parseInt(el.dataset.lfEliminaListino, 10));
     });
 
