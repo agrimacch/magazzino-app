@@ -895,7 +895,7 @@ function mzHtmlRapportini() {
             '<input type="search" class="mz-cerca-piccola" placeholder="Cerca numero, cliente, modello, matricola, tecnico..." value="' + mzEsc(mzRapCerca) + '" oninput="mzRapCerca = this.value; mzRenderElencoRapportini()">' +
             '<select class="mz-rap-anno" onchange="mzRapAnno = this.value; mzRenderElencoRapportini()"><option value="TUTTI">Tutti gli anni</option>' +
                 anni.map(a => '<option' + (String(a) === String(mzRapAnno) ? ' selected' : '') + '>' + a + '</option>').join('') + '</select>' +
-            (mzPuoGestire() ? '<button type="button" class="btn-back" id="mz-prova-drive" onclick="mzProvaDrive()">&#128193; Prova Drive</button>' : '') +
+            (mzPuoGestire() ? '<button type="button" class="btn-back" id="mz-prova-drive" onclick="mzProvaDrive()">&#128452;&#65039; Prova server</button>' : '') +
         '</div><p id="mz-rap-conta" class="mz-conta"></p><div class="mz-tab-scroll mz-rap-scroll"><table class="mz-tab mz-rap-tab" id="mz-rap-tab"></table></div>';
 }
 
@@ -914,12 +914,12 @@ function mzRenderElencoRapportini() {
     const conta = document.getElementById('mz-rap-conta');
     if (conta) conta.innerHTML = lista.length + (lista.length === 1 ? ' rapportino' : ' rapportini') + ' &middot; totale ' + mzEuro(lista.reduce((t, x) => t + Number(x.totale || 0), 0));
     if (!lista.length) { tab.innerHTML = '<tbody><tr><td class="mz-vuoto">Nessun rapportino.</td></tr></tbody>'; return; }
-    tab.innerHTML = '<thead><tr><th class="mz-rap-num">N.</th><th>Data</th><th>Cliente</th><th>Macchina</th><th>Tecnico</th><th class="mz-n">Totale</th><th>Drive</th></tr></thead><tbody>' +
+    tab.innerHTML = '<thead><tr><th class="mz-rap-num">N.</th><th>Data</th><th>Cliente</th><th>Macchina</th><th>Tecnico</th><th class="mz-n">Totale</th><th>PDF</th></tr></thead><tbody>' +
         lista.map(x => '<tr onclick="mzApriRapportino(' + x.id + ')">' +
             '<td class="mz-rap-num"><strong>' + mzNumeroRap(x) + '</strong></td><td class="mz-rap-data">' + mzDataIt(x.data) + '</td><td class="mz-rap-cli">' + mzEsc(x.cliente) + '</td>' +
             '<td class="mz-rap-mac">' + mzEsc([x.modello, x.matricola ? 'MATR. ' + x.matricola : ''].filter(Boolean).join(' - ')) + '</td>' +
             '<td class="mz-rap-tec">' + mzEsc(x.tecnico || '') + '</td><td class="mz-n mz-rap-tot"><strong>' + mzEuro(x.totale) + '</strong></td>' +
-            '<td class="mz-rap-drive">' + (mzDriveInCorso[x.id] ? '&#8987;' : (x.drive_url ? '&#128193;' : (mzDriveErrore[x.id] ? '&#10060;' : ''))) + '</td></tr>').join('') + '</tbody>';
+            '<td class="mz-rap-drive">' + (mzDriveInCorso[x.id] ? '&#8987;' : (x.drive_url ? '&#128452;&#65039;' : (mzDriveErrore[x.id] ? '&#10060;' : ''))) + '</td></tr>').join('') + '</tbody>';
 }
 
 // Il tecnico collegato all'app (email uguale a quella scritta nella tabella tecnici)
@@ -1458,7 +1458,7 @@ async function mzEliminaRapportino() {
     if (!mzPuoGestire()) return;   // solo admin e operatori
     const x = mzRap;
     if (!x || !x.id) return;
-    if (!window.confirm('Eliminare il rapportino N. ' + mzNumeroRap(x) + ' di ' + x.cliente + '?\n\nI ricambi tornano nel furgone e il PDF su Drive va nel cestino.')) return;
+    if (!window.confirm('Eliminare il rapportino N. ' + mzNumeroRap(x) + ' di ' + x.cliente + '?\n\nI ricambi tornano nel furgone e il PDF archiviato va nel cestino.')) return;
     try {
         for (const r of mzRapRigheOrig) {
             if (r.ricambio_id && r.furgone_id && !mzSenzaScortaId(r.ricambio_id)) await mzMuovi(r.ricambio_id, r.furgone_id, Number(r.quantita) || 0, 'RESO', null, 'RAPPORTINO ' + mzNumeroRap(x) + ' ELIMINATO');
@@ -1592,18 +1592,19 @@ async function mzSalvaSuDrive(id) {
     }
 }
 
+// v8.6.0: archivio sul server aziendale
 function mzStatoDriveHtml(x) {
-    if (mzDriveInCorso[x.id]) return '&#8987; Salvataggio del PDF su Google Drive...';
+    if (mzDriveInCorso[x.id]) return '&#8987; Salvataggio del PDF nell&#39;archivio...';
     if (mzDriveErrore[x.id]) {
-        return '&#10060; PDF non salvato su Drive: ' + mzDriveErrore[x.id] +
+        return '&#10060; PDF non archiviato: ' + mzDriveErrore[x.id] +
             ' <button type="button" class="btn-back mz-btn-piccolo" onclick="mzSalvaSuDrive(' + x.id + ')">&#128260; Riprova</button>';
     }
     if (x.drive_url) {
-        return '&#128193; PDF su Google Drive <small>(salvato il ' + mzDataOra(x.drive_salvato_at) + ')</small> ' +
-            '<a href="' + mzEsc(x.drive_url) + '" target="_blank" rel="noopener" class="btn-back mz-btn-piccolo">Apri</a> ' +
+        return '&#128452;&#65039; PDF archiviato <small>(salvato il ' + mzDataOra(x.drive_salvato_at) + ')</small> ' +
+            (typeof srvBottoneApri === 'function' ? srvBottoneApri(srvPercorso('RAPPORTINI INTERVENTO', x.anno, mzNomeFile(x)), 'mz-btn-piccolo') + ' ' : '') +
             '<button type="button" class="btn-back mz-btn-piccolo" onclick="mzSalvaSuDrive(' + x.id + ')">Salva di nuovo</button>';
     }
-    return '&#128193; PDF non ancora su Google Drive <button type="button" class="btn-back mz-btn-piccolo" onclick="mzSalvaSuDrive(' + x.id + ')">Salva su Drive</button>';
+    return '&#128452;&#65039; PDF non ancora archiviato <button type="button" class="btn-back mz-btn-piccolo" onclick="mzSalvaSuDrive(' + x.id + ')">Salva</button>';
 }
 
 function mzAggiornaStatoDrive(id) {
@@ -1614,6 +1615,7 @@ function mzAggiornaStatoDrive(id) {
 
 async function mzProvaDrive() {
     const btn = document.getElementById('mz-prova-drive');
+    if (typeof srvProva === 'function') return srvProva(btn);   // v8.6.0: Prova server
     if (btn) btn.disabled = true;
     try {
         const res = await mzDriveChiama({ azione: 'prova', anno: new Date().getFullYear() });

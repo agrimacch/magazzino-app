@@ -1,0 +1,26 @@
+<!--
+  AGRIDESK - servizio di Windows per il ponte (WinSW).
+  Va in C:\AGRIDESK\ponte\ accanto a AgrideskPonte.exe (WinSW-x64.exe rinominato).
+  Installa:     AgrideskPonte.exe install   poi   AgrideskPonte.exe start
+  Stato:        AgrideskPonte.exe status
+  Disinstalla:  AgrideskPonte.exe stop      poi   AgrideskPonte.exe uninstall
+-->
+<service>
+  <id>AgrideskPonte</id>
+  <name>AGRIDESK Ponte</name>
+  <description>Salva sul server i PDF di AGRIDESK (ordini, buoni, rapportini) in C:\AGRIDESK. Solo collegamenti in uscita verso Supabase.</description>
+  <executable>C:\Program Files\nodejs\node.exe</executable>
+  <arguments>"C:\AGRIDESK\ponte\ponte.mjs"</arguments>
+  <workingdirectory>C:\AGRIDESK\ponte</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <logpath>C:\AGRIDESK\ponte\log\servizio</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>1024</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

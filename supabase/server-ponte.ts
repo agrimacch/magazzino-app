@@ -1,0 +1,220 @@
+// ============================================================
+// AGRIDESK - Edge Function "server-ponte" (v8.6.0)
+// ------------------------------------------------------------
+// Parla con il servizio "ponte" installato sul server aziendale (C:\AGRIDESK\ponte).
+// Il ponte chiama questa funzione ogni minuto: si collega SOLO lui verso l'esterno,
+// sul server non si apre nessuna porta.
+//
+// Azioni (POST JSON con "chiave"):
+//   prova                    -> controllo collegamento (e segna l'ultimo contatto)
+//   coda                     -> PDF da salvare o da togliere, con un link temporaneo per scaricarli
+//   fatto { id, errore? }    -> il ponte ha finito un lavoro (o ha avuto un errore)
+//   backup_esito { giorno, tabelle, righe, errori, dettaglio } -> il ponte ha finito il backup della notte
+//   controllo                -> lo lancia Supabase ogni mattina (pg_cron, 7:00 d'inverno / 8:00 d'estate):
+//                               UN messaggio Telegram con l'esito del backup e lo stato del ponte
+//
+// Secrets (Edge Functions > Secrets):
+//   PONTE_KEY = parola segreta, la stessa scritta nel file config.json del ponte
+//   SERVER_CHAT_ID = id del gruppo Telegram "AGRIDESK sistema" (numero negativo, col meno)
+//   TELEGRAM_BOT_TOKEN = token del bot (c'e' gia', lo stesso delle notifiche del magazzino)
+//   la chiave di servizio e' quella di Supabase (SUPABASE_SERVICE_ROLE_KEY, c'e' gia')
+// Impostazione: "Verify JWT" SPENTO (la chiave la controlla la funzione).
+// ============================================================
+
+const CORS = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const BUCKET = 'archivio-coda';
+const MAX_TENTATIVI = 10;
+
+function risposta(dati: unknown, stato = 200): Response {
+    return new Response(JSON.stringify(dati), { status: stato, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}
+
+function base(): string {
+    return Deno.env.get('SUPABASE_URL') || '';
+}
+
+function intestazioni(extra: Record<string, string> = {}): Record<string, string> {
+    const k = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    return { apikey: k, Authorization: 'Bearer ' + k, ...extra };
+}
+
+async function db(percorso: string, metodo = 'GET', corpo?: unknown): Promise<any> {
+    const res = await fetch(base() + '/rest/v1/' + percorso, {
+        method: metodo,
+        headers: intestazioni({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+        body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    });
+    const testo = await res.text();
+    if (!res.ok) throw new Error(percorso.split('?')[0] + ' (' + res.status + '): ' + testo.slice(0, 200));
+    return testo ? JSON.parse(testo) : null;
+}
+
+async function linkTemporaneo(storagePath: string): Promise<string> {
+    const res = await fetch(base() + '/storage/v1/object/sign/' + BUCKET + '/' + encodeURIComponent(storagePath), {
+        method: 'POST',
+        headers: intestazioni({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ expiresIn: 900 }),
+    });
+    const j = await res.json().catch(() => ({}));
+    const url = j.signedURL || j.signedUrl;
+    if (!res.ok || !url) throw new Error('link non creato per ' + storagePath + ': ' + JSON.stringify(j).slice(0, 150));
+    return base() + '/storage/v1' + (String(url).startsWith('/') ? url : '/' + url);
+}
+
+async function cancellaDaStorage(storagePath: string): Promise<void> {
+    await fetch(base() + '/storage/v1/object/' + BUCKET, {
+        method: 'DELETE',
+        headers: intestazioni({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ prefixes: [storagePath] }),
+    }).catch(() => {});
+}
+
+async function telegram(testo: string): Promise<string | null> {
+    const token = (Deno.env.get('TELEGRAM_BOT_TOKEN') || '').trim();
+    const chat = (Deno.env.get('SERVER_CHAT_ID') || '').trim();
+    if (!token || !chat) return 'mancano TELEGRAM_BOT_TOKEN e/o SERVER_CHAT_ID';
+    const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chat, text: testo, disable_web_page_preview: true }),
+    });
+    const j = await res.json().catch(() => ({}));
+    return j.ok ? null : 'Telegram: ' + (j.description || res.status);
+}
+
+function oggiRoma(): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+function dataIt(g: string): string {
+    const p = String(g).slice(0, 10).split('-');
+    return p[2] + '/' + p[1] + '/' + p[0];
+}
+
+function numero(n: number): string {
+    return Number(n || 0).toLocaleString('it-IT');
+}
+
+function minutiFa(iso: string | null): number {
+    return iso ? Math.round((Date.now() - new Date(iso).getTime()) / 60000) : Infinity;
+}
+
+// Messaggio della mattina: esito del backup di stanotte + ponte acceso + PDF bloccati
+async function controllo(): Promise<{ testo: string; problemi: number }> {
+    const oggi = oggiRoma();
+    const righe: string[] = [];
+    let problemi = 0;
+    const b = (await db('server_backup?select=*&giorno=eq.' + oggi) || [])[0];
+    if (!b) {
+        problemi++;
+        righe.push('\u26a0\ufe0f Backup di stanotte NON arrivato: controlla che il server sia acceso e il servizio AGRIDESK Ponte in esecuzione.');
+    } else if (b.errori > 0) {
+        problemi++;
+        righe.push('\u26a0\ufe0f Backup ' + dataIt(oggi) + ' con ' + b.errori + (b.errori === 1 ? ' errore' : ' errori') + ': ' +
+            numero(b.tabelle) + ' tabelle, ' + numero(b.righe) + ' righe.' + (b.dettaglio ? '\n' + String(b.dettaglio).slice(0, 600) : ''));
+    } else {
+        righe.push('\u2705 Backup AGRIDESK ' + dataIt(oggi) + ': ' + numero(b.tabelle) + ' tabelle, ' + numero(b.righe) + ' righe, nessun errore.');
+    }
+    const st = (await db('server_stato?select=ultimo_contatto,versione_ponte&id=eq.1') || [])[0] || {};
+    const min = minutiFa(st.ultimo_contatto);
+    if (min > 15) {
+        problemi++;
+        righe.push('\u26a0\ufe0f Il ponte sul server non si sente da ' + (min === Infinity ? 'sempre' : (min >= 120 ? Math.round(min / 60) + ' ore' : min + ' minuti')) + '.');
+    }
+    const limite = new Date(Date.now() - 60 * 60000).toISOString();
+    const bloccati = await db('server_coda?select=id,percorso,errore&fatto_at=is.null&created_at=lt.' + encodeURIComponent(limite) + '&order=id.asc&limit=5') || [];
+    if (bloccati.length) {
+        problemi++;
+        righe.push('\u26a0\ufe0f PDF non ancora salvati sul server da piu\' di un\'ora: ' + bloccati.length + (bloccati.length === 5 ? ' o piu\'' : '') +
+            '\n' + bloccati.map((x: any) => '- ' + String(x.percorso).split('/').pop() + (x.errore ? ' (' + String(x.errore).slice(0, 80) + ')' : '')).join('\n'));
+    }
+    return { testo: righe.join('\n\n'), problemi };
+}
+
+async function contatto(dati: any): Promise<void> {
+    const agg: Record<string, unknown> = { ultimo_contatto: new Date().toISOString() };
+    if (dati.versione) agg.versione_ponte = String(dati.versione).slice(0, 40);
+    if (dati.cartella) agg.cartella = String(dati.cartella).slice(0, 200);
+    if (dati.indirizzo && /^http:\/\/[0-9a-zA-Z.\-]+:\d+$/.test(String(dati.indirizzo))) agg.indirizzo_lan = String(dati.indirizzo);
+    await db('server_stato?id=eq.1', 'PATCH', agg).catch(() => {});
+}
+
+Deno.serve(async (req) => {
+    if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+    let dati: any = {};
+    try { dati = await req.json(); } catch { return risposta({ ok: false, errore: 'Richiesta non leggibile' }, 400); }
+    const attesa = (Deno.env.get('PONTE_KEY') || '').trim();
+    if (!attesa) return risposta({ ok: false, errore: 'Manca il secret PONTE_KEY su Supabase' }, 500);
+    if (String(dati.chiave || '').trim() !== attesa) return risposta({ ok: false, errore: 'Chiave non valida (config.json del ponte = secret PONTE_KEY)' }, 401);
+
+    try {
+        if (dati.azione === 'prova') {
+            await contatto(dati);
+            const coda = await db('server_coda?select=id&fatto_at=is.null&tentativi=lt.' + MAX_TENTATIVI);
+            return risposta({ ok: true, ora: new Date().toISOString(), in_coda: (coda || []).length });
+        }
+
+        if (dati.azione === 'coda') {
+            await contatto(dati);
+            const righe = await db('server_coda?select=id,tipo,azione,percorso,storage_path,bytes,tentativi' +
+                '&fatto_at=is.null&tentativi=lt.' + MAX_TENTATIVI + '&order=id.asc&limit=20') || [];
+            const lavori = [];
+            for (const r of righe) {
+                if (r.azione === 'SALVA') {
+                    try {
+                        lavori.push({ ...r, url: await linkTemporaneo(r.storage_path) });
+                    } catch (e) {
+                        await db('server_coda?id=eq.' + r.id, 'PATCH', { tentativi: r.tentativi + 1, errore: String(e).slice(0, 300) });
+                    }
+                } else {
+                    lavori.push(r);
+                }
+            }
+            return risposta({ ok: true, lavori });
+        }
+
+        if (dati.azione === 'fatto') {
+            const id = Number(dati.id);
+            if (!(id > 0)) return risposta({ ok: false, errore: 'id mancante' }, 400);
+            const r = (await db('server_coda?select=id,storage_path,tentativi&id=eq.' + id) || [])[0];
+            if (!r) return risposta({ ok: false, errore: 'lavoro ' + id + ' non trovato' }, 404);
+            if (dati.errore) {
+                await db('server_coda?id=eq.' + id, 'PATCH', { tentativi: r.tentativi + 1, errore: String(dati.errore).slice(0, 300) });
+            } else {
+                await db('server_coda?id=eq.' + id, 'PATCH', { fatto_at: new Date().toISOString(), errore: null });
+                if (r.storage_path) await cancellaDaStorage(r.storage_path);
+            }
+            return risposta({ ok: true });
+        }
+
+        if (dati.azione === 'backup_esito') {
+            await contatto(dati);
+            const giorno = String(dati.giorno || '').slice(0, 10);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(giorno)) return risposta({ ok: false, errore: 'giorno mancante' }, 400);
+            const riga = {
+                giorno, tabelle: Number(dati.tabelle) || 0, righe: Number(dati.righe) || 0, errori: Number(dati.errori) || 0,
+                dettaglio: dati.dettaglio ? String(dati.dettaglio).slice(0, 2000) : null, at: new Date().toISOString(),
+            };
+            const res = await fetch(base() + '/rest/v1/server_backup?on_conflict=giorno', {
+                method: 'POST',
+                headers: intestazioni({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
+                body: JSON.stringify(riga),
+            });
+            if (!res.ok) throw new Error('server_backup (' + res.status + '): ' + (await res.text()).slice(0, 200));
+            return risposta({ ok: true });
+        }
+
+        if (dati.azione === 'controllo') {
+            const c = await controllo();
+            const errTg = await telegram(c.testo);
+            return risposta({ ok: !errTg, problemi: c.problemi, testo: c.testo, errore: errTg || undefined });
+        }
+
+        return risposta({ ok: false, errore: 'Azione sconosciuta: ' + dati.azione }, 400);
+    } catch (err) {
+        return risposta({ ok: false, errore: err instanceof Error ? err.message : String(err) }, 500);
+    }
+});

@@ -147,7 +147,7 @@ function ordChiediDataConsegna(testo, opzioni) {
         document.getElementById('ord-consegna-testo').innerHTML = testo;
         document.getElementById('ord-consegna-titolo').innerHTML = op.titolo || '&#9989; Consegnato al cliente';
         document.getElementById('ord-consegna-etichetta').innerHTML = op.etichetta || 'Data di consegna';
-        document.getElementById('ord-consegna-aiuto').innerHTML = op.aiuto || 'La data va sul PDF dell&#39;ordine (che si aggiorna da solo, anche su Google Drive) e nel quaderno.';
+        document.getElementById('ord-consegna-aiuto').innerHTML = op.aiuto || 'La data va sul PDF dell&#39;ordine (che si aggiorna da solo, anche nell&#39;archivio) e nel quaderno.';
         document.getElementById('ord-consegna-ok').innerHTML = op.ok || '&#10004; Conferma consegna';
         campo.value = ordOggiISO();
         campo.max = ordOggiISO();
@@ -2037,7 +2037,7 @@ async function ordElimina(o) {
         '- Le righe DA ORDINARE vengono tolte dal quaderno\n' +
         '- Le macchine gia\' ORDINATE al fornitore restano ordinate, senza cliente\n' +
         (consegnate ? '- ' + consegnate + ' macchine gia\' consegnate restano consegnate a ' + o.cliente + '\n' : '') +
-        '- Il PDF su Google Drive va nel cestino\n' +
+        '- Il PDF archiviato va nel cestino\n' +
         '- Nel registro movimenti non resta traccia di questo ordine\n\n' +
         (ultimo ? 'Era l\'ultimo ordine del ' + o.anno + ': il numero ' + o.numero + ' verra\' riusato dal prossimo ordine.'
                 : 'Attenzione: nella numerazione del ' + o.anno + ' restera\' un buco (manca il ' + o.numero + ').') +
@@ -2090,9 +2090,9 @@ async function ordElimina(o) {
     if (o.drive_file_id) {
         try {
             await ordDriveChiama({ azione: 'cestina', fileId: o.drive_file_id });
-            notaDrive = '<br>Il PDF &egrave; nel cestino di Google Drive.';
+            notaDrive = '<br>Il PDF archiviato &egrave; nel cestino.';
         } catch (err) {
-            notaDrive = '<br>&#9888;&#65039; Il PDF su Drive non &egrave; stato cestinato: cancellalo a mano (' + (err.message || err) + ')';
+            notaDrive = '<br>&#9888;&#65039; Il PDF archiviato non &egrave; stato messo nel cestino (' + (err.message || err) + ')';
         }
     }
     ordChiudiDettaglio();
@@ -2547,20 +2547,20 @@ async function ordSalvaSuDrive(id) {
     }
 }
 
-// Riga "PDF su Drive" nella finestra del dettaglio
+// Riga "PDF archiviato" nella finestra del dettaglio (v8.6.0: archivio sul server aziendale)
 function ordStatoDriveHtml(o) {
-    if (ordDriveInCorso[o.id]) return '&#8987; Salvataggio del PDF su Google Drive...';
+    if (ordDriveInCorso[o.id]) return '&#8987; Salvataggio del PDF nell&#39;archivio...';
     if (ordDriveErrore[o.id]) {
-        return '&#10060; PDF non salvato su Drive: ' + ordDriveErrore[o.id] +
+        return '&#10060; PDF non archiviato: ' + ordDriveErrore[o.id] +
             '<br><button type="button" class="btn-back mac-btn-piccolo" data-ord-azione="drive">&#128260; Riprova</button>';
     }
     if (o.drive_url) {
-        return '&#128193; PDF su Google Drive <small>(salvato il ' + macDataOra(o.drive_salvato_at) + ')</small> ' +
-            '<a href="' + macEsc(o.drive_url) + '" target="_blank" rel="noopener" class="btn-back mac-btn-piccolo">Apri</a> ' +
+        return '&#128452;&#65039; PDF archiviato <small>(salvato il ' + macDataOra(o.drive_salvato_at) + ')</small> ' +
+            (typeof srvBottoneApri === 'function' ? srvBottoneApri(srvPercorso('ORDINI CLIENTI', o.anno, ordNomeFile(o)), 'mac-btn-piccolo') + ' ' : '') +
             '<button type="button" class="btn-back mac-btn-piccolo" data-ord-azione="drive">Salva di nuovo</button>';
     }
-    return '&#128193; PDF non ancora su Google Drive ' +
-        '<button type="button" class="btn-back mac-btn-piccolo" data-ord-azione="drive">Salva su Drive</button>';
+    return '&#128452;&#65039; PDF non ancora archiviato ' +
+        '<button type="button" class="btn-back mac-btn-piccolo" data-ord-azione="drive">Salva</button>';
 }
 
 function ordAggiornaStatoDrive(id) {
@@ -2581,6 +2581,7 @@ async function ordAggiornaPdfOrdini(ids) {
 
 async function ordProvaDrive() {
     const btn = document.getElementById('ord-prova-drive');
+    if (typeof srvProva === 'function') return srvProva(btn);   // v8.6.0: Prova server
     btn.disabled = true;
     try {
         const res = await ordDriveChiama({ azione: 'prova', anno: new Date().getFullYear() });

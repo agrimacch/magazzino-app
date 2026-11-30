@@ -6,3 +6,5 @@ localhost-key.pem
 
 # File di sistema macOS
 .DS_Store
+# ponte del server: contiene la chiave PONTE_KEY
+server/config.json

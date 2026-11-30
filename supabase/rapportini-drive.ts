@@ -31,6 +31,60 @@ function risposta(dati: unknown, stato = 200): Response {
     });
 }
 
+// ------------------------------------------------------------
+// v8.6.0: copia per il SERVER AZIENDALE. Dopo il salvataggio su Drive il PDF va anche nella coda
+// (tabella server_coda + cartella privata archivio-coda): il servizio "ponte" sul server lo scarica
+// e lo salva in C:\AGRIDESK con le stesse cartelle di Drive. Se la coda non funziona, Drive va lo stesso.
+// ------------------------------------------------------------
+async function serverCoda(percorso: string, metodo = 'GET', corpo?: unknown): Promise<any> {
+    const k = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    const res = await fetch((Deno.env.get('SUPABASE_URL') || '') + '/rest/v1/' + percorso, {
+        method: metodo,
+        headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    });
+    const testo = await res.text();
+    if (!res.ok) throw new Error('server_coda ' + res.status + ': ' + testo.slice(0, 150));
+    return testo ? JSON.parse(testo) : null;
+}
+
+async function percorsoSulServer(driveFileId: string): Promise<string | null> {
+    const r = await serverCoda('server_coda?select=percorso&azione=eq.SALVA&drive_file_id=eq.' + encodeURIComponent(driveFileId) + '&order=id.desc&limit=1');
+    return r && r[0] ? r[0].percorso : null;
+}
+
+async function accodaServer(tipo: string, cartella: string, corpo: Record<string, unknown>, dati: Record<string, unknown>): Promise<string | null> {
+    try {
+        const k = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+        if (!k) return 'chiave di servizio mancante';
+        const righe: Record<string, unknown>[] = [];
+        if (corpo.azione === 'salva' && corpo.pdf && corpo.nome && corpo.anno) {
+            const percorso = cartella + '/' + cartella + ' ' + String(corpo.anno) + '/' + String(corpo.nome);
+            const bin = Uint8Array.from(atob(String(corpo.pdf)), c => c.charCodeAt(0));
+            const sp = crypto.randomUUID() + '.pdf';
+            const up = await fetch((Deno.env.get('SUPABASE_URL') || '') + '/storage/v1/object/archivio-coda/' + sp, {
+                method: 'POST',
+                headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/pdf' },
+                body: bin,
+            });
+            if (!up.ok) return 'archivio-coda ' + up.status + ': ' + (await up.text()).slice(0, 150);
+            righe.push({ tipo, azione: 'SALVA', percorso, storage_path: sp, drive_file_id: dati.fileId || null, bytes: bin.length });
+            // stesso documento salvato prima con un altro nome (es. cliente cambiato): il vecchio va nel cestino del server
+            if (corpo.fileId) {
+                const vecchio = await percorsoSulServer(String(corpo.fileId));
+                if (vecchio && vecchio !== percorso) righe.push({ tipo, azione: 'CESTINA', percorso: vecchio });
+            }
+        } else if (corpo.azione === 'cestina' && corpo.fileId) {
+            const vecchio = await percorsoSulServer(String(corpo.fileId));
+            if (vecchio) righe.push({ tipo, azione: 'CESTINA', percorso: vecchio });
+        }
+        if (righe.length) await serverCoda('server_coda', 'POST', righe);
+        return null;
+    } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+    }
+}
+
 Deno.serve(async (req: Request) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
     if (req.method !== 'POST') return risposta({ ok: false, errore: 'Metodo non consentito' }, 405);
@@ -104,6 +158,11 @@ Deno.serve(async (req: Request) => {
             ok: false,
             errore: 'Lo script Google non ha risposto correttamente (controlla che sia pubblicato come App web, Esegui come: Me, accesso "Chiunque")',
         }, 502);
+    }
+    // v8.6.0: copia anche sul server aziendale (non blocca Drive se non riesce)
+    if (dati.ok) {
+        const errServer = await accodaServer('RAPPORTINO', 'RAPPORTINI INTERVENTO', corpo, dati as Record<string, unknown>);
+        if (errServer) (dati as Record<string, unknown>).server_errore = errServer;
     }
     return risposta(dati, dati.ok ? 200 : 500);
 });

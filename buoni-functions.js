@@ -334,7 +334,7 @@ function buoRender() {
                 '<td>' + buoDataIt(b.scadenza) + '</td>' +
                 '<td>' + buoBadge(b) + (b.utilizzato_at ? '<span class="buo-note">il ' + buoDataIt(String(b.utilizzato_at).slice(0, 10)) + '</span>' : '') + '</td>' +
                 '<td class="buo-az-riga"><button type="button" class="buo-btn-pdf" title="Stampa il buono" onclick="event.stopPropagation(); buoStampa(' + b.id + ')">&#128424;&#65039;</button>' +
-                    (b.drive_url ? '<a class="buo-btn-pdf" href="' + buoEsc(b.drive_url) + '" target="_blank" rel="noopener" title="Apri il PDF su Google Drive" onclick="event.stopPropagation()">&#128193;</a>' : '') + '</td>' +
+                    (b.drive_url && typeof srvApriPdf === 'function' ? '<button type="button" class="buo-btn-pdf" title="Apri il PDF archiviato (solo dalla rete dell&#39;azienda)" onclick="event.stopPropagation(); srvApriPdf(&#39;' + srvCodifica(srvPercorso('BUONI REGALO', b.anno, buoNomeFile(b))) + '&#39;)">&#128452;&#65039;</button>' : '') + '</td>' +
                 '</tr>';
         }).join('') + '</tbody></table>';
 }
@@ -651,7 +651,7 @@ async function buoElimina() {
     if (!b) return;
     const ultimo = !buoBuoni.some(x => x.anno === b.anno && x.numero > b.numero);
     if (!window.confirm('ELIMINARE definitivamente il buono N. ' + buoNumero(b) + ' di ' + b.cliente + '?\n\n' +
-        (b.drive_file_id ? '- Il PDF su Google Drive va nel cestino\n\n' : '') +
+        (b.drive_file_id ? '- Il PDF archiviato va nel cestino\n\n' : '') +
         (ultimo ? 'Era l\'ultimo del ' + b.anno + ': il numero ' + b.numero + ' verra\' riusato dal prossimo buono.'
                 : 'Attenzione: nella numerazione del ' + b.anno + ' restera\' un buco (manca il ' + b.numero + '). Meglio "Annulla buono".') +
         '\n\nL\'operazione non si puo\' annullare.')) return;
@@ -664,7 +664,7 @@ async function buoElimina() {
         try {
             await buoDriveChiama({ azione: 'cestina', fileId: b.drive_file_id });
         } catch (err) {
-            showCustomAlert('Buono eliminato, ma il PDF su Drive non &egrave; stato cestinato: cancellalo a mano.<br>' + buoEsc(err.message || err), 'Drive', '&#9888;&#65039;');
+            showCustomAlert('Buono eliminato, ma il PDF archiviato non &egrave; stato messo nel cestino.<br>' + buoEsc(err.message || err), 'Archivio', '&#9888;&#65039;');
         }
     }
 }
@@ -954,20 +954,20 @@ function buoDataOra(iso) {
     return buoPad(d.getDate()) + '/' + buoPad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + buoPad(d.getHours()) + ':' + buoPad(d.getMinutes());
 }
 
-// Riga "PDF su Drive" nella finestra del buono
+// Riga "PDF archiviato" nella finestra del buono (v8.6.0: archivio sul server aziendale)
 function buoStatoDriveHtml(b) {
-    if (buoDriveInCorso[b.id]) return '&#8987; Salvataggio del PDF su Google Drive...';
+    if (buoDriveInCorso[b.id]) return '&#8987; Salvataggio del PDF nell&#39;archivio...';
     if (buoDriveErrore[b.id]) {
-        return '&#10060; PDF non salvato su Drive: ' + buoDriveErrore[b.id] +
+        return '&#10060; PDF non archiviato: ' + buoDriveErrore[b.id] +
             ' <button type="button" class="btn-back buo-az" onclick="buoSalvaSuDrive(' + b.id + ')">&#128260; Riprova</button>';
     }
     if (b.drive_url) {
-        return '&#128193; PDF su Google Drive <small>(salvato il ' + buoDataOra(b.drive_salvato_at) + ')</small> ' +
-            '<a href="' + buoEsc(b.drive_url) + '" target="_blank" rel="noopener" class="btn-back buo-az">Apri</a> ' +
+        return '&#128452;&#65039; PDF archiviato <small>(salvato il ' + buoDataOra(b.drive_salvato_at) + ')</small> ' +
+            (typeof srvBottoneApri === 'function' ? srvBottoneApri(srvPercorso('BUONI REGALO', b.anno, buoNomeFile(b)), 'buo-az') + ' ' : '') +
             '<button type="button" class="btn-back buo-az" onclick="buoSalvaSuDrive(' + b.id + ')">Salva di nuovo</button>';
     }
-    return '&#128193; PDF non ancora su Google Drive ' +
-        '<button type="button" class="btn-back buo-az" onclick="buoSalvaSuDrive(' + b.id + ')">Salva su Drive</button>';
+    return '&#128452;&#65039; PDF non ancora archiviato ' +
+        '<button type="button" class="btn-back buo-az" onclick="buoSalvaSuDrive(' + b.id + ')">Salva</button>';
 }
 
 function buoAggiornaStatoDrive(id) {
@@ -979,6 +979,7 @@ function buoAggiornaStatoDrive(id) {
 
 async function buoProvaDrive() {
     const btn = document.getElementById('buo-prova-drive');
+    if (typeof srvProva === 'function') return srvProva(btn);   // v8.6.0: Prova server
     if (btn) btn.disabled = true;
     try {
         const res = await buoDriveChiama({ azione: 'prova', anno: new Date().getFullYear() });
