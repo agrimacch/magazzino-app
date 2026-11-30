@@ -803,7 +803,9 @@ function ordRenderFormRighe() {
                       '<div class="ord-campo ord-campo-disp"><label>Magazzino</label>' + sceltaDisp + '</div>'
                     // v8.4.0: riga libera: prezzo a pezzo, il totale si calcola da solo (quantita' x prezzo)
                     : '<div class="ord-campo ord-campo-prezzo"><label>P. cad. &#8364;</label>' +
-                        '<input type="text" inputmode="decimal" data-campo="unitario" data-i="' + i + '" value="' + listinoNumeroPerForm(r.unitario) + '" placeholder="a pezzo" autocomplete="off"></div>' +
+                        // v8.6.x: tasto +/- (la tastiera numerica di iPhone non ha il segno meno: sconti, resi, permute)
+                        '<div class="ord-segno-box"><input type="text" inputmode="decimal" data-campo="unitario" data-i="' + i + '" value="' + listinoNumeroPerForm(r.unitario) + '" placeholder="a pezzo" autocomplete="off">' +
+                        '<button type="button" class="ord-segno" data-segno="' + i + '" title="Cambia segno (importo negativo)">&#177;</button></div></div>' +
                       '<div class="ord-campo ord-campo-disp"><label>P. totale &#8364;</label>' +
                         '<input type="text" inputmode="decimal" data-campo="prezzo_totale" data-i="' + i + '" value="' + listinoNumeroPerForm(r.prezzo_totale) + '" autocomplete="off" title="Si calcola da solo: quantit&agrave; x prezzo a pezzo"></div>') +
                 '<button type="button" class="mac-set-togli ord-togli" data-togli="' + i + '" title="Togli riga">&times;</button>' +
@@ -2801,6 +2803,25 @@ document.addEventListener('DOMContentLoaded', () => {
     righe.addEventListener('input', ordCampoRigaCambiato);
     righe.addEventListener('change', ordCampoRigaCambiato);
     righe.addEventListener('click', (e) => {
+        // v8.6.x: riga libera, cambia il segno del prezzo (+ / -)
+        const sg = e.target.closest('[data-segno]');
+        if (sg) {
+            const i = parseInt(sg.dataset.segno, 10);
+            const r = ordFormRighe[i];
+            const inp = document.querySelector('#ord-righe [data-campo="unitario"][data-i="' + i + '"]');
+            if (!r || !inp) return;
+            const n = listinoParseNumero(inp.value);
+            if (typeof n === 'number' && !isNaN(n) && n !== 0) {
+                inp.value = listinoNumeroPerForm(-n);
+                ordCampoRigaCambiato({ target: inp, type: 'input' });
+            } else {
+                // campo vuoto: mette il meno davanti, poi si scrivono le cifre
+                const v = String(inp.value || '').trim();
+                inp.value = v.charAt(0) === '-' ? v.slice(1) : '-' + v;
+                inp.focus();
+            }
+            return;
+        }
         const b = e.target.closest('[data-togli]');
         if (!b) return;
         ordFormRighe.splice(parseInt(b.dataset.togli, 10), 1);

@@ -149,6 +149,33 @@
     grid-column: 1 / -1;
 }
 
+/* v8.6.x: prezzo riga libera + tasto cambia segno (iPhone non ha il meno sulla tastiera numerica) */
+.ord-segno-box {
+    display: flex;
+    gap: 4px;
+    align-items: stretch;
+}
+.ord-segno-box input {
+    flex: 1;
+    min-width: 0;
+}
+.ord-segno {
+    flex: 0 0 38px;
+    margin-bottom: 6px;
+    padding: 0;
+    font-size: 20px;
+    font-weight: bold;
+    line-height: 1;
+    border: 2px solid var(--green-light);
+    border-radius: var(--border-radius-sm);
+    background: white;
+    color: var(--primary);
+    cursor: pointer;
+}
+.ord-segno:active {
+    background: var(--green-light);
+}
+
 .ord-togli {
     position: absolute;
     top: 18px;

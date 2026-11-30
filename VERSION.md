@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.5.2 - 2026-11-30 (PRODUZIONE)
+ok segno meno da smartphone ordine cliente
+
 ## v8.5.1 - 2026-11-30 (PRODUZIONE)
 sistemato pdf ordine
 
