@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.5.1 - 2026-11-30 (PRODUZIONE)
+sistemato pdf ordine
+
 ## v8.5.0 - 2026-11-30 (PRODUZIONE)
 salvataggio in agrimacch dati
 

@@ -2152,8 +2152,19 @@ function ordHtmlStampa(o, righeTotali) {
     // Stesso stile dei report (rpt-*): intestazione logo + titolo, sezioni con titolo verde, tabelle leggere
     const righe = ordRigheOrdine(o);
     const pezzi = ordPezziOrdine(o);
-    const daOrdinare = righe.some(r => r.disponibilita === 'DA_ORDINARE');
-    const disponibile = righe.some(r => r.disponibilita !== 'DA_ORDINARE');
+    // v8.6.x: colonna Magazzino dallo stato ATTUALE delle macchine della riga (non dalla scelta fatta quando
+    // e' stato creato l'ordine): dopo un carico la macchina risulta Disponibile anche sul PDF.
+    const magRiga = (r) => {
+        if (!r.articolo_id) return '';
+        const pz = pezzi.filter(p => p.ordine_riga_id === r.id);
+        if (pz.length === 0) return r.disponibilita === 'DA_ORDINARE' ? 'Da ordinare' : (r.disponibilita === 'DISPONIBILE' ? 'Disponibile' : '');
+        if (pz.every(p => p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA')) return 'Disponibile';
+        if (pz.some(p => p.stato === 'DA_ORDINARE')) return 'Da ordinare';
+        return 'Ordinata';
+    };
+    const magazzini = righe.map(magRiga);
+    const daOrdinare = magazzini.some(m => m === 'Da ordinare' || m === 'Ordinata');
+    const disponibile = righe.some((r, i) => !r.articolo_id || magazzini[i] === 'Disponibile');
     const casella = (spuntata) => '<span class="ordd-casella">' + (spuntata ? '&#10005;' : '') + '</span>';
     const campo = (etichetta, valore, colspan) => '<td class="ordd-etich">' + etichetta + '</td><td class="ordd-val"' + (colspan ? ' colspan="' + colspan + '"' : '') + '>' + macEsc(valore || '') + '</td>';
 
@@ -2162,7 +2173,7 @@ function ordHtmlStampa(o, righeTotali) {
     righe.forEach((r, i) => { if (r.articolo_id) ultimaMacchina = i; });
     let tabella = righe.map((r, i) => {
         const matricole = pezzi.filter(p => p.ordine_riga_id === r.id && p.matricola).map(p => p.matricola);
-        const magazzino = r.disponibilita === 'DA_ORDINARE' ? 'Da ordinare' : (r.disponibilita === 'DISPONIBILE' ? 'Disponibile' : '');
+        const magazzino = magazzini[i];
         return '<tr><td>' + macEsc(r.descrizione) +
                 (r.montaggio && MAC_MONTAGGIO[r.montaggio] ? '<div class="ordd-matr">' + MAC_MONTAGGIO[r.montaggio].testo + '</div>' : '') +
                 (matricole.length ? '<div class="ordd-matr">Matr. ' + matricole.map(macEsc).join(', ') + '</div>' : '') + '</td>' +
