@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.6.0 - 2026-12-01 (PRODUZIONE)
+ok ordini + matricole easy
+
 ## v8.5.9 - 2026-12-01 (PRODUZIONE)
 ok clienti easy + nuovo
 

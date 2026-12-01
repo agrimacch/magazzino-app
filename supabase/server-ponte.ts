@@ -199,7 +199,7 @@ function normCodice(v: unknown): string {
 // Richieste mandate a EASY: se il cliente e' arrivato nella copia (stesso C.F. o P.IVA) le segno CREATO
 // e collego l'ordine. Si fa dopo ogni giro di copia delle anagrafiche.
 async function collegaRichieste(): Promise<number> {
-    const inviate = await db('easy_coda?select=id,codfisc,piva,ordine_id&stato=eq.INVIATA&order=id.asc&limit=50') || [];
+    const inviate = await db('easy_coda?select=id,codfisc,piva,ordine_id&tipo=eq.CLIENTE&stato=eq.INVIATA&order=id.asc&limit=50') || [];
     let collegate = 0;
     for (const r of inviate) {
         const codici = [normCodice(r.codfisc), normCodice(r.piva)].filter(c => c.length >= 8);
@@ -333,8 +333,35 @@ Deno.serve(async (req) => {
         }
 
         if (dati.azione === 'easy_richieste') {
-            const righe = await db('easy_coda?select=id,tipo,dati,tentativi&stato=eq.IN_ATTESA&tentativi=lt.' + MAX_TENTATIVI_EASY + '&order=id.asc&limit=10') || [];
-            return risposta({ ok: true, richieste: righe });
+            const righe = await db('easy_coda?select=id,tipo,dati,tentativi,ordine_id,per_cliente,pezzo_id,errore&stato=eq.IN_ATTESA&tentativi=lt.' + MAX_TENTATIVI_EASY + '&order=id.asc&limit=300') || [];
+            const pronte: any[] = [];
+            for (const r of righe) {
+                // v8.9.0: carico per un cliente -> serve il cliente EASY dell'ordine (id_cliente); se manca la richiesta aspetta
+                if (r.tipo === 'CARICO' && r.per_cliente) {
+                    const o = r.ordine_id ? (await db('macchine_ordini?select=easy_anagrafica_id&id=eq.' + r.ordine_id) || [])[0] : null;
+                    const idCliente = o && o.easy_anagrafica_id ? Number(o.easy_anagrafica_id) : null;
+                    if (!idCliente) {
+                        const msg = r.ordine_id ? 'in attesa: il cliente dell\'ordine non e\' ancora collegato a EASY' : 'in attesa: la macchina non e\' legata a un ordine con un cliente EASY';
+                        if (r.errore !== msg) await db('easy_coda?id=eq.' + r.id, 'PATCH', { errore: msg });
+                        continue;
+                    }
+                    r.dati = { id_cliente: idCliente, ...(r.dati || {}) };
+                    // prezzo di vendita al cliente IVA esclusa: riga dell'ordine / macchine della riga / 1,22
+                    try {
+                        const pz = (await db('macchine_pezzi?select=ordine_riga_id&id=eq.' + Number(r.pezzo_id)) || [])[0];
+                        if (pz && pz.ordine_riga_id) {
+                            const riga = (await db('macchine_ordini_righe?select=prezzo_totale&id=eq.' + pz.ordine_riga_id) || [])[0];
+                            const n = (await db('macchine_pezzi?select=id&ordine_riga_id=eq.' + pz.ordine_riga_id) || []).length || 1;
+                            if (riga && riga.prezzo_totale !== null && riga.prezzo_totale !== undefined) {
+                                r.dati.prezzo = Math.round(Number(riga.prezzo_totale) / n / 1.22 * 100) / 100;
+                            }
+                        }
+                    } catch (_) { /* resta il prezzo messo dall'app */ }
+                }
+                pronte.push({ id: r.id, tipo: r.tipo, dati: r.dati, tentativi: r.tentativi });
+                if (pronte.length >= 10) break;
+            }
+            return risposta({ ok: true, richieste: pronte });
         }
 
         if (dati.azione === 'easy_richiesta_esito') {

@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.4.0, app v8.8.0)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.4.1, app v8.9.0)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -21,6 +21,7 @@
 //     aziendale) e li copia su Supabase (tabella easy_anagrafiche) perche' l'app li possa cercare.
 //     (v1.4.0) NUOVI CLIENTI: ogni minuto prende da Supabase le richieste "Crea in EASY" dell'app e le manda a EASY
 //     (POST .../erp/coda, indirizzo "coda_url" in config.json; se manca: quello dei clienti con /coda al posto di /clienti).
+//     (v1.4.1) CARICO MACCHINE: stessa coda, una richiesta per ogni macchina caricata (id_cliente solo se e' per un cliente).
 //     Copia dei clienti: ogni "ogni_minuti" (10); senza filtri per data ricopia tutto; chi non c'e' piu' in EASY
 //       viene tolto anche dalla copia. Verso EASY il ponte scrive SOLO le richieste di nuovi clienti (POST /coda).
 // Verso internet si collega solo lui (HTTPS verso Supabase).
@@ -41,7 +42,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.4.0';
+const VERSIONE = '1.4.1';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -403,7 +404,8 @@ async function easyRichieste(cfg) {
     const { richieste } = await chiama(cfg, { azione: 'easy_richieste' });
     for (const r of richieste || []) {
         try {
-            const corpo = { tipo: r.tipo || 'CLIENTE', ...(r.dati || {}) };
+            // nuovo cliente: { tipo: "CLIENTE", ... }; carico macchina: i dati cosi' come sono (id_cliente, codice_articolo, ...)
+            const corpo = r.tipo === 'CARICO' ? { ...(r.dati || {}) } : { tipo: r.tipo || 'CLIENTE', ...(r.dati || {}) };
             const res = await fetch(cfg.easy.coda_url, {
                 method: 'POST', headers: easyIntestazioni(cfg, { 'Content-Type': 'application/json' }),
                 body: JSON.stringify(corpo), signal: AbortSignal.timeout(60000),
@@ -413,9 +415,11 @@ async function easyRichieste(cfg) {
             let j = {};
             try { j = JSON.parse(testo); } catch { /* risposta non JSON: va bene lo stesso */ }
             await chiama(cfg, { azione: 'easy_richiesta_esito', id: r.id, risposta: { id: j.id, stato: j.stato } });
-            registra('EASY     ', 'nuovo cliente mandato a EASY: ' + (corpo.ragione_sociale || '') + ' (richiesta ' + r.id + (j.id ? ', coda EASY ' + j.id : '') + ')');
+            registra('EASY     ', (r.tipo === 'CARICO'
+                ? 'carico mandato a EASY: ' + (corpo.codice_articolo || '') + ' matr. ' + (corpo.serial_number || '-') + (corpo.id_cliente ? ' cliente ' + corpo.id_cliente : ' magazzino')
+                : 'nuovo cliente mandato a EASY: ' + (corpo.ragione_sociale || '')) + ' (richiesta ' + r.id + (j.id ? ', coda EASY ' + j.id : '') + ')');
         } catch (e) {
-            registra('ERRORE   ', 'EASY nuovo cliente (richiesta ' + r.id + '): ' + e.message);
+            registra('ERRORE   ', 'EASY richiesta ' + r.id + ': ' + e.message);
             await chiama(cfg, { azione: 'easy_richiesta_esito', id: r.id, errore: e.message }).catch(() => {});
         }
     }

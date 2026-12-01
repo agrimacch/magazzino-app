@@ -363,6 +363,50 @@ function macDdtDiPezzo(p) {
     return p ? macDdtTesto(p.ddt_numero, p.ddt_data) : '';
 }
 
+// ---------- Carico verso EASY (v8.9.0) ----------
+// Ogni macchina caricata diventa una richiesta in easy_coda (tipo CARICO); il ponte la manda a EASY (POST /erp/coda).
+// Anche quando un ordine prende una macchina gia' in casa (richiesta "per il cliente", vedi ordini-functions.js).
+// id_cliente lo mette la funzione server-ponte al momento dell'invio (cliente EASY dell'ordine).
+let macEasyNonDisponibile = false;
+
+function macEasyDatiPezzo(p) {
+    const a = macArticolo(p.articolo_id);
+    const dati = {
+        codice_articolo: a ? String(a.codice_articolo || a.modello || '').trim() : '',
+        descrizione_articolo: a ? macNome(a) : '',
+        serial_number: p.matricola || null,
+        // prezzo di vendita IVA esclusa (listino vendite / 1,22). Per il cliente lo sostituisce la funzione
+        // server-ponte con quello della riga dell'ordine.
+        prezzo: null
+    };
+    const vendita = (a && typeof ordPrezzoUnitario === 'function') ? ordPrezzoUnitario(a) : null;
+    if (vendita !== null && vendita !== undefined && !isNaN(Number(vendita))) dati.prezzo = Math.round(Number(vendita) / 1.22 * 100) / 100;
+    Object.keys(dati).forEach(k => { if (dati[k] === null || dati[k] === '') delete dati[k]; });
+    return dati;
+}
+
+// Mette in coda le macchine (una richiesta per macchina; se c'e' gia' non la rifa'). Restituisce quante ne ha messe.
+async function macEasyAccoda(pezzi) {
+    if (macEasyNonDisponibile || typeof supabaseClient === 'undefined') return 0;
+    let messe = 0;
+    for (const p of pezzi || []) {
+        if (!p || !p.id) continue;
+        const { error } = await supabaseClient.from('easy_coda').insert([{
+            tipo: 'CARICO', dati: macEasyDatiPezzo(p), pezzo_id: p.id, ordine_id: p.ordine_id || null,
+            per_cliente: !!p.cliente, created_by: macUtente()
+        }]);
+        if (!error) { messe++; continue; }
+        if (error.code === '23505') continue;   // richiesta gia' fatta per questa macchina
+        if (/easy_coda|pezzo_id|per_cliente|42P01|PGRST20/i.test((error.code || '') + ' ' + (error.message || ''))) {
+            macEasyNonDisponibile = true;   // script non ancora eseguito: il carico funziona lo stesso
+            console.warn('Carico verso EASY non attivo:', error.message);
+            return messe;
+        }
+        console.warn('Richiesta EASY non salvata per la macchina ' + p.id + ':', error.message);
+    }
+    return messe;
+}
+
 // Inizio di un carico: da qui macCaricaPezzi annota cosa arriva e a chi
 function macArriviInizia() {
     macArrivi = { clienti: [], liberi: [] };
@@ -1923,6 +1967,7 @@ async function macCaricaPezzi(opz) {
     const piano = opz.assegna ? macPianoCarico(opz.art.id, opz.n) : { arrivati: [], clienti: [], nuovi: opz.n, togliLibere: [], declassa: [], passaggi: [] };
     const attesa = piano.arrivati;
     const log = [];
+    const caricati = [];   // v8.9.0: macchine entrate in casa con questo carico (per EASY)
 
     // 1. In attesa: diventano IN CASA (con cliente = assegnate, senza cliente = disponibili)
     for (let i = 0; i < attesa.length; i++) {
@@ -1939,6 +1984,7 @@ async function macCaricaPezzi(opz) {
         const { error } = await supabaseClient.from('macchine_pezzi').update(agg).eq('id', p.id);
         if (error) throw error;
         Object.assign(p, agg);
+        caricati.push(p);
         log.push({
             pezzo_id: p.id, articolo_id: opz.art.id, tipo: 'CARICO', stato_prima: statoPrima, stato_dopo: 'IN_CASA',
             cliente: p.cliente, matricola: p.matricola, netto: nettoP,
@@ -1979,6 +2025,7 @@ async function macCaricaPezzi(opz) {
         if (error) throw error;
         (data || []).forEach(r => {
             macPezzi.push(r);
+            caricati.push(r);
             log.push({
                 pezzo_id: r.id, articolo_id: opz.art.id, tipo: 'CARICO', stato_prima: null, stato_dopo: 'IN_CASA',
                 cliente: null, matricola: r.matricola, netto: opz.netto, dettaglio: 'DISPONIBILE' + extra
@@ -1986,6 +2033,8 @@ async function macCaricaPezzi(opz) {
         });
     }
     await macRegistra(log);
+    // v8.9.0: a EASY (non il carico iniziale: quelle macchine c'erano gia')
+    if (opz.dettaglio !== 'CARICO INIZIALE') await macEasyAccoda(caricati).catch(e => console.warn('EASY:', e.message));
     // Report del carico (montata / in scatola / in casa)
     if (macArrivi) {
         const ddtRep = ddt ? macDdtTesto(ddt.ddt_numero, ddt.ddt_data) : '';

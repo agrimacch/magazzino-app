@@ -1614,6 +1614,7 @@ async function ordSalva() {
     btn.disabled = false;
     ordNuovoModulo();
     await ordRicarica();
+    await ordEasyMacchineVendute(ordine.id, []);   // v8.9.1: macchine gia' in casa vendute con l'ordine -> EASY
     ordSwitchTab('elenco');
     ordApriDettaglio(ordine.id);
     ordSalvaSuDrive(ordine.id);   // PDF su Drive in automatico (non blocca)
@@ -1775,6 +1776,7 @@ async function ordLiberaPezzi(pezzi, numeroTesto, motivo, adesso, utente, log) {
 
 async function ordSalvaModifica() {
     const o = ordInModifica;
+    const primaIds = ordPezziOrdine(o).map(p => p.id);   // v8.9.1: per mandare a EASY solo le macchine aggiunte ora
     const testa = ordLeggiTesta();
     const errori = [];
     if (!testa.cliente) errori.push('Scrivi il nome del cliente (Sig./Sig.ra)');
@@ -1876,6 +1878,7 @@ async function ordSalvaModifica() {
     const id = o.id;
     ordNuovoModulo();
     await ordRicarica();
+    await ordEasyMacchineVendute(id, primaIds);   // v8.9.1: macchine in casa aggiunte con la modifica -> EASY
     ordSwitchTab('elenco');
     ordApriDettaglio(id);
     ordSalvaSuDrive(id);   // PDF aggiornato (dati / firma / righe)
@@ -1962,12 +1965,52 @@ function ordApriDettaglio(id) {
         if (inCasa || (pezzi.length === 0 && !o.consegnato_at)) azioni += '<button type="button" class="btn-back" data-ord-azione="consegna">&#9989; Consegnato al cliente' + (inCasa ? ' (' + inCasa + ')' : '') + '</button>';
         azioni += '<button type="button" class="btn-back" data-ord-azione="pagato">' + (o.pagato ? '&#8617;&#65039; Togli &quot;Pagato&quot;' : '&#128182; Segna come pagato') + '</button>';
         azioni += '<button type="button" class="btn-back" data-ord-azione="correggi">&#128260; Correggi lo stato</button>';
+        // v8.9.0: macchine gia' arrivate (ordini vecchi) -> richieste di carico verso EASY
+        if (pezzi.some(p => p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA')) azioni += '<button type="button" class="btn-back" data-ord-azione="easy">&#128228; Manda il carico a EASY</button>';
         azioni += '<button type="button" class="btn-back" data-ord-azione="modifica">&#9997;&#65039; Modifica dati cliente / firma / pagamento</button>';
         azioni += '<button type="button" class="btn-danger" data-ord-azione="annulla">&#10006; Annulla ordine</button>';
     }
     if (ordPuoEliminare()) azioni += '<button type="button" class="btn-danger" data-ord-azione="elimina">&#128465; Elimina ordine</button>';
     document.getElementById('ord-dettaglio-azioni').innerHTML = azioni;
     document.getElementById('ord-dettaglio-modal').classList.remove('hidden');
+}
+
+// v8.9.1: macchine gia' in casa (con matricola) prese da un ordine -> richiesta "per il cliente" a EASY.
+// Quelle ancora da ordinare / in arrivo partono al carico. primaIds = macchine che l'ordine aveva gia' (modifica).
+async function ordEasyMacchineVendute(ordineId, primaIds) {
+    if (typeof macEasyAccoda !== 'function') return;
+    const o = ordOrdini.find(x => x.id === ordineId);
+    if (!o) return;
+    const nuove = ordPezziOrdine(o).filter(p => (p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA') && primaIds.indexOf(p.id) === -1);
+    if (nuove.length) await macEasyAccoda(nuove).catch(e => console.warn('EASY:', e.message));
+}
+
+// v8.9.0: ordini vecchi - manda a EASY il carico delle macchine gia' arrivate (una richiesta per macchina, niente doppioni)
+async function ordMandaCaricoEasy(o) {
+    const pezzi = ordPezziOrdine(o).filter(p => p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA');
+    if (!pezzi.length) return;
+    const { data: gia, error: e1 } = await supabaseClient.from('easy_coda').select('pezzo_id,stato')
+        .eq('tipo', 'CARICO').eq('per_cliente', true).neq('stato', 'ANNULLATA').in('pezzo_id', pezzi.map(p => p.id));
+    if (e1) {
+        await showCustomAlert('Non riesco a leggere le richieste EASY:<br>' + macEsc(e1.message) +
+            '<br><br>Esegui su Supabase gli script <strong>easy-coda.sql</strong> e <strong>easy-carico.sql</strong>.', 'Errore', '&#10060;');
+        return;
+    }
+    const fatte = new Set((gia || []).map(x => x.pezzo_id));
+    const da = pezzi.filter(p => !fatte.has(p.id));
+    if (!da.length) {
+        await showCustomAlert('Le ' + pezzi.length + ' macchine di questo ordine sono gi&agrave; state mandate a EASY.', 'Carico EASY', '&#8505;&#65039;');
+        return;
+    }
+    const senzaMatr = da.filter(p => !p.matricola).length;
+    if (!window.confirm('Mandare a EASY il carico di ' + da.length + (da.length === 1 ? ' macchina' : ' macchine') + ' dell\'ordine N. ' + ordNumero(o) + '?' +
+        (fatte.size ? '\n\n' + fatte.size + ' gia\' mandate prima: non vengono ripetute.' : '') +
+        (senzaMatr ? '\n\nAttenzione: ' + senzaMatr + ' senza matricola.' : '') +
+        (o.easy_anagrafica_id ? '' : '\n\nIl cliente dell\'ordine non e\' ancora collegato a EASY: le richieste partono appena lo e\'.'))) return;
+    const messe = await macEasyAccoda(da);
+    await showCustomAlert(messe
+        ? messe + (messe === 1 ? ' richiesta salvata' : ' richieste salvate') + ': il server le manda a EASY entro un minuto.'
+        : 'Nessuna richiesta salvata: controlla di aver eseguito su Supabase lo script <strong>easy-carico.sql</strong>.', 'Carico EASY', messe ? '&#10004;' : '&#9888;&#65039;');
 }
 
 function ordChiudiDettaglio() {
@@ -1984,6 +2027,7 @@ async function ordAzione(azione) {
     if (azione === 'elimina') return ordElimina(o);
     if (azione === 'pagato') return ordSegnaPagato(o);
     if (azione === 'correggi') return ordApriCorreggiStato(o);
+    if (azione === 'easy') return ordMandaCaricoEasy(o);
 
     const pezzi = ordPezziOrdine(o);
     const adesso = new Date().toISOString();
