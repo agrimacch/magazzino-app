@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.2.0, app v8.6.0)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.2.1, app v8.6.0)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -34,7 +34,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.2.0';
+const VERSIONE = '1.2.1';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -104,6 +104,17 @@ async function chiama(cfg, dati) {
 }
 
 // ---------- Lavori ----------
+async function rinominaConPazienza(da, a) {
+    let ultimo;
+    for (let i = 1; i <= 8; i++) {
+        try { renameSync(da, a); return; } catch (e) {
+            ultimo = e;
+            if (!['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+            await new Promise(ok => setTimeout(ok, 500 * i));   // 0,5 s ... 4 s
+        }
+    }
+    throw ultimo;
+}
 async function salva(cfg, lavoro) {
     const dest = percorsoSicuro(cfg.cartella, lavoro.percorso);
     const res = await fetch(lavoro.url, { signal: AbortSignal.timeout(120000) });
@@ -114,19 +125,28 @@ async function salva(cfg, lavoro) {
     // scrivo prima un file temporaneo e poi lo rinomino: niente PDF a meta' se si spegne il server
     const tmp = dest + '.parziale';
     writeFileSync(tmp, dati);
-    if (existsSync(dest)) unlinkSync(dest);
-    renameSync(tmp, dest);
+    // v1.2.1: rinomino SOPRA il vecchio (Windows lo sostituisce) e riprovo per qualche secondo:
+    // l'antivirus che controlla il file appena scritto, o un PDF aperto su un PC, lo tengono bloccato per un attimo
+    try {
+        await rinominaConPazienza(tmp, dest);
+    } catch (e) {
+        try { unlinkSync(tmp); } catch { /* niente */ }
+        if (e.code === 'EPERM' || e.code === 'EBUSY' || e.code === 'EACCES') {
+            throw new Error('PDF bloccato (forse aperto su un PC o controllato dall\'antivirus): riprovo al prossimo giro');
+        }
+        throw e;
+    }
     registra('SALVATO  ', lavoro.percorso, '(' + Math.round(dati.length / 1024) + ' KB)');
 }
 
-function cestina(cfg, lavoro) {
+async function cestina(cfg, lavoro) {
     const da = percorsoSicuro(cfg.cartella, lavoro.percorso);
     if (!existsSync(da)) { registra('CESTINO  ', lavoro.percorso, '(non c\'era, niente da fare)'); return; }
     const giorno = new Date().toISOString().slice(0, 10);
     let a = percorsoSicuro(cfg.cartella, '_CESTINO/' + giorno + '/' + lavoro.percorso);
     if (existsSync(a)) a = a.replace(/(\.pdf)?$/i, ' (' + Date.now() + ')$1');
     mkdirSync(dirname(a), { recursive: true });
-    renameSync(da, a);
+    await rinominaConPazienza(da, a);
     registra('CESTINO  ', lavoro.percorso, '-> _CESTINO\\' + giorno);
 }
 
@@ -135,7 +155,7 @@ async function giro(cfg) {
     for (const l of lavori || []) {
         try {
             if (l.azione === 'SALVA') await salva(cfg, l);
-            else if (l.azione === 'CESTINA') cestina(cfg, l);
+            else if (l.azione === 'CESTINA') await cestina(cfg, l);
             await chiama(cfg, { azione: 'fatto', id: l.id });
         } catch (e) {
             registra('ERRORE   ', l.percorso || '', '-', e.message);

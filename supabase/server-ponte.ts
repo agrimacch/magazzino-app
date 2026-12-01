@@ -179,13 +179,22 @@ Deno.serve(async (req) => {
         if (dati.azione === 'fatto') {
             const id = Number(dati.id);
             if (!(id > 0)) return risposta({ ok: false, errore: 'id mancante' }, 400);
-            const r = (await db('server_coda?select=id,storage_path,tentativi&id=eq.' + id) || [])[0];
+            const r = (await db('server_coda?select=id,azione,percorso,storage_path,tentativi&id=eq.' + id) || [])[0];
             if (!r) return risposta({ ok: false, errore: 'lavoro ' + id + ' non trovato' }, 404);
             if (dati.errore) {
                 await db('server_coda?id=eq.' + id, 'PATCH', { tentativi: r.tentativi + 1, errore: String(dati.errore).slice(0, 300) });
             } else {
                 await db('server_coda?id=eq.' + id, 'PATCH', { fatto_at: new Date().toISOString(), errore: null });
                 if (r.storage_path) await cancellaDaStorage(r.storage_path);
+                // le copie PIU' VECCHIE dello stesso PDF ancora in coda (es. bloccate) non servono piu': le chiudo
+                if (r.azione === 'SALVA') {
+                    const vecchie = await db('server_coda?select=id,storage_path&azione=eq.SALVA&fatto_at=is.null&id=lt.' + id +
+                        '&percorso=eq.' + encodeURIComponent(r.percorso)) || [];
+                    for (const v of vecchie) {
+                        await db('server_coda?id=eq.' + v.id, 'PATCH', { fatto_at: new Date().toISOString(), errore: 'sostituito da una copia piu\' recente' });
+                        if (v.storage_path) await cancellaDaStorage(v.storage_path);
+                    }
+                }
             }
             return risposta({ ok: true });
         }

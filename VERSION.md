@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.5.6 - 2026-12-01 (PRODUZIONE)
+ok
+
 ## v8.5.6 - 2026-11-30 (PRODUZIONE)
 ok ricarico prezzi bassi fornitore
 
