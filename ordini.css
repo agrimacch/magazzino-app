@@ -1358,7 +1358,7 @@
 .ana-rich-creato { color: #166534; }
 .ana-rich-errore { color: #b91c1c; }
 .ord-ec-content { max-width: 640px; }
-.ord-ec-tre { grid-template-columns: 1fr 2fr 0.7fr; gap: 0 10px; }
+.ord-ec-tre { grid-template-columns: 2fr 0.7fr 1fr; gap: 0 10px; }   /* v8.12.1: citta', provincia, CAP per ultimo */
 @media (min-width: 600px) { .ord-ec-tre { display: grid; } }
 #ord-ec-codice_fiscale, #ord-ec-partita_iva, #ord-ec-sdi, #ord-ec-provincia { text-transform: uppercase; }
 .ord-ec-avviso { background: #fffbeb; color: #92400e; border-radius: 8px 8px 0 0; padding: 8px 10px; font-size: 13px; }
@@ -1401,3 +1401,31 @@
 .ord-ec-cap { border: 1px solid var(--primary, #688E53); background: white; color: var(--primary, #688E53); border-radius: 6px;
     padding: 2px 7px; margin: 2px 2px 2px 0; font-size: 12px; cursor: pointer; }
 .ord-ec-cap:hover { background: var(--primary, #688E53); color: white; }
+
+/* ========================================
+   v8.12.0: FIRMA con pulsante e finestra grande
+   ======================================== */
+.ord-firma-box { height: auto; min-height: 0; padding: 0; border: none; background: none; }
+.ord-firma-box.firmata { border: 2px solid var(--primary); background: #fcfcfd; padding: 8px; }
+.ord-firma-btn { display: block; width: 100%; padding: 16px 12px; border: 2px dashed #94a3b8; border-radius: var(--border-radius-sm);
+    background: #fcfcfd; color: #1f2937; font-family: inherit; font-size: 15px; font-weight: 700; text-align: center; cursor: pointer; }
+.ord-firma-btn small { display: block; font-weight: 400; color: var(--gray); font-size: 12px; margin-top: 4px; }
+.ord-firma-btn:active { background: #eef5e8; }
+.ord-firma-img { display: block; max-width: 100%; max-height: 140px; margin: 0 auto 6px; }
+.ord-firma-azioni { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+
+.ord-pad-modal { position: fixed; inset: 0; z-index: 10100; background: #f3f4f6; }
+.ord-pad-modal.hidden { display: none; }
+body.ord-pad-aperto { overflow: hidden; }
+.ord-pad-stage { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column; padding: 10px 14px; box-sizing: border-box; background: #f3f4f6; }
+/* Telefono in verticale: tutto il riquadro ruotato di 90 gradi (si gira il telefono e si firma in orizzontale) */
+.ord-pad-stage.ord-pad-ruotato { width: 100vh; height: 100vw; width: 100dvh;
+    transform-origin: top left; transform: rotate(90deg) translateY(-100%); }
+.ord-pad-testa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 6px; font-size: 14px; }
+.ord-pad-aiuto { color: var(--gray); font-size: 12px; }
+.ord-pad-canvas { position: relative; flex: 1; width: 100%; min-height: 0; background: white; border: 2px solid var(--primary, #688E53);
+    border-radius: 10px; touch-action: none; cursor: crosshair; }
+.ord-pad-linea { margin: -34px 18px 22px; border-bottom: 1px solid #cbd5e1; color: #94a3b8; font-size: 14px; pointer-events: none; position: relative; }
+.ord-pad-pulsanti { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 8px; margin-top: 4px; }
+.ord-pad-pulsanti button { margin: 0; }

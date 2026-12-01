@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.6.3 - 2026-12-02 (PRODUZIONE)
+firma smartphone
+
 ## v8.6.2 - 2026-12-01 (PRODUZIONE)
 ok cap e ricerca richieste da cliente easy
 

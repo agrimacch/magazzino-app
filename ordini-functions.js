@@ -730,9 +730,35 @@ function ordHtmlMontaggio(r, i) {
     return '<div class="ord-montaggio">' + casella('MONTATA') + casella('SCATOLA') + '</div>';
 }
 
+// v8.12.1: "Senza servizio di installazione" solo se nell'ordine c'e' un robot o un antizanzare
+// (stessa regola della richiesta di montaggio: attrezzo del listino o descrizione con ROBOT o ZANZAR)
+function ordCeInstallabile() {
+    return ordFormRighe.some(r => {
+        const a = r.articolo_id ? macArticolo(r.articolo_id) : null;
+        const testo = ((a && a.attrezzo) || '') + ' ' + (r.descrizione || '');
+        return /ROBOT|ZANZAR/i.test(testo);
+    });
+}
+
+function ordAggiornaNoInst() {
+    const casella = document.getElementById('ord-senza-installazione');
+    const riga = casella ? casella.closest('.ord-check-noinst') : null;
+    if (!riga) return;
+    const serve = ordCeInstallabile();
+    // ordine vecchio gia' firmato "senza installazione": la dichiarazione resta com'era
+    const giaFirmato = !!(ordInModifica && ordInModifica.senza_installazione);
+    // niente robot / antizanzare: casella nascosta e tolta (con la sua dichiarazione)
+    if (!serve && casella.checked && !giaFirmato) {
+        casella.checked = false;
+        ordAggiornaSenzaInstallazione();
+    }
+    riga.classList.toggle('hidden', !serve && !(giaFirmato && casella.checked));
+}
+
 function ordRenderFormRighe() {
     const box = document.getElementById('ord-righe');
     if (!box) return;
+    ordAggiornaNoInst();
     if (ordFormRighe.length === 0) {
         box.innerHTML = '<p class="mac-aiuto">Nessun articolo. Cerca qui sotto nel listino oppure aggiungi una riga libera.</p>';
         ordAggiornaTotale();
@@ -1033,6 +1059,8 @@ function ordRidisegnaRighe() {
 // Modifiche ai campi delle righe
 function ordCampoRigaCambiato(e) {
     const el = e.target;
+    // descrizione di una riga libera cambiata: forse ora c'e' (o non c'e' piu') un robot / antizanzare
+    if (el.dataset && el.dataset.campo === 'descrizione') setTimeout(ordAggiornaNoInst, 0);
     // Riquadrini montata / in scatola (uno solo dei due)
     if (el.dataset && el.dataset.montaggio !== undefined) {
         if (e.type !== 'change') return;
@@ -1134,77 +1162,41 @@ function ordAggiornaPrezzoVisibile(i) {
 }
 
 // ========================================
-// FIRMA SULLO SCHERMO (due riquadri: condizioni di vendita e "senza installazione")
+// FIRMA (v8.12.0): nel modulo c'e' un PULSANTE; la firma si fa in una finestra a tutto schermo.
+// Sul telefono in verticale il riquadro e' disegnato "di traverso" (ruotato di 90 gradi): si gira il telefono
+// e si firma in orizzontale. Dove il browser lo permette (Android) lo schermo si gira da solo.
+// La firma salvata e' un'immagine PNG (come prima: colonne firma / firma_installazione).
 // ========================================
-function ordCreaFirma(canvasId, boxId) {
-    return { canvasId: canvasId, boxId: boxId, vuota: true, disegna: false, ultimo: null, immagine: null };
+function ordCreaFirma(boxId, titolo) {
+    return { boxId: boxId, titolo: titolo, immagine: null };
 }
 const ordFirme = {
-    vendita: ordCreaFirma('ord-firma', 'ord-firma-box'),
-    installazione: ordCreaFirma('ord-firma2', 'ord-firma2-box')
+    vendita: ordCreaFirma('ord-firma-box', 'Firma per accettazione delle condizioni di vendita'),
+    installazione: ordCreaFirma('ord-firma2-box', 'Firma per accettazione della dichiarazione (senza installazione)')
 };
 
-function ordFirmaAdattaUna(f) {
-    const c = document.getElementById(f.canvasId);
-    if (!c || !c.offsetWidth) return;
-    const salvata = !f.vuota ? c.toDataURL('image/png') : f.immagine;
-    const rapporto = window.devicePixelRatio || 1;
-    c.width = c.offsetWidth * rapporto;
-    c.height = c.offsetHeight * rapporto;
-    const ctx = c.getContext('2d');
-    ctx.setTransform(rapporto, 0, 0, rapporto, 0, 0);
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#1e3a8a';
-    if (salvata) {
-        const img = new Image();
-        img.onload = () => ctx.drawImage(img, 0, 0, c.offsetWidth, c.offsetHeight);
-        img.src = salvata;
-    }
+// Riquadro nel modulo: pulsante "Firma" oppure la firma fatta con Rifai / Cancella
+function ordFirmaRender(f) {
+    const box = document.getElementById(f.boxId);
+    if (!box) return;
+    const chiave = f === ordFirme.vendita ? 'vendita' : 'installazione';
+    box.classList.toggle('firmata', !!f.immagine);
+    box.innerHTML = f.immagine
+        ? '<img class="ord-firma-img" src="' + f.immagine + '" alt="Firma">' +
+          '<div class="ord-firma-azioni">' +
+            '<button type="button" class="btn-back mac-btn-piccolo" data-firma-apri="' + chiave + '">&#9997;&#65039; Rifai la firma</button>' +
+            '<button type="button" class="btn-back mac-btn-piccolo" data-firma-cancella="' + chiave + '">Cancella firma</button>' +
+          '</div>'
+        : '<button type="button" class="ord-firma-btn" data-firma-apri="' + chiave + '">&#9997;&#65039; ' + f.titolo +
+          '<small>tocca qui: si apre il riquadro grande per firmare</small></button>';
 }
 
-function ordFirmaAdatta() {
-    ordFirmaAdattaUna(ordFirme.vendita);
-    ordFirmaAdattaUna(ordFirme.installazione);
-}
-
-function ordFirmaCollega(f) {
-    const c = document.getElementById(f.canvasId);
-    if (!c) return;
-    const pos = (e) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-    const fine = () => { f.disegna = false; };
-    c.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        f.disegna = true;
-        f.ultimo = pos(e);
-        try { c.setPointerCapture(e.pointerId); } catch (err) { /* niente */ }
-    });
-    c.addEventListener('pointermove', (e) => {
-        if (!f.disegna) return;
-        e.preventDefault();
-        const p = pos(e);
-        const ctx = c.getContext('2d');
-        ctx.beginPath();
-        ctx.moveTo(f.ultimo.x, f.ultimo.y);
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
-        f.ultimo = p;
-        f.vuota = false;
-        document.getElementById(f.boxId).classList.add('firmata');
-    });
-    c.addEventListener('pointerup', fine);
-    c.addEventListener('pointercancel', fine);
-    c.addEventListener('pointerleave', fine);
-}
+function ordFirmaAdattaUna() { /* v8.12.0: niente piu' riquadro da adattare nel modulo */ }
+function ordFirmaAdatta() { /* idem */ }
 
 function ordFirmaPulisciUna(f) {
-    f.vuota = true;
     f.immagine = null;
-    const c = document.getElementById(f.canvasId);
-    if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height);
-    const box = document.getElementById(f.boxId);
-    if (box) box.classList.remove('firmata');
+    ordFirmaRender(f);
 }
 
 function ordFirmaPulisci() {
@@ -1214,18 +1206,145 @@ function ordFirmaPulisci() {
 
 // Firma gia' salvata (in modifica)
 function ordFirmaImposta(f, immagine) {
-    ordFirmaPulisciUna(f);
     f.immagine = immagine || null;
-    if (f.immagine) document.getElementById(f.boxId).classList.add('firmata');
+    ordFirmaRender(f);
 }
 
 function ordFirmaDatiUna(f) {
-    if (!f.vuota) return document.getElementById(f.canvasId).toDataURL('image/png');
-    return f.immagine;
+    return f.immagine || null;
 }
 
 function ordFirmaDati() {
     return ordFirmaDatiUna(ordFirme.vendita);
+}
+
+// ---------- Finestra grande per firmare ----------
+const ordPad = { firma: null, disegna: false, ultimo: null, vuota: true, ruotato: false, girato: false };
+
+function ordPadVerticale() {
+    return window.innerHeight > window.innerWidth;
+}
+
+// Dimensioni e rotazione del riquadro (verticale = ruotato di 90 gradi). Conserva quello che e' gia' disegnato.
+function ordPadAdatta() {
+    const stage = document.getElementById('ord-pad-stage');
+    const c = document.getElementById('ord-pad-canvas');
+    if (!stage || !c) return;
+    const prima = !ordPad.vuota ? c.toDataURL('image/png') : null;
+    ordPad.ruotato = ordPadVerticale();
+    stage.classList.toggle('ord-pad-ruotato', ordPad.ruotato);
+    const rapporto = window.devicePixelRatio || 1;
+    c.width = Math.max(1, c.offsetWidth * rapporto);
+    c.height = Math.max(1, c.offsetHeight * rapporto);
+    const ctx = c.getContext('2d');
+    ctx.setTransform(rapporto, 0, 0, rapporto, 0, 0);
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#1e3a8a';
+    if (prima) {
+        const img = new Image();
+        img.onload = () => ctx.drawImage(img, 0, 0, c.offsetWidth, c.offsetHeight);
+        img.src = prima;
+    }
+}
+
+// Punto toccato -> coordinate dentro il riquadro (tenendo conto della rotazione)
+function ordPadPunto(e) {
+    const c = document.getElementById('ord-pad-canvas');
+    if (!ordPad.ruotato) {
+        const r = c.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+    // stage ruotato di 90 gradi (vedi CSS .ord-pad-ruotato): x locale = Y dello schermo, y locale = larghezza - X dello schermo
+    const lx = e.clientY;
+    const ly = window.innerWidth - e.clientX;
+    return { x: lx - c.offsetLeft, y: ly - c.offsetTop };
+}
+
+async function ordFirmaApri(f) {
+    ordPad.firma = f;
+    ordPad.vuota = true;
+    ordPad.girato = false;
+    document.getElementById('ord-pad-titolo').textContent = f.titolo;
+    const modal = document.getElementById('ord-pad-modal');
+    modal.classList.remove('hidden');
+    document.body.classList.add('ord-pad-aperto');
+    // Android / Chrome: schermo intero + orizzontale (su iPhone non si puo': resta il riquadro ruotato)
+    try {
+        if (ordPadVerticale() && screen.orientation && screen.orientation.lock && document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+            await screen.orientation.lock('landscape');
+            ordPad.girato = true;
+        }
+    } catch (e) {
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    }
+    setTimeout(() => {
+        ordPadAdatta();
+        const c = document.getElementById('ord-pad-canvas');
+        c.getContext('2d').clearRect(0, 0, c.width, c.height);
+        ordPad.vuota = true;
+    }, ordPad.girato ? 350 : 30);
+}
+
+async function ordFirmaChiudiPad() {
+    document.getElementById('ord-pad-modal').classList.add('hidden');
+    document.body.classList.remove('ord-pad-aperto');
+    ordPad.disegna = false;
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* niente */ }
+    if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen().catch(() => {});
+    ordPad.girato = false;
+}
+
+function ordFirmaPadCancella() {
+    const c = document.getElementById('ord-pad-canvas');
+    c.getContext('2d').clearRect(0, 0, c.width, c.height);
+    ordPad.vuota = true;
+}
+
+// Conferma: salvo l'immagine sempre "dritta" (orizzontale), come la vede chi legge il PDF
+async function ordFirmaPadConferma() {
+    const f = ordPad.firma;
+    if (!f) return ordFirmaChiudiPad();
+    if (ordPad.vuota) {
+        await showCustomAlert('Il riquadro &egrave; vuoto: firma con il dito o con la penna, poi conferma.', 'Firma', '&#9997;&#65039;');
+        return;
+    }
+    f.immagine = document.getElementById('ord-pad-canvas').toDataURL('image/png');
+    await ordFirmaChiudiPad();
+    ordFirmaRender(f);
+}
+
+function ordFirmaPadCollega() {
+    const c = document.getElementById('ord-pad-canvas');
+    if (!c) return;
+    const fine = () => { ordPad.disegna = false; };
+    c.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        ordPad.disegna = true;
+        ordPad.ultimo = ordPadPunto(e);
+        try { c.setPointerCapture(e.pointerId); } catch (err) { /* niente */ }
+    });
+    c.addEventListener('pointermove', (e) => {
+        if (!ordPad.disegna) return;
+        e.preventDefault();
+        const p = ordPadPunto(e);
+        const ctx = c.getContext('2d');
+        ctx.beginPath();
+        ctx.moveTo(ordPad.ultimo.x, ordPad.ultimo.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ordPad.ultimo = p;
+        ordPad.vuota = false;
+    });
+    c.addEventListener('pointerup', fine);
+    c.addEventListener('pointercancel', fine);
+    c.addEventListener('pointerleave', fine);
+    // telefono girato a firma aperta: rifaccio il riquadro tenendo il disegno
+    window.addEventListener('resize', () => {
+        if (!document.getElementById('ord-pad-modal').classList.contains('hidden')) setTimeout(ordPadAdatta, 120);
+    });
 }
 
 // Casellina "senza servizio di installazione": mostra la dichiarazione e la sua firma
@@ -1238,7 +1357,7 @@ function ordAggiornaSenzaInstallazione() {
     const box = document.getElementById('ord-installazione-box');
     if (!box) return;
     box.classList.toggle('hidden', !ordSenzaInstallazione());
-    if (ordSenzaInstallazione()) setTimeout(() => ordFirmaAdattaUna(ordFirme.installazione), 30);
+    ordFirmaRender(ordFirme.installazione);
 }
 
 // Campi "senza installazione" da salvare. Se l'ordine non li usa non vengono mandati
@@ -1945,6 +2064,7 @@ function ordApriModifica(id) {
     document.getElementById('ord-consegnato-box').classList.add('hidden');
     Object.keys(ORD_CAMPI_METODO).forEach(id => { document.getElementById(id).value = o[ORD_CAMPI_METODO[id]] || ''; });
     ordAggiornaSenzaInstallazione();
+    ordAggiornaNoInst();   // v8.12.1
     ordAggiornaTotale();
     ordSwitchTab('nuovo');
 }
@@ -3344,10 +3464,19 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Firma
-    ordFirmaCollega(ordFirme.vendita);
-    ordFirmaCollega(ordFirme.installazione);
-    document.getElementById('ord-firma-cancella').addEventListener('click', () => ordFirmaPulisciUna(ordFirme.vendita));
-    document.getElementById('ord-firma2-cancella').addEventListener('click', () => ordFirmaPulisciUna(ordFirme.installazione));
+    // v8.12.0: firme con il pulsante e la finestra grande
+    ordFirmaPadCollega();
+    ordFirmaRender(ordFirme.vendita);
+    ordFirmaRender(ordFirme.installazione);
+    ['ord-firma-box', 'ord-firma2-box'].forEach(id => document.getElementById(id).addEventListener('click', (e) => {
+        const apri = e.target.closest('[data-firma-apri]');
+        const canc = e.target.closest('[data-firma-cancella]');
+        if (apri) ordFirmaApri(ordFirme[apri.dataset.firmaApri]);
+        else if (canc) ordFirmaPulisciUna(ordFirme[canc.dataset.firmaCancella]);
+    }));
+    document.getElementById('ord-pad-conferma').addEventListener('click', ordFirmaPadConferma);
+    document.getElementById('ord-pad-cancella').addEventListener('click', ordFirmaPadCancella);
+    document.getElementById('ord-pad-annulla').addEventListener('click', ordFirmaChiudiPad);
     document.getElementById('ord-senza-installazione').addEventListener('change', ordAggiornaSenzaInstallazione);
     window.addEventListener('resize', () => {
         if (!document.getElementById('section-ordini-clienti').classList.contains('hidden')) ordFirmaAdatta();

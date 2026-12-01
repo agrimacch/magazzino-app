@@ -19,21 +19,21 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=8.6.2">
-    <link rel="stylesheet" href="listino.css?v=8.6.2">
-    <link rel="stylesheet" href="listini-fornitori.css?v=8.6.2">
-    <link rel="stylesheet" href="fornitori.css?v=8.6.2">
-    <link rel="stylesheet" href="interventi.css?v=8.6.2">
-    <link rel="stylesheet" href="macchine.css?v=8.6.2">
-    <link rel="stylesheet" href="ordini.css?v=8.6.2">
-    <link rel="stylesheet" href="ordini-macchine.css?v=8.6.2">
-    <link rel="stylesheet" href="azienda.css?v=8.6.2">
-    <link rel="stylesheet" href="richieste.css?v=8.6.2">
-    <link rel="stylesheet" href="buoni.css?v=8.6.2">
-    <link rel="stylesheet" href="mezzi.css?v=8.6.2">
-    <link rel="stylesheet" href="cartellini.css?v=8.6.2">
-    <link rel="stylesheet" href="contanti.css?v=8.6.2">
-    <link rel="stylesheet" href="daltonici.css?v=8.6.2">
+    <link rel="stylesheet" href="style.css?v=8.6.3">
+    <link rel="stylesheet" href="listino.css?v=8.6.3">
+    <link rel="stylesheet" href="listini-fornitori.css?v=8.6.3">
+    <link rel="stylesheet" href="fornitori.css?v=8.6.3">
+    <link rel="stylesheet" href="interventi.css?v=8.6.3">
+    <link rel="stylesheet" href="macchine.css?v=8.6.3">
+    <link rel="stylesheet" href="ordini.css?v=8.6.3">
+    <link rel="stylesheet" href="ordini-macchine.css?v=8.6.3">
+    <link rel="stylesheet" href="azienda.css?v=8.6.3">
+    <link rel="stylesheet" href="richieste.css?v=8.6.3">
+    <link rel="stylesheet" href="buoni.css?v=8.6.3">
+    <link rel="stylesheet" href="mezzi.css?v=8.6.3">
+    <link rel="stylesheet" href="cartellini.css?v=8.6.3">
+    <link rel="stylesheet" href="contanti.css?v=8.6.3">
+    <link rel="stylesheet" href="daltonici.css?v=8.6.3">
 
     <!-- SheetJS per import Excel -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
@@ -94,7 +94,7 @@
 
 <body class="loading">
     <!-- Version badge -->
-    <div class="version-badge">v8.6.2</div>
+    <div class="version-badge">v8.6.3</div>
 
     <!-- SCHERMATA LOGIN -->
     <div id="login-screen" class="screen">
@@ -1461,24 +1461,16 @@
                         </label>
                         <div id="ord-installazione-box" class="ord-installazione hidden">
                             <p class="ord-installazione-testo">Con la sottoscrizione del presente atto, l'acquirente dichiara di acquistare il suddetto bene e di non avvalersi del servizio d'installazione. In tale caso, le parti concordano che il Venditore resta espressamente esonerato da ogni responsabilit&agrave; per danni, malfunzionamenti o prestazioni non conformi del prodotto imputabili, anche indirettamente, ad un'errata ed impropria installazione.</p>
-                            <label>Firma per accettazione della dichiarazione <small>(seconda firma del cliente)</small></label>
-                            <div id="ord-firma2-box" class="ord-firma-box">
-                                <canvas id="ord-firma2"></canvas>
-                                <span class="ord-firma-segno">&#10005;</span>
-                                <button type="button" id="ord-firma2-cancella" class="btn-back mac-btn-piccolo">Cancella firma</button>
-                            </div>
+                            <!-- v8.12.0: firma con pulsante + finestra grande (seconda firma del cliente) -->
+                            <div id="ord-firma2-box" class="ord-firma-box"></div>
                         </div>
 
                         <div id="ord-totale-dettaglio" class="ord-totale-dettaglio hidden"></div>
                         <div class="ord-totale-box"><span>TOTALE</span><strong id="ord-totale">-</strong></div>
 
 
-                        <label>Firma per accettazione delle condizioni di vendita <small>(il cliente firma qui con il dito o la penna)</small></label>
-                        <div id="ord-firma-box" class="ord-firma-box">
-                            <canvas id="ord-firma"></canvas>
-                            <span class="ord-firma-segno">&#10005;</span>
-                            <button type="button" id="ord-firma-cancella" class="btn-back mac-btn-piccolo">Cancella firma</button>
-                        </div>
+                        <!-- v8.12.0: firma con pulsante + finestra grande -->
+                        <div id="ord-firma-box" class="ord-firma-box"></div>
 
                         <div class="ord-pulsanti">
                             <button type="button" id="ord-salva" class="btn-primary">&#128190; Salva ordine</button>
@@ -3103,6 +3095,23 @@
         </div>
     </div>
 
+    <!-- v8.12.0: finestra grande per firmare (sul telefono in verticale il riquadro e' ruotato: si gira il telefono) -->
+    <div id="ord-pad-modal" class="ord-pad-modal hidden">
+        <div id="ord-pad-stage" class="ord-pad-stage">
+            <div class="ord-pad-testa">
+                <strong id="ord-pad-titolo">Firma</strong>
+                <span class="ord-pad-aiuto">Firma con il dito o con la penna nel riquadro bianco</span>
+            </div>
+            <canvas id="ord-pad-canvas" class="ord-pad-canvas"></canvas>
+            <div class="ord-pad-linea">&#10005;</div>
+            <div class="ord-pad-pulsanti">
+                <button type="button" id="ord-pad-cancella" class="btn-back">Cancella</button>
+                <button type="button" id="ord-pad-annulla" class="btn-secondary">Annulla</button>
+                <button type="button" id="ord-pad-conferma" class="btn-primary">&#10004; Conferma firma</button>
+            </div>
+        </div>
+    </div>
+
     <!-- v8.8.0: Nuovo cliente in EASY (richiesta mandata dal ponte con POST /erp/coda) -->
     <div id="ord-easy-modal" class="modal hidden">
         <div class="modal-content mac-modal-content ord-ec-content">
@@ -3117,10 +3126,10 @@
             <label>Via e numero</label>
             <input type="text" id="ord-ec-via" autocomplete="off">
             <div class="form-row ord-ec-tre">
-                <div class="form-col"><label>CAP</label><input type="text" id="ord-ec-cap" inputmode="numeric" maxlength="5" autocomplete="off"></div>
                 <div class="form-col ord-ec-citta-col"><label>Citt&agrave;</label><input type="text" id="ord-ec-citta" autocomplete="off" placeholder="scrivi il paese: CAP e provincia si propongono da soli">
                     <div id="ord-ec-cap-sugg" class="ord-ec-cap-sugg hidden"></div></div>
                 <div class="form-col"><label>Prov.</label><input type="text" id="ord-ec-provincia" maxlength="2" autocomplete="off"></div>
+                <div class="form-col"><label>CAP <small>(si compila da solo)</small></label><input type="text" id="ord-ec-cap" inputmode="numeric" maxlength="5" autocomplete="off"></div>
             </div>
             <div class="form-row ord-due">
                 <div class="form-col"><label>Codice fiscale</label><input type="text" id="ord-ec-codice_fiscale" autocomplete="off"></div>
@@ -3585,7 +3594,7 @@
         <div class="modal-content whats-new-content">
             <div class="whats-new-header">
                 <h3>&#127881; AGRIDESK v - Aggiornamento!</h3>
-                <p class="version-date">01 Dicembre 2026</p>
+                <p class="version-date">02 Dicembre 2026</p>
             </div>
 
             <!-- INIZIO_FEATURES -->
@@ -4207,25 +4216,25 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Versione bloccata (la libreria non e' piu' mantenuta: cosi' non cambia mai da sola) -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <script src="ricambi-functions.js?v=8.6.2"></script>
-    <script src="listino-functions.js?v=8.6.2"></script>
-    <script src="fornitori-functions.js?v=8.6.2"></script>
-    <script src="interventi-functions.js?v=8.6.2"></script>
-    <script src="macchine-functions.js?v=8.6.2"></script>
-    <script src="macchine-esposizione.js?v=8.6.2"></script>
-    <script src="macchine-report.js?v=8.6.2"></script>
-    <script src="macchine-raffica.js?v=8.6.2"></script>
-    <script src="listini-fornitori-functions.js?v=8.6.2"></script>
-    <script src="anagrafiche-functions.js?v=8.6.2"></script>
-    <script src="ordini-functions.js?v=8.6.2"></script>
-    <script src="ordini-macchine-functions.js?v=8.6.2"></script>
-    <script src="azienda-functions.js?v=8.6.2"></script>
-    <script src="richieste-robot-functions.js?v=8.6.2"></script>
-    <script src="buoni-functions.js?v=8.6.2"></script>
-    <script src="mezzi-functions.js?v=8.6.2"></script>
-    <script src="cartellini-functions.js?v=8.6.2"></script>
-    <script src="contanti-functions.js?v=8.6.2"></script>
-    <script src="server-functions.js?v=8.6.2"></script>
-    <script src="app.js?v=8.6.2"></script>
+    <script src="ricambi-functions.js?v=8.6.3"></script>
+    <script src="listino-functions.js?v=8.6.3"></script>
+    <script src="fornitori-functions.js?v=8.6.3"></script>
+    <script src="interventi-functions.js?v=8.6.3"></script>
+    <script src="macchine-functions.js?v=8.6.3"></script>
+    <script src="macchine-esposizione.js?v=8.6.3"></script>
+    <script src="macchine-report.js?v=8.6.3"></script>
+    <script src="macchine-raffica.js?v=8.6.3"></script>
+    <script src="listini-fornitori-functions.js?v=8.6.3"></script>
+    <script src="anagrafiche-functions.js?v=8.6.3"></script>
+    <script src="ordini-functions.js?v=8.6.3"></script>
+    <script src="ordini-macchine-functions.js?v=8.6.3"></script>
+    <script src="azienda-functions.js?v=8.6.3"></script>
+    <script src="richieste-robot-functions.js?v=8.6.3"></script>
+    <script src="buoni-functions.js?v=8.6.3"></script>
+    <script src="mezzi-functions.js?v=8.6.3"></script>
+    <script src="cartellini-functions.js?v=8.6.3"></script>
+    <script src="contanti-functions.js?v=8.6.3"></script>
+    <script src="server-functions.js?v=8.6.3"></script>
+    <script src="app.js?v=8.6.3"></script>
 </body>
 </html>
