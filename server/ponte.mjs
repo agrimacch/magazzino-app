@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.4.1, app v8.9.0)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.4.2, app v8.9.0)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -42,7 +42,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.4.1';
+const VERSIONE = '1.4.2';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -404,8 +404,8 @@ async function easyRichieste(cfg) {
     const { richieste } = await chiama(cfg, { azione: 'easy_richieste' });
     for (const r of richieste || []) {
         try {
-            // nuovo cliente: { tipo: "CLIENTE", ... }; carico macchina: i dati cosi' come sono (id_cliente, codice_articolo, ...)
-            const corpo = r.tipo === 'CARICO' ? { ...(r.dati || {}) } : { tipo: r.tipo || 'CLIENTE', ...(r.dati || {}) };
+            // EASY vuole sempre "tipo": CLIENTE (nuovo cliente) oppure ARTICOLO (carico macchina, con o senza id_cliente)
+            const corpo = { tipo: r.tipo === 'CARICO' ? 'ARTICOLO' : (r.tipo || 'CLIENTE'), ...(r.dati || {}) };
             const res = await fetch(cfg.easy.coda_url, {
                 method: 'POST', headers: easyIntestazioni(cfg, { 'Content-Type': 'application/json' }),
                 body: JSON.stringify(corpo), signal: AbortSignal.timeout(60000),

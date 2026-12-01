@@ -95,7 +95,9 @@ let ordFormRighe = [];          // [{ articolo_id, descrizione, codice, quantita
 let ordInModifica = null;       // ordine esistente in modifica (dati, firma, pagamento e righe)
 let ordModuloPronto = false;
 let ordEasyId = null;           // v8.7.0: cliente di EASY scelto dalla ricerca (macchine_ordini.easy_anagrafica_id)
-let ordEasyRichiesta = null;   // v8.8.0: richiesta "Crea in EASY" di questo ordine (riga di easy_coda)
+let ordEasyRichiesta = null;
+let ordCliModo = 'cerca';       // v8.10.0: 'cerca' (barra di ricerca) | 'scheda' (cliente scelto) | 'campi' (modifica dei dati)
+let ordEasyCliente = null;      // cliente EASY scelto (per SDI e pagamento nella scheda)   // v8.8.0: richiesta "Crea in EASY" di questo ordine (riga di easy_coda)
 let ordEasyNome = '';           // nome com'era quando e' stato scelto (se lo cambi a mano il collegamento si toglie)    // il modulo e' stato preparato dopo l'apertura della pagina
 
 // ========================================
@@ -558,7 +560,9 @@ function ordNuovoModulo() {
     ordFormRighe = [];
     ORD_CAMPI.forEach(c => { document.getElementById('ord-' + c).value = ''; });
     ordEasyRichiesta = null;
+    ordEasyCliente = null;
     ordImpostaEasy(null);
+    ordCliImpostaModo('cerca');
     document.getElementById('ord-data').value = ordOggiISO();
     document.getElementById('ord-operatore').value = ordNomeUtente(macUtente());
     document.getElementById('ord-art-search').value = '';
@@ -1248,6 +1252,97 @@ function ordCampiInstallazione(prima) {
 // ========================================
 // SALVATAGGIO ORDINE
 // ========================================
+// v8.10.0: cliente da EASY (o richiesta di crearlo, o MACCHINA DA PROVE) e metodo di pagamento obbligatori
+function ordControllaClienteMetodo(testa, errori, nuovo) {
+    const prove = ordMacchinaDaProve(testa.cliente);
+    if (nuovo && testa.cliente && !prove && !ordEasyId && !(ordEasyRichiesta && ordEasyRichiesta.stato !== 'ANNULLATA')) {
+        errori.push('Il cliente deve essere di EASY: cercalo nella barra, oppure <strong>&#10133; Nuovo cliente</strong> per crearlo');
+    }
+    if (!prove && !document.getElementById('ord-metodo').value) errori.push('Scegli il <strong>metodo di pagamento</strong>');
+}
+
+// ---------- Cliente: ricerca / scheda / modifica dei campi (v8.10.0) ----------
+const ORD_CAMPI_CLIENTE = ['cliente', 'indirizzo', 'telefono', 'email', 'cf', 'piva', 'pec'];
+
+function ordCliImpostaModo(modo) {
+    ordCliModo = modo;
+    document.getElementById('ord-cli-cerca-box').classList.toggle('hidden', modo !== 'cerca');
+    document.getElementById('ord-cli-scheda').classList.toggle('hidden', modo !== 'scheda');
+    document.getElementById('ord-cli-campi').classList.toggle('hidden', modo !== 'campi');
+    if (modo === 'cerca') document.getElementById('ord-cliente-cerca').value = '';
+    ordCliRenderScheda();
+    ordMostraEasy();
+}
+
+function ordCliRenderScheda() {
+    const box = document.getElementById('ord-cli-scheda');
+    if (!box || ordCliModo !== 'scheda') return;
+    const v = id => (document.getElementById('ord-' + id) || {}).value || '';
+    const nome = v('cliente');
+    const prove = ordMacchinaDaProve(nome);
+    const e = ordEasyCliente || {};
+    const rich = ordEasyRichiesta && ordEasyRichiesta.dati ? ordEasyRichiesta.dati : {};
+    const sdi = e.sdi || rich.sdi || '';
+    const pagEasy = (e.dati && e.dati.pagamento) || e.pagamento || rich.pagamento || '';
+    const tag = prove ? '<span class="ord-cli-tag ord-cli-tag-prove">MACCHINA DA PROVE</span>'
+        : ordEasyId ? '<span class="ord-cli-tag">EASY n. ' + ordEasyId + '</span>'
+        : (ordEasyRichiesta && ordEasyRichiesta.stato !== 'ANNULLATA') ? '<span class="ord-cli-tag ord-cli-tag-nuovo">NUOVO in EASY</span>'
+        : '<span class="ord-cli-tag ord-cli-tag-no">non collegato a EASY</span>';
+    const riga = (ico, etich, val) => val ? '<div class="ord-cli-riga"><span>' + ico + ' ' + etich + '</span><strong>' + macEsc(val) + '</strong></div>' : '';
+    box.innerHTML = '<div class="ord-cli-card">' +
+        '<div class="ord-cli-nome">' + macEsc(nome) + ' ' + tag + '</div>' +
+        (prove ? '' :
+            '<div class="ord-cli-righe">' +
+                riga('&#128205;', 'Indirizzo', v('indirizzo')) +
+                riga('&#128222;', 'Telefono', v('telefono')) +
+                riga('&#9993;&#65039;', 'E-mail', v('email')) +
+                riga('&#128231;', 'PEC', v('pec')) +
+                riga('&#129534;', 'C.F.', v('cf')) +
+                riga('&#127970;', 'P.IVA', v('piva')) +
+                riga('&#128228;', 'Codice SDI', sdi) +
+                riga('&#128179;', 'Pagamento EASY', pagEasy) +
+                (!v('cf') && !v('piva') ? '<div class="ord-cli-manca">&#9888;&#65039; In EASY manca C.F. / P.IVA</div>' : '') +
+            '</div>') +
+        '<div class="ord-cli-pulsanti">' +
+            (prove ? '' : '<button type="button" class="btn-back mac-btn-piccolo" id="ord-cli-modifica">&#9997;&#65039; Modifica dati</button>') +
+            '<button type="button" class="btn-back mac-btn-piccolo" id="ord-cli-cambia">&#128260; Cambia cliente</button>' +
+        '</div></div>';
+}
+
+function ordCliScegliEasy(c) {
+    document.getElementById('ord-cliente').value = anaNome(c);
+    ordClienteEasyScelto(c);
+    ordEasyCliente = c;
+    ordCliImpostaModo('scheda');
+}
+
+function ordCliNuovo(testo) {
+    ORD_CAMPI_CLIENTE.forEach(c => { document.getElementById('ord-' + c).value = ''; });
+    document.getElementById('ord-cliente').value = listinoPulisciTesto(testo) || '';
+    ordImpostaEasy(null);
+    ordEasyRichiesta = null;
+    ordEasyCliente = null;
+    ordEasyApri();
+}
+
+function ordCliProve() {
+    ORD_CAMPI_CLIENTE.forEach(c => { document.getElementById('ord-' + c).value = ''; });
+    document.getElementById('ord-cliente').value = 'MACCHINA DA PROVE';
+    ordImpostaEasy(null);
+    ordEasyRichiesta = null;
+    ordEasyCliente = null;
+    ordCliImpostaModo('scheda');
+}
+
+function ordCliCambia() {
+    ORD_CAMPI_CLIENTE.forEach(c => { document.getElementById('ord-' + c).value = ''; });
+    ordImpostaEasy(null);
+    ordEasyRichiesta = null;
+    ordEasyCliente = null;
+    ordCliImpostaModo('cerca');
+    setTimeout(() => document.getElementById('ord-cliente-cerca').focus(), 50);
+}
+
 // v8.7.0: collegamento con il cliente di EASY
 function ordColonnaEasy() {
     return ordOrdini.some(o => Object.prototype.hasOwnProperty.call(o, 'easy_anagrafica_id'));
@@ -1271,8 +1366,10 @@ function ordMostraEasy() {
     const cliente = listinoPulisciTesto((document.getElementById('ord-cliente') || {}).value);
     const r = ordEasyRichiesta;
     let html = '';
-    if (ordEasyId) {
-        html = '&#10004;&#65039; Cliente EASY n. <strong>' + ordEasyId + '</strong> ' +
+    if (ordCliModo === 'cerca' || ordMacchinaDaProve(cliente)) {
+        html = '';   // v8.10.0: nella scheda il collegamento si vede gia'
+    } else if (ordEasyId) {
+        if (ordCliModo === 'campi') html = '&#10004;&#65039; Cliente EASY n. <strong>' + ordEasyId + '</strong> ' +
             '<button type="button" class="mac-link" id="ord-easy-scollega" title="Il cliente resta scritto, ma non collegato a EASY">scollega</button>';
     } else if (r && r.stato !== 'ANNULLATA') {
         html = '<span class="ana-richiesta ana-rich-' + String(r.stato || '').toLowerCase() + '">Richiesta nuovo cliente EASY n. ' + r.id + ': ' +
@@ -1327,7 +1424,7 @@ async function ordEasyControllaDoppi() {
     if (!codici.length) { box.innerHTML = ''; return []; }
     const filtro = codici.map(c => 'codfisc.eq.' + c + ',piva.eq.' + c).join(',');
     const [ana, coda] = await Promise.all([
-        supabaseClient.from('easy_anagrafiche').select('id,ragsocfiscale,ragsocdoc1,ragsocdoc2,via,cap,citta,provincia,codfisc,piva,tel1,tel2,email,attivo,disabilitato,bloccato,pec:dati->>pec')
+        supabaseClient.from('easy_anagrafiche').select('id,ragsocfiscale,ragsocdoc1,ragsocdoc2,via,cap,citta,provincia,codfisc,piva,tel1,tel2,email,attivo,disabilitato,bloccato,pec:dati->>pec,sdi:dati->>sdi,pagamento:dati->>pagamento')
             .or(filtro).limit(5),
         supabaseClient.from('easy_coda').select('id,stato,dati,created_at').or(filtro).in('stato', ['IN_ATTESA', 'INVIATA']).limit(5)
     ]);
@@ -1387,6 +1484,8 @@ async function ordEasyManda() {
     metti('piva', dati.partita_iva);
     metti('pec', dati.pec);
     ordEasyRichiesta = data;
+    ordEasyCliente = null;
+    ordCliImpostaModo('scheda');
     if (ordInModifica) {
         await supabaseClient.from('macchine_ordini').update({ easy_richiesta_id: data.id }).eq('id', ordInModifica.id);
         ordInModifica.easy_richiesta_id = data.id;
@@ -1414,6 +1513,7 @@ async function ordEasyCaricaRichiesta(id) {
     const { data } = await supabaseClient.from('easy_coda').select('*').eq('id', id).maybeSingle();
     if (ordEasyRichiesta && ordEasyRichiesta.id === id) ordEasyRichiesta = data || null;
     ordMostraEasy();
+    ordCliRenderScheda();
 }
 
 function ordImpostaEasy(id, nome) {
@@ -1514,7 +1614,8 @@ async function ordSalva() {
     if (ordInModifica) return ordSalvaModifica();
     const testa = ordLeggiTesta();
     const errori = [];
-    if (!testa.cliente) errori.push('Scrivi il nome del cliente (Sig./Sig.ra)');
+    if (!testa.cliente) errori.push('Scegli il cliente');
+    ordControllaClienteMetodo(testa, errori, !ordInModifica);
     ordControllaDocumento(testa, errori);
     if (ordFormRighe.length === 0) errori.push('Aggiungi almeno un articolo');
     if (ordLeggiSconto().errore) errori.push(ordLeggiSconto().errore);
@@ -1704,6 +1805,7 @@ function ordApriModifica(id) {
     ordImpostaEasy(o.easy_anagrafica_id || null, o.cliente);
     ordEasyCaricaRichiesta(!o.easy_anagrafica_id && o.easy_richiesta_id ? o.easy_richiesta_id : null);
     document.getElementById('ord-pec').value = o.pec || '';
+    ordEasyCliente = null;
     document.getElementById('ord-indirizzo').value = o.indirizzo || '';
     document.getElementById('ord-telefono').value = o.telefono || '';
     document.getElementById('ord-email').value = o.email || '';
@@ -1712,6 +1814,7 @@ function ordApriModifica(id) {
     document.getElementById('ord-note').value = o.note || '';
     ordFatture = (Array.isArray(o.fatture) ? o.fatture : []).map(f => ({ tipo: f.tipo || 'COMPLESSIVA', numero: f.numero || '', data: f.data || '' }));
     ordImpostaDocumento(o.documento || null);
+    ordCliImpostaModo(o.cliente ? 'scheda' : 'cerca');   // v8.10.0
     document.getElementById('ord-pagamento').value = o.pagamento || '';
     document.getElementById('ord-form-titolo').innerHTML = '&#9997;&#65039; Modifica ordine N. ' + ordNumero(o);
     document.getElementById('ord-salva').innerHTML = '&#128190; Salva modifiche';
@@ -1779,7 +1882,8 @@ async function ordSalvaModifica() {
     const primaIds = ordPezziOrdine(o).map(p => p.id);   // v8.9.1: per mandare a EASY solo le macchine aggiunte ora
     const testa = ordLeggiTesta();
     const errori = [];
-    if (!testa.cliente) errori.push('Scrivi il nome del cliente (Sig./Sig.ra)');
+    if (!testa.cliente) errori.push('Scegli il cliente');
+    ordControllaClienteMetodo(testa, errori, !ordInModifica);
     ordControllaDocumento(testa, errori);
     if (ordLeggiSconto().errore) errori.push(ordLeggiSconto().errore);
     if (ordErroreAcconto()) errori.push(ordErroreAcconto());
@@ -2999,7 +3103,8 @@ async function ordBozzaUsa() {
         await showCustomAlert(nonTrovati.length + ' articoli della bozza non sono pi&ugrave; nel listino e sono stati saltati.', 'Bozza ordine', '&#9888;&#65039;');
     }
     const cliente = document.getElementById('ord-cliente');
-    if (cliente && !cliente.value) setTimeout(() => cliente.focus(), 100);
+    const cerca = document.getElementById('ord-cliente-cerca');
+    if (cliente && !cliente.value && cerca) setTimeout(() => cerca.focus(), 100);
 }
 
 // ========================================
@@ -3040,18 +3145,24 @@ document.addEventListener('DOMContentLoaded', () => {
         onFornitore: (typeof lfUsaInOrdine === 'function') ? (id) => lfUsaInOrdine(id, ordAggiungiArticolo) : null
     });
     document.getElementById('ord-btn-libera').addEventListener('click', ordAggiungiLibera);
-    // v8.7.0: ricerca del cliente tra le anagrafiche di EASY
+    // v8.10.0: ricerca del cliente tra le anagrafiche di EASY (barra), poi scheda del cliente
     if (typeof anaCollega === 'function') {
         anaCollega({
-            input: 'ord-cliente',
-            onScelta: ordClienteEasyScelto,
-            // nome cambiato a mano dopo la scelta: non e' piu' quel cliente di EASY
-            onScrivi: (testo) => {
-                if (ordEasyId && (listinoPulisciTesto(testo) || '') !== ordEasyNome) ordImpostaEasy(null);
-                else ordMostraEasy();
-            }
+            input: 'ord-cliente-cerca',
+            onScelta: ordCliScegliEasy,
+            azioni: (testo) => [
+                { html: '&#10133; <strong>Nuovo cliente</strong>' + (testo ? ' &quot;' + macEsc(testo.toUpperCase()) + '&quot;' : '') + ' <small>(lo crea in EASY)</small>', onClick: ordCliNuovo },
+                { html: '&#129514; MACCHINA DA PROVE <small>(senza cliente)</small>', onClick: ordCliProve }
+            ]
         });
     }
+    document.getElementById('ord-cli-scheda').addEventListener('click', (e) => {
+        if (e.target.closest('#ord-cli-cambia')) ordCliCambia();
+        else if (e.target.closest('#ord-cli-modifica')) ordCliImpostaModo('campi');
+    });
+    document.getElementById('ord-cli-fatto').addEventListener('click', () => {
+        ordCliImpostaModo(listinoPulisciTesto(document.getElementById('ord-cliente').value) ? 'scheda' : 'cerca');
+    });
     document.getElementById('ord-easy-badge').addEventListener('click', (e) => {
         if (e.target.closest('#ord-easy-scollega')) ordImpostaEasy(null);
         else if (e.target.closest('#ord-easy-crea')) ordEasyApri();
@@ -3066,9 +3177,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const b = e.target.closest('[data-ec-usa]');
         const c = b ? ordEasyDoppi[parseInt(b.dataset.ecUsa, 10)] : null;
         if (!c) return;
-        document.getElementById('ord-cliente').value = anaNome(c);
-        ordClienteEasyScelto(c);
         ordEasyChiudi();
+        ordCliScegliEasy(c);
     });
     document.getElementById('ord-sconto').addEventListener('input', ordAggiornaTotale);
     document.getElementById('ord-pagato').addEventListener('change', ordAggiornaTotale);

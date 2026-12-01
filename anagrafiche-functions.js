@@ -5,7 +5,9 @@
 // ponte sul server leggendo EASY: vedi server/ponte.mjs e supabase/easy-anagrafiche.sql).
 // L'app NON scrive in EASY (per ora): cerca e, scelto un cliente, compila i campi del modulo.
 //
-// Uso:  anaCollega({ input: 'ord-cliente', onScelta: (cliente) => {...}, onScollega: () => {...} })
+// Uso:  anaCollega({ input: 'ord-cliente', onScelta: (cliente) => {...},
+//                    azioni: (testo) => [{ html: '&#10133; Nuovo cliente', onClick: (testo) => {...} }] })
+//   azioni = voci fisse in fondo all'elenco (es. "Nuovo cliente", "MACCHINA DA PROVE"), anche se non trova niente
 //   - scrivendo nel campo (almeno 2 caratteri) compare l'elenco dei clienti di EASY
 //   - ogni parola deve esserci (nome, indirizzo, citta', C.F., P.IVA, telefono, e-mail, codice EASY)
 //   - frecce su/giu' + Invio per scegliere, Esc per chiudere
@@ -40,7 +42,7 @@ async function anaCerca(testo) {
     const parole = String(testo || '').toUpperCase().replace(/[%_,]/g, ' ').split(/\s+/).filter(p => p.length >= 1).slice(0, 5);
     if (!parole.length) return [];
     let q = supabaseClient.from('easy_anagrafiche')
-        .select('id,ragsocfiscale,ragsocdoc1,ragsocdoc2,via,cap,citta,provincia,codfisc,piva,tel1,tel2,email,attivo,disabilitato,bloccato,pec:dati->>pec,sdi:dati->>sdi')
+        .select('id,ragsocfiscale,ragsocdoc1,ragsocdoc2,via,cap,citta,provincia,codfisc,piva,tel1,tel2,email,attivo,disabilitato,bloccato,pec:dati->>pec,sdi:dati->>sdi,pagamento:dati->>pagamento')
         .eq('attivo', true).eq('disabilitato', false);
     parole.forEach(p => { q = q.ilike('cerca', '%' + p + '%'); });
     const { data, error } = await q.order('ragsocfiscale', { ascending: true }).limit(ANA_MAX + 1);
@@ -83,13 +85,18 @@ function anaCollega(opz) {
     let ultimaRicerca = '';
 
     const chiudi = () => { lista.classList.add('hidden'); lista.innerHTML = ''; risultati = []; attiva = -1; };
+    let azioni = [];
     const disegna = (testo) => {
+        azioni = typeof opz.azioni === 'function' ? (opz.azioni(testo) || []) : [];
+        const htmlAzioni = azioni.map((a, i) => '<button type="button" class="mac-picker-voce ana-azione" data-ana-az="' + i + '">' + a.html + '</button>').join('');
         if (!risultati.length) {
-            lista.innerHTML = '<div class="mac-picker-vuoto">Nessun cliente di EASY trovato per &quot;' + anaEsc(testo) + '&quot;: puoi scrivere i dati a mano.</div>';
+            lista.innerHTML = '<div class="mac-picker-vuoto">Nessun cliente di EASY trovato per &quot;' + anaEsc(testo) + '&quot;' +
+                (htmlAzioni ? ':' : ': puoi scrivere i dati a mano.') + '</div>' + htmlAzioni;
         } else {
             lista.innerHTML = '<div class="mac-picker-vuoto ana-titolo">&#128101; Clienti EASY</div>' +
                 risultati.slice(0, ANA_MAX).map((c, i) => anaVoceHtml(c, i, i === attiva)).join('') +
-                (risultati.length > ANA_MAX ? '<div class="mac-picker-vuoto">... altri: scrivi di pi&ugrave; (cognome nome, citt&agrave;, C.F.)</div>' : '');
+                (risultati.length > ANA_MAX ? '<div class="mac-picker-vuoto">... altri: scrivi di pi&ugrave; (cognome nome, citt&agrave;, C.F.)</div>' : '') +
+                htmlAzioni;
         }
         lista.classList.remove('hidden');
     };
@@ -125,6 +132,15 @@ function anaCollega(opz) {
     });
     // mousedown (non click): scelgo prima che il campo perda il focus
     lista.addEventListener('mousedown', (e) => {
+        const az = e.target.closest('[data-ana-az]');
+        if (az) {
+            e.preventDefault();
+            const a = azioni[parseInt(az.dataset.anaAz, 10)];
+            const testo = input.value.trim();
+            chiudi();
+            if (a && a.onClick) a.onClick(testo);
+            return;
+        }
         const b = e.target.closest('[data-ana-i]');
         if (!b) return;
         e.preventDefault();

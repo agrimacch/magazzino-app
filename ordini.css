@@ -1365,3 +1365,24 @@
 .ord-ec-simile { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px;
     background: #fffbeb; border-top: 1px solid #fde68a; font-size: 13px; }
 .ord-ec-simile:last-child { border-radius: 0 0 8px 8px; margin-bottom: 10px; }
+
+/* v8.10.0: scheda del cliente nell'ordine */
+.ord-cli-aiuto { margin: -4px 0 10px; font-size: 12px; }
+.ord-cli-card { border: 2px solid var(--green-light, #dfe9d6); border-left: 5px solid var(--primary, #688E53); border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 8px; background: #fbfdf9; }
+.ord-cli-nome { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+.ord-cli-tag { font-size: 11px; font-weight: 700; color: #166534; background: #dcfce7; border-radius: 6px; padding: 2px 6px; margin-left: 6px; white-space: nowrap; }
+.ord-cli-tag-nuovo { color: #92400e; background: #fef3c7; }
+.ord-cli-tag-no { color: #b91c1c; background: #fee2e2; }
+.ord-cli-tag-prove { color: #1e40af; background: #dbeafe; }
+.ord-cli-righe { display: grid; grid-template-columns: 1fr; gap: 3px; font-size: 13px; }
+@media (min-width: 700px) { .ord-cli-righe { grid-template-columns: 1fr 1fr; gap: 3px 16px; } }
+.ord-cli-riga { display: flex; gap: 8px; min-width: 0; }
+.ord-cli-riga span { color: var(--gray); white-space: nowrap; min-width: 110px; }
+.ord-cli-riga strong { font-weight: 600; overflow-wrap: anywhere; }
+.ord-cli-manca { grid-column: 1 / -1; color: #92400e; font-size: 12px; }
+.ord-cli-pulsanti { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ord-cli-campi { border: 2px dashed var(--green-light, #dfe9d6); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+.ord-cli-avviso { margin: 0 0 6px; font-size: 12px; }
+.ord-cli-fatto { margin: 2px 0 6px; }
+.ana-azione { color: var(--primary, #688E53); background: #f7faf4; }
