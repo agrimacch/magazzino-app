@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.3.0, app v8.7.0)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.4.0, app v8.8.0)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -18,9 +18,11 @@
 //     cartelle ORDINI CLIENTI, BUONI REGALO e RAPPORTINI INTERVENTO. Da internet non si raggiunge:
 //     la porta va aperta SOLO sul firewall di Windows per la rete locale, MAI sul router.
 //   - (v1.3.0) ANAGRAFICHE DI EASY: se in config.json c'e' la voce "easy", legge i clienti da EASY (ORDS, rete
-//     aziendale) e li copia su Supabase (tabella easy_anagrafiche) perche' l'app li possa cercare:
-//       ogni "ogni_minuti" (10) solo quelli modificati negli ultimi giorni; una volta al giorno (dalle 3) tutti,
-//       e chi non c'e' piu' in EASY viene tolto anche dalla copia. EASY viene solo LETTO (GET), mai modificato.
+//     aziendale) e li copia su Supabase (tabella easy_anagrafiche) perche' l'app li possa cercare.
+//     (v1.4.0) NUOVI CLIENTI: ogni minuto prende da Supabase le richieste "Crea in EASY" dell'app e le manda a EASY
+//     (POST .../erp/coda, indirizzo "coda_url" in config.json; se manca: quello dei clienti con /coda al posto di /clienti).
+//     Copia dei clienti: ogni "ogni_minuti" (10); senza filtri per data ricopia tutto; chi non c'e' piu' in EASY
+//       viene tolto anche dalla copia. Verso EASY il ponte scrive SOLO le richieste di nuovi clienti (POST /coda).
 // Verso internet si collega solo lui (HTTPS verso Supabase).
 // Scrive SOLO dentro la cartella indicata in config.json.
 //
@@ -39,7 +41,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.3.0';
+const VERSIONE = '1.4.0';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -62,9 +64,13 @@ function leggiConfig() {
     // EASY (facoltativo): { "url": "http://192.168.1.164:8081/ords/easydata1/anagrafiche/", "filtro": {}, "ogni_minuti": 10,
     //                       "utente": "", "password": "" }   (utente/password solo se ORDS li chiede)
     if (c.easy && c.easy.url && !String(c.easy.url).includes('INCOLLA')) {
-        c.easy.url = String(c.easy.url).replace(/\/?$/, '/');
-        c.easy.ogni_minuti = Math.max(2, Number(c.easy.ogni_minuti) || 10);
+        c.easy.url = String(c.easy.url).trim();   // l'indirizzo si usa com'e' (es. .../anagrafiche-custom/lista)
+        // v1.3.1: gli indirizzi fatti dal programmatore (es. .../erp/clienti) non accettano i filtri ?q=...:
+        //   niente "solo i modificati", si ricopia tutto (ogni 30 minuti). "usa_q": true solo per le tabelle AutoREST.
+        c.easy.usa_q = c.easy.usa_q === true;
+        c.easy.ogni_minuti = Math.max(2, Number(c.easy.ogni_minuti) || (c.easy.usa_q ? 10 : 30));
         c.easy.filtro = c.easy.filtro && typeof c.easy.filtro === 'object' ? c.easy.filtro : {};
+        c.easy.coda_url = String(c.easy.coda_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/coda')).trim();
     } else {
         c.easy = null;
     }
@@ -191,7 +197,9 @@ function statoLocale() {
 }
 
 function salvaStatoLocale(s) {
-    writeFileSync(join(QUI, 'stato.json'), JSON.stringify(s, null, 2));
+    // v1.3.3: se il file e' del servizio (permessi di Windows) i comandi a mano non lo possono scrivere: non e' grave
+    try { writeFileSync(join(QUI, 'stato.json'), JSON.stringify(s, null, 2)); }
+    catch (e) { if (process.argv[2]) console.log('(nota: stato.json non aggiornato - ' + e.code + ', normale se lo usa il servizio)'); }
 }
 
 async function chiamaBackup(cfg, dati) {
@@ -282,11 +290,13 @@ async function backupSeServe(cfg, forza = false) {
 const EASY_PAGINA = 500;
 const EASY_ORA_COMPLETA = 3;   // copia completa una volta al giorno, dalle 3 di notte
 
-async function easyPagina(cfg, q, offset) {
-    const url = cfg.easy.url + '?limit=' + EASY_PAGINA + '&offset=' + offset + '&q=' + encodeURIComponent(JSON.stringify(q));
-    const h = { Accept: 'application/json' };
-    if (cfg.easy.utente) h.Authorization = 'Basic ' + Buffer.from(cfg.easy.utente + ':' + (cfg.easy.password || '')).toString('base64');
-    const res = await fetch(url, { headers: h, signal: AbortSignal.timeout(60000) });
+// v1.3.4: con gli indirizzi del programmatore (usa_q spento) la prima pagina e' l'indirizzo cosi' com'e' (senza limit/offset:
+// con quei parametri EASY risponde vuoto) e le pagine dopo seguono il link "next" che da' EASY stesso.
+async function easyPagina(cfg, q, offset, indirizzo) {
+    const url = indirizzo || (cfg.easy.usa_q
+        ? cfg.easy.url + (cfg.easy.url.includes('?') ? '&' : '?') + 'limit=' + EASY_PAGINA + '&offset=' + offset + '&q=' + encodeURIComponent(JSON.stringify(q))
+        : cfg.easy.url);
+    const res = await fetch(url, { headers: easyIntestazioni(cfg), signal: AbortSignal.timeout(60000) });
     const testo = await res.text();
     if (!res.ok) throw new Error('EASY risponde ' + res.status + ': ' + testo.slice(0, 150));
     let j;
@@ -303,21 +313,43 @@ function giornoPrima(giorno, giorni) {
 
 // completo = tutte le anagrafiche; altrimenti solo quelle modificate da "dal" (YYYY-MM-DD) in poi
 async function easyCopia(cfg, completo, dal) {
+    if (!cfg.easy.usa_q) completo = true;   // senza filtri si ricopia sempre tutto
     const inizio = new Date().toISOString();
     const q = { ...cfg.easy.filtro, $orderby: { idanagrafiche: 'ASC' } };
     if (!completo && dal) q.datamodifica = { $gte: { $date: dal + 'T00:00:00Z' } };
-    let offset = 0, totale = 0, ultimaData = '';
-    for (let giri = 0; giri < 2000; giri++) {
-        const j = await easyPagina(cfg, q, offset);
+    let offset = 0, totale = 0, ultimaData = '', prossimo = null;
+    const visti = new Set();
+    const coda = [];
+    let salvateTot = 0;
+    for (let giri = 0; giri < 5000; giri++) {
+        const j = await easyPagina(cfg, q, offset, prossimo);
         const righe = j.items.map(x => { const y = { ...x }; delete y.links; return y; });
-        for (let i = 0; i < righe.length; i += 500) {
-            await chiama(cfg, { azione: 'anagrafiche', righe: righe.slice(i, i + 500) });
+        // Pagina dopo. AutoREST: hasMore + offset. Indirizzi del programmatore: link "next", che puo' essere
+        // in links[] ({rel:"next", href}) oppure in cima alla risposta ({"next": {"$ref": "...?page=1"}}).
+        let nextHref = null;
+        if (!cfg.easy.usa_q) {
+            const l = (j.links || []).find(x => x && x.rel === 'next');
+            nextHref = (l && l.href) || (j.next && (j.next.$ref || j.next.href)) || null;
+            if (nextHref && visti.has(nextHref)) nextHref = null;   // stesso link due volte: mi fermo
         }
+        const fine = !righe.length || (cfg.easy.usa_q ? !j.hasMore : !nextHref);
+        // le pagine di EASY possono essere piccole: accumulo e mando a Supabase 500 alla volta
+        coda.push(...righe);
+        let salvate = 0;
+        while (coda.length >= 500 || (fine && coda.length)) {
+            const r = await chiama(cfg, { azione: 'anagrafiche', righe: coda.splice(0, 500) });
+            salvate += Number(r.salvate) || 0;
+        }
+        salvateTot += salvate;
+        // comando a mano (node ponte.mjs easy): mostro ogni pagina
+        if (process.argv[2] === 'easy') console.log('  pagina ' + (giri + 1) + ': letti da EASY ' + righe.length + ' - salvati su Supabase finora ' + salvateTot + (fine ? ' (fine)' : ' (continua)'));
         righe.forEach(x => { const d = String(x.datamodifica || '').slice(0, 10); if (d > ultimaData) ultimaData = d; });
         totale += righe.length;
-        if (!j.hasMore || !righe.length) break;
+        if (fine) break;
         offset += righe.length;
+        if (nextHref) { visti.add(nextHref); prossimo = nextHref; }
     }
+    while (coda.length) await chiama(cfg, { azione: 'anagrafiche', righe: coda.splice(0, 500) });
     return { inizio, totale, ultimaData };
 }
 
@@ -333,14 +365,19 @@ async function easySeServe(cfg, forzaCompleta = false) {
     const dal = st.easyUltimaData ? giornoPrima(st.easyUltimaData, 1) : null;
     try {
         const r = await easyCopia(cfg, completa, dal);
-        const esito = await chiama(cfg, { azione: 'anagrafiche_esito', completo: completa, inizio: r.inizio, totale: r.totale });
+        const fattaCompleta = completa || !cfg.easy.usa_q;
+        const esito = await chiama(cfg, { azione: 'anagrafiche_esito', completo: fattaCompleta, inizio: r.inizio, totale: r.totale });
         const nuovo = { ...statoLocale(), easyUltimoGiro: adesso, easyErrori: 0 };
         if (r.ultimaData && r.ultimaData > (nuovo.easyUltimaData || '')) nuovo.easyUltimaData = r.ultimaData;
         if (!nuovo.easyUltimaData) nuovo.easyUltimaData = giorno;
         if (completa) nuovo.easyUltimaCompleta = giorno;
         salvaStatoLocale(nuovo);
-        if (completa || r.totale) {
-            registra('EASY     ', (completa ? 'copia completa: ' : 'aggiornati: ') + r.totale + ' clienti' +
+        // nel registro: la copia del giorno, e ogni volta che cambia qualcosa (clienti tolti, numero in copia diverso)
+        const cambiato = esito.tolte || esito.avviso || esito.totale !== st.easyUltimoTotale;
+        nuovo.easyUltimoTotale = esito.totale;
+        salvaStatoLocale(nuovo);
+        if (completa || cambiato || (r.totale && cfg.easy.usa_q)) {
+            registra('EASY     ', (fattaCompleta ? 'copia completa: ' : 'aggiornati: ') + r.totale + ' clienti' +
                 (esito.tolte ? ', tolti ' + esito.tolte + ' non piu\' in EASY' : '') + (esito.avviso ? ' (' + esito.avviso + ')' : '') +
                 ' - in copia ' + esito.totale);
         }
@@ -351,6 +388,36 @@ async function easySeServe(cfg, forzaCompleta = false) {
         if (n === 1 || n % 6 === 0) registra('ERRORE   ', 'EASY: ' + e.message);
         await chiama(cfg, { azione: 'anagrafiche_esito', completo: false, errore: e.message }).catch(() => {});
         if (forzaCompleta) throw e;
+    }
+}
+
+// ---------- Nuovi clienti verso EASY (v1.4.0) ----------
+function easyIntestazioni(cfg, extra = {}) {
+    const h = { Accept: 'application/json', ...extra };
+    if (cfg.easy.utente) h.Authorization = 'Basic ' + Buffer.from(cfg.easy.utente + ':' + (cfg.easy.password || '')).toString('base64');
+    return h;
+}
+
+async function easyRichieste(cfg) {
+    if (!cfg.easy || !cfg.easy.coda_url || !/\/coda/.test(cfg.easy.coda_url)) return;
+    const { richieste } = await chiama(cfg, { azione: 'easy_richieste' });
+    for (const r of richieste || []) {
+        try {
+            const corpo = { tipo: r.tipo || 'CLIENTE', ...(r.dati || {}) };
+            const res = await fetch(cfg.easy.coda_url, {
+                method: 'POST', headers: easyIntestazioni(cfg, { 'Content-Type': 'application/json' }),
+                body: JSON.stringify(corpo), signal: AbortSignal.timeout(60000),
+            });
+            const testo = await res.text();
+            if (!res.ok) throw new Error('EASY risponde ' + res.status + ': ' + testo.slice(0, 200));
+            let j = {};
+            try { j = JSON.parse(testo); } catch { /* risposta non JSON: va bene lo stesso */ }
+            await chiama(cfg, { azione: 'easy_richiesta_esito', id: r.id, risposta: { id: j.id, stato: j.stato } });
+            registra('EASY     ', 'nuovo cliente mandato a EASY: ' + (corpo.ragione_sociale || '') + ' (richiesta ' + r.id + (j.id ? ', coda EASY ' + j.id : '') + ')');
+        } catch (e) {
+            registra('ERRORE   ', 'EASY nuovo cliente (richiesta ' + r.id + '): ' + e.message);
+            await chiama(cfg, { azione: 'easy_richiesta_esito', id: r.id, errore: e.message }).catch(() => {});
+        }
     }
 }
 
@@ -462,8 +529,9 @@ async function lavora() {
     for (;;) {
         try {
             await giro(cfg);
-            await backupSeServe(cfg);
+            await easyRichieste(cfg).catch(() => {});   // senza internet: riprova al giro dopo
             await easySeServe(cfg);
+            await backupSeServe(cfg);
             if (erroriDiFila) registra('RIPRESO  ', 'collegamento di nuovo a posto');
             erroriDiFila = 0;
         } catch (e) {

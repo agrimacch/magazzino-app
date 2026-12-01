@@ -1,0 +1,16 @@
+{
+  "url": "https://uiypndhemhgljceylqzl.supabase.co/functions/v1/server-ponte",
+  "chiave": "INCOLLA_QUI_LA_CHIAVE_PONTE_KEY",
+  "publishable": "sb_publishable_OVFwbbEr_x9ElXSwu7tNcQ_5qtiUwjE",
+  "cartella": "C:\\AGRIDESK",
+  "backup_url": "https://uiypndhemhgljceylqzl.supabase.co/functions/v1/backup-dati",
+  "backup_chiave": "INCOLLA_QUI_LA_CHIAVE_BACKUP_SCRIPT_KEY",
+  "giorni_backup": 14,
+  "easy": {
+    "url": "http://192.168.1.164:8081/ords/easydata1/anagrafiche/",
+    "filtro": {},
+    "ogni_minuti": 10,
+    "utente": "",
+    "password": ""
+  }
+}

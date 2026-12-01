@@ -7,9 +7,10 @@
   "backup_chiave": "INCOLLA_QUI_LA_CHIAVE_BACKUP_SCRIPT_KEY",
   "giorni_backup": 14,
   "easy": {
-    "url": "http://192.168.1.164:8081/ords/easydata1/anagrafiche/",
+    "url": "http://192.168.1.102:8081/ords/easydata1/erp/clienti",
+    "coda_url": "http://192.168.1.102:8081/ords/easydata1/erp/coda",
     "filtro": {},
-    "ogni_minuti": 10,
+    "ogni_minuti": 5,
     "utente": "",
     "password": ""
   }

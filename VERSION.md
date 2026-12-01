@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.5.9 - 2026-12-01 (PRODUZIONE)
+ok clienti easy + nuovo
+
 ## v8.5.8 - 2026-12-01 (PRODUZIONE)
 prova anagrafiche
 

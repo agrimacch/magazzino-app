@@ -13,6 +13,8 @@
 //   anagrafiche { righe, inizio? } -> (v8.7.0) anagrafiche di EASY lette dal ponte: copia in easy_anagrafiche
 //   anagrafiche_esito { completo, inizio, totale, errore? } -> fine di un giro di copia; dopo una copia COMPLETA
 //                               toglie i clienti spariti da EASY (con un controllo di sicurezza)
+//   easy_richieste           -> (v8.8.0) nuovi clienti da creare in EASY (tabella easy_coda, stato IN_ATTESA)
+//   easy_richiesta_esito { id, risposta?, errore? } -> il ponte ha mandato la richiesta a EASY (o ha avuto un errore)
 //   controllo                -> lo lancia Supabase ogni mattina (pg_cron, 7:00 d'inverno / 8:00 d'estate):
 //                               UN messaggio Telegram con l'esito del backup e lo stato del ponte
 //
@@ -187,6 +189,33 @@ async function contaAnagrafiche(filtro = ''): Promise<number> {
     return Number(cr.split('/')[1]) || 0;
 }
 
+// ---------- Nuovi clienti verso EASY (v8.8.0) ----------
+const MAX_TENTATIVI_EASY = 10;
+
+function normCodice(v: unknown): string {
+    return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+// Richieste mandate a EASY: se il cliente e' arrivato nella copia (stesso C.F. o P.IVA) le segno CREATO
+// e collego l'ordine. Si fa dopo ogni giro di copia delle anagrafiche.
+async function collegaRichieste(): Promise<number> {
+    const inviate = await db('easy_coda?select=id,codfisc,piva,ordine_id&stato=eq.INVIATA&order=id.asc&limit=50') || [];
+    let collegate = 0;
+    for (const r of inviate) {
+        const codici = [normCodice(r.codfisc), normCodice(r.piva)].filter(c => c.length >= 8);
+        if (!codici.length) continue;
+        const lista = codici.map(c => encodeURIComponent('"' + c + '"')).join(',');
+        const trovati = await db('easy_anagrafiche?select=id&or=(codfisc.in.(' + lista + '),piva.in.(' + lista + '))&order=id.desc&limit=1') || [];
+        if (!trovati.length) continue;
+        const idana = trovati[0].id;
+        await db('easy_coda?id=eq.' + r.id, 'PATCH', { stato: 'CREATO', idanagrafiche: idana, creato_at: new Date().toISOString() });
+        await db('macchine_ordini?easy_richiesta_id=eq.' + r.id + '&easy_anagrafica_id=is.null', 'PATCH', { easy_anagrafica_id: idana }).catch(() => {});
+        if (r.ordine_id) await db('macchine_ordini?id=eq.' + r.ordine_id + '&easy_anagrafica_id=is.null', 'PATCH', { easy_anagrafica_id: idana }).catch(() => {});
+        collegate++;
+    }
+    return collegate;
+}
+
 async function contatto(dati: any): Promise<void> {
     const agg: Record<string, unknown> = { ultimo_contatto: new Date().toISOString() };
     if (dati.versione) agg.versione_ponte = String(dati.versione).slice(0, 40);
@@ -298,8 +327,32 @@ Deno.serve(async (req) => {
                 agg.easy_ultimo_completo = new Date().toISOString();
             }
             agg.easy_totale = await contaAnagrafiche();
+            if (!dati.errore) await collegaRichieste().catch(() => 0);
             await db('server_stato?id=eq.1', 'PATCH', agg).catch(() => {});
             return risposta({ ok: true, tolte, totale: agg.easy_totale, avviso });
+        }
+
+        if (dati.azione === 'easy_richieste') {
+            const righe = await db('easy_coda?select=id,tipo,dati,tentativi&stato=eq.IN_ATTESA&tentativi=lt.' + MAX_TENTATIVI_EASY + '&order=id.asc&limit=10') || [];
+            return risposta({ ok: true, richieste: righe });
+        }
+
+        if (dati.azione === 'easy_richiesta_esito') {
+            const id = Number(dati.id);
+            if (!(id > 0)) return risposta({ ok: false, errore: 'id mancante' }, 400);
+            const r = (await db('easy_coda?select=id,tentativi&id=eq.' + id) || [])[0];
+            if (!r) return risposta({ ok: false, errore: 'richiesta ' + id + ' non trovata' }, 404);
+            if (dati.errore) {
+                const t = r.tentativi + 1;
+                await db('easy_coda?id=eq.' + id, 'PATCH', { tentativi: t, errore: String(dati.errore).slice(0, 500), stato: t >= MAX_TENTATIVI_EASY ? 'ERRORE' : 'IN_ATTESA' });
+            } else {
+                const ris = dati.risposta || {};
+                await db('easy_coda?id=eq.' + id, 'PATCH', {
+                    stato: 'INVIATA', errore: null, inviata_at: new Date().toISOString(),
+                    easy_id: Number(ris.id) > 0 ? Number(ris.id) : null, easy_stato: ris.stato ? String(ris.stato).slice(0, 40) : null,
+                });
+            }
+            return risposta({ ok: true });
         }
 
         if (dati.azione === 'controllo') {

@@ -40,7 +40,7 @@ async function anaCerca(testo) {
     const parole = String(testo || '').toUpperCase().replace(/[%_,]/g, ' ').split(/\s+/).filter(p => p.length >= 1).slice(0, 5);
     if (!parole.length) return [];
     let q = supabaseClient.from('easy_anagrafiche')
-        .select('id,ragsocfiscale,ragsocdoc1,ragsocdoc2,via,cap,citta,provincia,codfisc,piva,tel1,tel2,email,attivo,disabilitato,bloccato')
+        .select('id,ragsocfiscale,ragsocdoc1,ragsocdoc2,via,cap,citta,provincia,codfisc,piva,tel1,tel2,email,attivo,disabilitato,bloccato,pec:dati->>pec,sdi:dati->>sdi')
         .eq('attivo', true).eq('disabilitato', false);
     parole.forEach(p => { q = q.ilike('cerca', '%' + p + '%'); });
     const { data, error } = await q.order('ragsocfiscale', { ascending: true }).limit(ANA_MAX + 1);
