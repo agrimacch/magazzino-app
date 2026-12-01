@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.6.4 - 2026-12-02 (PRODUZIONE)
+riordino nuovo cliente
+
 ## v8.6.3 - 2026-12-02 (PRODUZIONE)
 firma smartphone
 

@@ -1429,3 +1429,9 @@ body.ord-pad-aperto { overflow: hidden; }
 .ord-pad-linea { margin: -34px 18px 22px; border-bottom: 1px solid #cbd5e1; color: #94a3b8; font-size: 14px; pointer-events: none; position: relative; }
 .ord-pad-pulsanti { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 8px; margin-top: 4px; }
 .ord-pad-pulsanti button { margin: 0; }
+
+/* v8.12.1: Nuovo cliente su smartphone: paese su riga intera, sotto provincia e CAP */
+@media (max-width: 600px) {
+    .ord-ec-tre { grid-template-columns: 1fr 1fr; }
+    .ord-ec-tre .ord-ec-citta-col { grid-column: 1 / -1; }
+}
