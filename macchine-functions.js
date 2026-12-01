@@ -1294,9 +1294,16 @@ function macArticoloSceltoHtml(a, cambiaAttr) {
 // ========================================
 let macScanner = null;
 let macScanTarget = null;
+let macScanDopo = null;   // v8.13.0: funzione da chiamare con il codice letto (al posto di scriverlo nel campo)
 
-function macScanApri(targetId) {
+// targetId = campo dove scrivere il codice; titolo/aiuto = testi della finestra; dopo(testo) = cosa fare con il codice
+function macScanApri(targetId, titolo, aiuto, dopo) {
     macScanTarget = targetId;
+    macScanDopo = typeof dopo === 'function' ? dopo : null;
+    const t = document.getElementById('mac-scan-titolo');
+    const h = document.getElementById('mac-scan-aiuto');
+    if (t) t.innerHTML = titolo || '&#128247; Leggi matricola';
+    if (h) h.innerHTML = aiuto || 'Inquadra il QR code o il codice a barre della matricola.';
     document.getElementById('mac-scan-modal').classList.remove('hidden');
     if (typeof Html5Qrcode === 'undefined') {
         showCustomAlert('Lettore non disponibile su questo dispositivo.', 'Errore', '&#10060;');
@@ -1309,13 +1316,16 @@ function macScanApri(targetId) {
         { facingMode: 'environment' },
         { fps: 15, qrbox: { width: 260, height: 160 } },
         (testo) => {
-            const el = document.getElementById(macScanTarget);
-            if (el) {
-                el.value = String(testo).trim().toUpperCase();
-                el.dispatchEvent(new Event('input'));
-            }
+            const letto = String(testo).trim().toUpperCase();
+            const dopo = macScanDopo;
             if (navigator.vibrate) navigator.vibrate(80);
             macScanChiudi();
+            if (dopo) { dopo(letto); return; }
+            const el = document.getElementById(macScanTarget);
+            if (el) {
+                el.value = letto;
+                el.dispatchEvent(new Event('input'));
+            }
         },
         () => {}
     ).catch(err => {
@@ -1327,6 +1337,7 @@ function macScanApri(targetId) {
 
 function macScanChiudi() {
     document.getElementById('mac-scan-modal').classList.add('hidden');
+    macScanDopo = null;
     if (macScanner) {
         const s = macScanner;
         macScanner = null;
@@ -3531,6 +3542,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const scan = e.target.closest('[data-scan]');
         if (scan) {
+            // v8.13.0: lettori con un compito proprio (es. ordine, codice fiscale) li gestisce chi li ha messi
+            if (scan.dataset.scanProprio) return;
             macScanApri(scan.dataset.scan);
             return;
         }
@@ -4224,3 +4237,5 @@ async function macSpostaScelto(a) {
     await showCustomAlert('Fatto: <strong>' + ((data && data.macchine) || 0) + '</strong> macchine ora sono su <strong>' + macEsc(macNome(a)) + '</strong>' +
         (data && data.righe_ordini ? ' (e ' + data.righe_ordini + ' righe di ordini clienti)' : '') + '.', 'Sposta su altro articolo', '&#10004;');
 }
+
+window.macScanApri = macScanApri;

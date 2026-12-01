@@ -692,6 +692,58 @@ function ordHtmlSceltaMatricole(r, i) {
 }
 
 // Dalla ricerca per matricola: mette nell'ordine proprio quella macchina
+// ---------- Scanner (v8.13.0) ----------
+// Codice letto nell'ordine: codice a barre di un articolo del listino -> lo aggiunge; matricola di una macchina in casa
+// libera -> aggiunge proprio quella; EAN di un listino fornitori -> come sceglierlo dall'elenco; altrimenti lo scrive
+// nella ricerca (compaiono i risultati).
+async function ordScanArticolo(testo) {
+    const codice = String(testo || '').trim();
+    if (!codice) return;
+    const campo = document.getElementById('ord-art-search');
+    // 1. codice a barre di un articolo del Listino Agrimacch
+    const a = typeof listinoArticoloDaCodiceBarre === 'function' ? listinoArticoloDaCodiceBarre(codice) : null;
+    if (a && a.attivo !== false) { campo.value = ''; ordAggiungiArticolo(a); return; }
+    // 2. matricola di una macchina (in casa, libera)
+    const norm = v => String(v || '').toUpperCase().replace(/[\s\-\/.]/g, '');
+    const n = norm(codice);
+    const pezzi = (typeof macPezzi !== 'undefined' ? macPezzi : []).filter(p => p.matricola && norm(p.matricola) === n);
+    const libero = pezzi.find(p => p.stato === 'IN_CASA' && !p.cliente && !(typeof macInEsposizione === 'function' && macInEsposizione(p)));
+    if (libero) { await ordAggiungiPezzo(libero); return; }
+    if (pezzi.length) {
+        const p = pezzi[0];
+        const stato = p.stato === 'CONSEGNATA' ? 'consegnata' : p.cliente ? 'gi&agrave; di ' + macEsc(p.cliente) : (p.stato === 'IN_CASA' ? 'in esposizione' : 'non ancora in casa');
+        await showCustomAlert('La macchina con matricola <strong>' + macEsc(p.matricola) + '</strong> &egrave; ' + stato + ': non si pu&ograve; aggiungere.', 'Matricola', '&#9888;&#65039;');
+        return;
+    }
+    // 3. EAN di un articolo dei listini fornitori (non ancora nel Listino Agrimacch)
+    if (typeof lfArticoli !== 'undefined' && typeof lfUsaInOrdine === 'function') {
+        const x = lfArticoli.find(z => z.ean && String(z.ean).replace(/\s/g, '') === codice.replace(/\s/g, ''));
+        if (x) {
+            const collegato = x.articolo_id ? listinoArticoli.find(y => y.id === x.articolo_id && y.attivo) : null;
+            if (collegato) { campo.value = ''; ordAggiungiArticolo(collegato); }
+            else lfUsaInOrdine(x.id, ordAggiungiArticolo);
+            return;
+        }
+    }
+    // 4. non riconosciuto: lo scrivo nella ricerca
+    campo.value = codice;
+    campo.dispatchEvent(new Event('input'));
+    campo.focus();
+}
+
+// Codice fiscale dalla tessera sanitaria (codice a barre sul retro)
+async function ordScanCodiceFiscale(testo) {
+    const cf = String(testo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(cf)) {
+        await showCustomAlert('Il codice letto (<strong>' + macEsc(testo) + '</strong>) non sembra un codice fiscale.<br>' +
+            'Inquadra il <strong>codice a barre sul retro</strong> della tessera sanitaria, oppure scrivilo a mano.', 'Codice fiscale', '&#9888;&#65039;');
+        return;
+    }
+    const campo = ordEasyCampo('codice_fiscale');
+    campo.value = cf;
+    campo.dispatchEvent(new Event('change'));   // controlla se il cliente c'e' gia' in EASY
+}
+
 async function ordAggiungiPezzo(p) {
     document.getElementById('ord-art-search').value = '';
     const a = macArticolo(p.articolo_id);
@@ -3399,6 +3451,11 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (e.target.closest('#ord-easy-crea')) ordEasyApri();
         else if (e.target.closest('#ord-easy-annulla')) ordEasyAnnulla();
     });
+    // v8.13.0: scanner dell'ordine (articolo / matricola) e del codice fiscale
+    document.getElementById('ord-art-scan').addEventListener('click', () => macScanApri('ord-art-search',
+        '&#128247; Leggi articolo o matricola', 'Inquadra il <strong>codice a barre / QR</strong> dell&#39;articolo o della <strong>matricola</strong>.', ordScanArticolo));
+    document.getElementById('ord-ec-cf-scan').addEventListener('click', () => macScanApri('ord-ec-codice_fiscale',
+        '&#128247; Leggi codice fiscale', 'Inquadra il <strong>codice a barre sul retro della tessera sanitaria</strong>.', ordScanCodiceFiscale));
     // v8.8.0: finestra "Nuovo cliente in EASY"
     document.getElementById('ord-ec-close').addEventListener('click', ordEasyChiudi);
     document.getElementById('ord-ec-annulla').addEventListener('click', ordEasyChiudi);

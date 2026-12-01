@@ -1435,3 +1435,7 @@ body.ord-pad-aperto { overflow: hidden; }
     .ord-ec-tre { grid-template-columns: 1fr 1fr; }
     .ord-ec-tre .ord-ec-citta-col { grid-column: 1 / -1; }
 }
+
+/* v8.13.0: lo scanner si apre anche sopra la finestra Nuovo cliente EASY */
+#mac-scan-modal { z-index: 10150; }
+#ord-aggiungi-box .mac-matr-riga input { margin-bottom: 0; }

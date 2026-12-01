@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.6.5 - 2026-12-02 (PRODUZIONE)
+ok lettura codici macchine smartphone
+
 ## v8.6.4 - 2026-12-02 (PRODUZIONE)
 riordino nuovo cliente
 
