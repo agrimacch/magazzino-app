@@ -32,12 +32,11 @@ create table if not exists public.easy_anagrafiche (
     datamodifica     timestamptz,
     dati             jsonb,                       -- riga completa di EASY (campi che serviranno in futuro)
     sincronizzato_il timestamptz not null default now(),
-    -- testo per la ricerca (con || e coalesce: concat_ws non e' ammesso nelle colonne calcolate)
+    -- testo per la ricerca: codice, nome, C.F., P.IVA, telefoni, e-mail (NON via, CAP, citta', provincia) (con || e coalesce: concat_ws non e' ammesso nelle colonne calcolate)
     cerca            text generated always as (
         upper(
             id::text || ' ' || coalesce(ragsocfiscale, '') || ' ' || coalesce(ragsocdoc1, '') || ' ' || coalesce(ragsocdoc2, '') || ' ' ||
-            coalesce(via, '') || ' ' || coalesce(cap, '') || ' ' || coalesce(citta, '') || ' ' || coalesce(provincia, '') || ' ' ||
-            coalesce(codfisc, '') || ' ' || coalesce(piva, '') || ' ' || coalesce(tel1, '') || ' ' || coalesce(tel2, '') || ' ' ||
+                coalesce(codfisc, '') || ' ' || coalesce(piva, '') || ' ' || coalesce(tel1, '') || ' ' || coalesce(tel2, '') || ' ' ||
             coalesce(email, '')
         )
     ) stored

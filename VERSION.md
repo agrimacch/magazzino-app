@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.6.2 - 2026-12-01 (PRODUZIONE)
+ok cap e ricerca richieste da cliente easy
+
 ## v8.6.1 - 2026-12-01 (PRODUZIONE)
 migliorie ordine clienti
 

@@ -211,6 +211,8 @@ async function collegaRichieste(): Promise<number> {
         await db('easy_coda?id=eq.' + r.id, 'PATCH', { stato: 'CREATO', idanagrafiche: idana, creato_at: new Date().toISOString() });
         await db('macchine_ordini?easy_richiesta_id=eq.' + r.id + '&easy_anagrafica_id=is.null', 'PATCH', { easy_anagrafica_id: idana }).catch(() => {});
         if (r.ordine_id) await db('macchine_ordini?id=eq.' + r.ordine_id + '&easy_anagrafica_id=is.null', 'PATCH', { easy_anagrafica_id: idana }).catch(() => {});
+        // v8.11.0: anche le richieste interventi robot che aspettavano questo cliente
+        await db('richieste_robot?easy_richiesta_id=eq.' + r.id + '&easy_anagrafica_id=is.null', 'PATCH', { easy_anagrafica_id: idana }).catch(() => {});
         collegate++;
     }
     return collegate;

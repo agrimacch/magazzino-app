@@ -1266,6 +1266,9 @@ const ORD_CAMPI_CLIENTE = ['cliente', 'indirizzo', 'telefono', 'email', 'cf', 'p
 
 function ordCliImpostaModo(modo) {
     ordCliModo = modo;
+    // v8.11.0: il nome di un cliente preso da EASY non si cambia a mano (si cambiera' quando EASY permettera' di modificare l'anagrafica)
+    const nome = document.getElementById('ord-cliente');
+    if (nome) { nome.readOnly = !!ordEasyId; nome.classList.toggle('rr-bloccato', !!ordEasyId); }
     document.getElementById('ord-cli-cerca-box').classList.toggle('hidden', modo !== 'cerca');
     document.getElementById('ord-cli-scheda').classList.toggle('hidden', modo !== 'scheda');
     document.getElementById('ord-cli-campi').classList.toggle('hidden', modo !== 'campi');
@@ -1393,17 +1396,29 @@ function ordSpezzaIndirizzo(testo) {
 
 function ordEasyCampo(id) { return document.getElementById('ord-ec-' + id); }
 
-function ordEasyApri() {
+// v8.11.0: la finestra serve anche ad altre sezioni (es. Richieste robot): contesto = { valori, onCreato(riga, dati), onUsa(clienteEasy) }
+// Senza contesto lavora sul modulo dell'ordine.
+let ordEasyContesto = null;
+
+function anaNuovoClienteEasy(contesto) {
+    ordEasyContesto = contesto || null;
+    ordEasyApri(contesto ? contesto.valori : null);
+}
+
+function ordEasyApri(prefill) {
+    if (!prefill) ordEasyContesto = null;
     const v = id => (document.getElementById('ord-' + id) || {}).value || '';
     const ind = ordSpezzaIndirizzo(v('indirizzo'));
     const tel = v('telefono').split(/\s+-\s+|\s*\/\s*/);
-    const valori = {
+    const valori = prefill ? Object.assign({ sdi: '', pagamento: '' }, prefill) : {
         ragione_sociale: v('cliente'), via: ind.via, cap: ind.cap, citta: ind.citta, provincia: ind.provincia,
         codice_fiscale: v('cf'), partita_iva: v('piva'), telefono1: tel[0] || '', telefono2: tel[1] || '',
         email: v('email'), pec: v('pec'), sdi: '', pagamento: ''
     };
     Object.keys(valori).forEach(k => { const el = ordEasyCampo(k); if (el) el.value = String(valori[k] || '').trim(); });
     document.getElementById('ord-ec-simili').innerHTML = '';
+    const capBox = document.getElementById('ord-ec-cap-sugg');
+    if (capBox) { capBox.classList.add('hidden'); capBox.innerHTML = ''; }
     document.getElementById('ord-easy-modal').classList.remove('hidden');
     ordEasyControllaDoppi();
 }
@@ -1411,6 +1426,7 @@ function ordEasyApri() {
 function ordEasyChiudi() {
     document.getElementById('ord-easy-modal').classList.add('hidden');
 }
+window.anaNuovoClienteEasy = anaNuovoClienteEasy;
 
 function ordEasyNormCodice(v) {
     return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1442,6 +1458,89 @@ async function ordEasyControllaDoppi() {
 }
 let ordEasyDoppi = [];
 
+// v8.11.0: Nuovo cliente - scrivendo il paese propone CAP e provincia.
+// Fonte: elenco ufficiale dei comuni italiani (ISTAT, con i CAP) nel file comuni-cap.json
+// (dal progetto open source "comuni-json", licenza MIT: [[NOME, SIGLA, [CAP...]], ...], nomi scritti come in EASY: SCORZE').
+// Le frazioni (MESTRE, ZELARINO...) non sono comuni: se il paese non e' un comune, i CAP si prendono dai clienti gia' in EASY.
+let ordEcCapTimer = null;
+let ordEcCapLista = [];
+let ordComuni = null;          // elenco dei comuni (caricato la prima volta che serve)
+let ordComuniPromessa = null;
+
+function ordEcCittaCambiata() {
+    clearTimeout(ordEcCapTimer);
+    ordEcCapTimer = setTimeout(ordEcCercaCap, 250);
+}
+
+function ordNormPaese(t) {
+    return String(t || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]/g, '');
+}
+
+function ordCaricaComuni() {
+    if (ordComuni) return Promise.resolve(ordComuni);
+    if (!ordComuniPromessa) {
+        ordComuniPromessa = fetch('comuni-cap.json?v=1').then(r => r.ok ? r.json() : []).then(lista => {
+            ordComuni = (lista || []).map(x => ({ citta: x[0], provincia: x[1], cap: x[2] || [], norm: ordNormPaese(x[0]) }));
+            return ordComuni;
+        }).catch(() => { ordComuniPromessa = null; return []; });
+    }
+    return ordComuniPromessa;
+}
+
+async function ordEcCercaCap() {
+    const box = document.getElementById('ord-ec-cap-sugg');
+    const citta = listinoPulisciTesto(ordEasyCampo('citta').value) || '';
+    const norm = ordNormPaese(citta);
+    if (norm.length < 3) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    const comuni = await ordCaricaComuni();
+    if (ordNormPaese(ordEasyCampo('citta').value) !== norm) return;   // nel frattempo ha scritto altro
+    // comuni ufficiali che iniziano cosi' (quello scritto per intero per primo)
+    let lista = comuni.filter(c => c.norm.indexOf(norm) === 0)
+        .sort((a, b) => (a.norm === norm ? -1 : 0) - (b.norm === norm ? -1 : 0) || a.citta.localeCompare(b.citta))
+        .slice(0, 6).map(c => ({ citta: c.citta, provincia: c.provincia, cap: c.cap, fonte: 'comune' }));
+    // non e' un comune (frazione): CAP dai clienti gia' in EASY con quel paese
+    if (!lista.some(c => ordNormPaese(c.citta) === norm)) {
+        const { data } = await supabaseClient.from('easy_anagrafiche').select('citta,cap,provincia')
+            .ilike('citta', citta.replace(/[%_]/g, '') + '%').not('cap', 'is', null).limit(500);
+        if (ordNormPaese(ordEasyCampo('citta').value) !== norm) return;
+        const per = {};
+        (data || []).forEach(x => {
+            const cap = String(x.cap || '').trim();
+            const nome = String(x.citta || '').trim().toUpperCase();
+            if (!/^\d{5}$/.test(cap) || ordNormPaese(nome) !== norm) return;
+            const k = nome + '|' + String(x.provincia || '').trim().toUpperCase();
+            if (!per[k]) per[k] = { citta: nome, provincia: String(x.provincia || '').trim().toUpperCase(), cap: [], fonte: 'frazione' };
+            if (per[k].cap.indexOf(cap) === -1) per[k].cap.push(cap);
+        });
+        lista = Object.values(per).concat(lista).slice(0, 6);
+    }
+    ordEcCapLista = lista;
+    if (!lista.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    // paese scritto per intero con un solo CAP: lo metto subito
+    const esatti = lista.filter(x => ordNormPaese(x.citta) === norm);
+    if (esatti.length === 1 && esatti[0].cap.length === 1) {
+        if (!ordEasyCampo('cap').value) ordEasyCampo('cap').value = esatti[0].cap[0];
+        if (!ordEasyCampo('provincia').value && esatti[0].provincia) ordEasyCampo('provincia').value = esatti[0].provincia;
+    }
+    box.innerHTML = lista.map((x, i) =>
+        '<div class="ord-ec-cap-riga"><strong>' + macEsc(x.citta) + '</strong>' + (x.provincia ? ' (' + macEsc(x.provincia) + ')' : '') +
+        (x.fonte === 'frazione' ? ' <small>frazione, CAP dai clienti EASY</small>' : '') + ': ' +
+        x.cap.slice().sort().map(c => '<button type="button" class="ord-ec-cap" data-ec-cap="' + i + '|' + c + '">' + c + '</button>').join(' ') + '</div>').join('');
+    box.classList.remove('hidden');
+}
+
+function ordEcScegliCap(valore) {
+    const [i, cap] = String(valore).split('|');
+    const x = ordEcCapLista[parseInt(i, 10)];
+    if (!x) return;
+    ordEasyCampo('citta').value = x.citta;
+    ordEasyCampo('cap').value = cap;
+    if (x.provincia) ordEasyCampo('provincia').value = x.provincia;
+    const box = document.getElementById('ord-ec-cap-sugg');
+    box.classList.add('hidden');
+    box.innerHTML = '';
+}
+
 async function ordEasyManda() {
     const val = k => listinoPulisciTesto(ordEasyCampo(k).value) || '';
     const dati = {
@@ -1464,14 +1563,24 @@ async function ordEasyManda() {
     Object.keys(dati).forEach(k => { if (!dati[k]) delete dati[k]; });
     const btn = document.getElementById('ord-ec-manda');
     btn.disabled = true;
+    const ctx = ordEasyContesto;
     const { data, error } = await supabaseClient.from('easy_coda').insert([{
         tipo: 'CLIENTE', dati: dati, codfisc: dati.codice_fiscale || null, piva: dati.partita_iva || null,
-        ordine_id: ordInModifica ? ordInModifica.id : null, created_by: macUtente()
+        ordine_id: !ctx && ordInModifica ? ordInModifica.id : null, created_by: macUtente()
     }]).select('*').single();
     btn.disabled = false;
     if (error) {
         await showCustomAlert('Richiesta non salvata:<br>' + macEsc(error.message) +
             (/easy_coda/.test(error.message || '') ? '<br><br>Esegui prima su Supabase lo script <strong>supabase/easy-coda.sql</strong>.' : ''), 'Errore', '&#10060;');
+        return;
+    }
+    // altra sezione (es. Richieste robot): ci pensa lei
+    if (ctx) {
+        ordEasyContesto = null;
+        ordEasyChiudi();
+        if (ctx.onCreato) ctx.onCreato(data, dati);
+        await showCustomAlert('Richiesta n. ' + data.id + ' salvata: il server la manda a EASY entro un minuto.<br>' +
+            'Quando EASY ha creato il cliente, si collega da solo.', 'Nuovo cliente EASY', '&#10004;');
         return;
     }
     // l'ordine prende i dati scritti qui
@@ -1519,6 +1628,8 @@ async function ordEasyCaricaRichiesta(id) {
 function ordImpostaEasy(id, nome) {
     ordEasyId = id || null;
     ordEasyNome = ordEasyId ? listinoPulisciTesto(nome) || '' : '';
+    const campoNome = document.getElementById('ord-cliente');
+    if (campoNome) { campoNome.readOnly = !!ordEasyId; campoNome.classList.toggle('rr-bloccato', !!ordEasyId); }
     ordMostraEasy();
 }
 
@@ -3173,11 +3284,21 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('ord-ec-annulla').addEventListener('click', ordEasyChiudi);
     document.getElementById('ord-ec-manda').addEventListener('click', ordEasyManda);
     ['codice_fiscale', 'partita_iva'].forEach(k => ordEasyCampo(k).addEventListener('change', ordEasyControllaDoppi));
+    ordEasyCampo('citta').addEventListener('input', ordEcCittaCambiata);
+    document.getElementById('ord-ec-cap-sugg').addEventListener('mousedown', (e) => {
+        const b = e.target.closest('[data-ec-cap]');
+        if (!b) return;
+        e.preventDefault();
+        ordEcScegliCap(b.dataset.ecCap);
+    });
     document.getElementById('ord-ec-simili').addEventListener('click', (e) => {
         const b = e.target.closest('[data-ec-usa]');
         const c = b ? ordEasyDoppi[parseInt(b.dataset.ecUsa, 10)] : null;
         if (!c) return;
+        const ctx = ordEasyContesto;
+        ordEasyContesto = null;
         ordEasyChiudi();
+        if (ctx) { if (ctx.onUsa) ctx.onUsa(c); return; }
         ordCliScegliEasy(c);
     });
     document.getElementById('ord-sconto').addEventListener('input', ordAggiornaTotale);

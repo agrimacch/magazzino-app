@@ -9,7 +9,7 @@
 //                    azioni: (testo) => [{ html: '&#10133; Nuovo cliente', onClick: (testo) => {...} }] })
 //   azioni = voci fisse in fondo all'elenco (es. "Nuovo cliente", "MACCHINA DA PROVE"), anche se non trova niente
 //   - scrivendo nel campo (almeno 2 caratteri) compare l'elenco dei clienti di EASY
-//   - ogni parola deve esserci (nome, indirizzo, citta', C.F., P.IVA, telefono, e-mail, codice EASY)
+//   - ogni parola deve esserci (nome, C.F., P.IVA, telefono, e-mail, codice EASY; NON via, CAP, citta', provincia)
 //   - frecce su/giu' + Invio per scegliere, Esc per chiudere
 // Se la tabella non c'e' ancora (script non eseguito) il campo resta un normale campo di testo.
 // ============================================================
@@ -95,7 +95,7 @@ function anaCollega(opz) {
         } else {
             lista.innerHTML = '<div class="mac-picker-vuoto ana-titolo">&#128101; Clienti EASY</div>' +
                 risultati.slice(0, ANA_MAX).map((c, i) => anaVoceHtml(c, i, i === attiva)).join('') +
-                (risultati.length > ANA_MAX ? '<div class="mac-picker-vuoto">... altri: scrivi di pi&ugrave; (cognome nome, citt&agrave;, C.F.)</div>' : '') +
+                (risultati.length > ANA_MAX ? '<div class="mac-picker-vuoto">... altri: scrivi di pi&ugrave; (cognome e nome, C.F., P.IVA o telefono)</div>' : '') +
                 htmlAzioni;
         }
         lista.classList.remove('hidden');

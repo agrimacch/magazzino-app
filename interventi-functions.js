@@ -745,6 +745,11 @@ async function intSalvaModifica() {
         colore: intValoreScelta('int-edit-colore') || null
     };
     const vuota = !valori.ora && !valori.tipo && !valori.esito && !valori.cliente && !valori.colore;
+    // v8.11.0: cliente scritto a mano senza richiesta agganciata -> non e' un intervento (resta un appunto del planner)
+    if (!vuota && valori.cliente && !intRichiestaScelta && intRichiesteAttive &&
+        !window.confirm('"' + valori.cliente + '" non e\' agganciato a una richiesta interventi.\n\n' +
+            'NON verra\' gestito come intervento: resta solo un appunto nel planner.\n' +
+            'Per un intervento: crea prima la richiesta (con il cliente EASY) e poi sceglila qui.\n\nSalvare lo stesso?')) return;
     // Aggancio alla richiesta interventi robot (solo se lo script SQL e' stato eseguito)
     if (intRichiesteAttive) valori.richiesta_id = (!vuota && intRichiestaScelta) ? intRichiestaScelta.id : null;
     // Ora cambiata: il promemoria gia' mandato non e' piu' giusto -> tolgo il segno "inviato"
@@ -939,6 +944,9 @@ function intRenderCollegata() {
     const box = document.getElementById('int-edit-collegata');
     if (!box) return;
     const x = intRichiestaScelta;
+    // v8.11.0: riga agganciata a una richiesta -> il cliente non si modifica qui (si cambia solo scollegando)
+    const campo = document.getElementById('int-edit-cliente');
+    if (campo) { campo.readOnly = !!x; campo.classList.toggle('rr-bloccato', !!x); }
     if (!x) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     box.innerHTML = '<span>&#128279; Agganciata alla richiesta di <strong>' + intEsc(x.cliente || ('n. ' + x.id)) + '</strong>' +
         (x.indirizzo ? ' &middot; ' + intEsc(x.indirizzo) : '') + (x.urgenza ? ' &middot; U' + x.urgenza : '') + '</span>' +

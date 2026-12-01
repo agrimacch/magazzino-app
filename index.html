@@ -19,21 +19,21 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=8.6.1">
-    <link rel="stylesheet" href="listino.css?v=8.6.1">
-    <link rel="stylesheet" href="listini-fornitori.css?v=8.6.1">
-    <link rel="stylesheet" href="fornitori.css?v=8.6.1">
-    <link rel="stylesheet" href="interventi.css?v=8.6.1">
-    <link rel="stylesheet" href="macchine.css?v=8.6.1">
-    <link rel="stylesheet" href="ordini.css?v=8.6.1">
-    <link rel="stylesheet" href="ordini-macchine.css?v=8.6.1">
-    <link rel="stylesheet" href="azienda.css?v=8.6.1">
-    <link rel="stylesheet" href="richieste.css?v=8.6.1">
-    <link rel="stylesheet" href="buoni.css?v=8.6.1">
-    <link rel="stylesheet" href="mezzi.css?v=8.6.1">
-    <link rel="stylesheet" href="cartellini.css?v=8.6.1">
-    <link rel="stylesheet" href="contanti.css?v=8.6.1">
-    <link rel="stylesheet" href="daltonici.css?v=8.6.1">
+    <link rel="stylesheet" href="style.css?v=8.6.2">
+    <link rel="stylesheet" href="listino.css?v=8.6.2">
+    <link rel="stylesheet" href="listini-fornitori.css?v=8.6.2">
+    <link rel="stylesheet" href="fornitori.css?v=8.6.2">
+    <link rel="stylesheet" href="interventi.css?v=8.6.2">
+    <link rel="stylesheet" href="macchine.css?v=8.6.2">
+    <link rel="stylesheet" href="ordini.css?v=8.6.2">
+    <link rel="stylesheet" href="ordini-macchine.css?v=8.6.2">
+    <link rel="stylesheet" href="azienda.css?v=8.6.2">
+    <link rel="stylesheet" href="richieste.css?v=8.6.2">
+    <link rel="stylesheet" href="buoni.css?v=8.6.2">
+    <link rel="stylesheet" href="mezzi.css?v=8.6.2">
+    <link rel="stylesheet" href="cartellini.css?v=8.6.2">
+    <link rel="stylesheet" href="contanti.css?v=8.6.2">
+    <link rel="stylesheet" href="daltonici.css?v=8.6.2">
 
     <!-- SheetJS per import Excel -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
@@ -94,7 +94,7 @@
 
 <body class="loading">
     <!-- Version badge -->
-    <div class="version-badge">v8.6.1</div>
+    <div class="version-badge">v8.6.2</div>
 
     <!-- SCHERMATA LOGIN -->
     <div id="login-screen" class="screen">
@@ -1346,7 +1346,7 @@
                         <!-- v8.10.0: cliente = ricerca in EASY, poi scheda; i campi si aprono solo per "Modifica dati" -->
                         <label>Cliente <span class="ord-obbl">*</span></label>
                         <div id="ord-cli-cerca-box">
-                            <input type="text" id="ord-cliente-cerca" autocomplete="off" placeholder="&#128269; Cerca cliente in EASY: nome, citt&agrave;, C.F., P.IVA, telefono...">
+                            <input type="text" id="ord-cliente-cerca" autocomplete="off" placeholder="&#128269; Cerca cliente in EASY: nome, C.F., P.IVA, telefono, e-mail...">
                             <p class="mac-aiuto ord-cli-aiuto">Non lo trovi? In fondo all'elenco: <strong>&#10133; Nuovo cliente</strong> (lo crea in EASY) o <strong>MACCHINA DA PROVE</strong>.</p>
                         </div>
                         <div id="ord-cli-scheda" class="ord-cli-scheda hidden"></div>
@@ -3118,7 +3118,8 @@
             <input type="text" id="ord-ec-via" autocomplete="off">
             <div class="form-row ord-ec-tre">
                 <div class="form-col"><label>CAP</label><input type="text" id="ord-ec-cap" inputmode="numeric" maxlength="5" autocomplete="off"></div>
-                <div class="form-col"><label>Citt&agrave;</label><input type="text" id="ord-ec-citta" autocomplete="off"></div>
+                <div class="form-col ord-ec-citta-col"><label>Citt&agrave;</label><input type="text" id="ord-ec-citta" autocomplete="off" placeholder="scrivi il paese: CAP e provincia si propongono da soli">
+                    <div id="ord-ec-cap-sugg" class="ord-ec-cap-sugg hidden"></div></div>
                 <div class="form-col"><label>Prov.</label><input type="text" id="ord-ec-provincia" maxlength="2" autocomplete="off"></div>
             </div>
             <div class="form-row ord-due">
@@ -3885,6 +3886,11 @@
                 </div>
             </div>
 
+            <!-- v8.11.0: cliente da EASY (compila nome, via, paese e telefono) -->
+            <label for="rr-f-cerca">Cliente</label>
+            <input type="text" id="rr-f-cerca" autocomplete="off" placeholder="&#128269; Cerca cliente in EASY: nome, C.F., P.IVA, telefono, e-mail...">
+            <div id="rr-f-easy" class="ana-badge hidden"></div>
+
             <label for="rr-f-cliente">Cognome e nome *</label>
             <input type="text" id="rr-f-cliente" maxlength="80" autocomplete="off" placeholder="es. ROSSI MARIO">
 
@@ -4201,25 +4207,25 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Versione bloccata (la libreria non e' piu' mantenuta: cosi' non cambia mai da sola) -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <script src="ricambi-functions.js?v=8.6.1"></script>
-    <script src="listino-functions.js?v=8.6.1"></script>
-    <script src="fornitori-functions.js?v=8.6.1"></script>
-    <script src="interventi-functions.js?v=8.6.1"></script>
-    <script src="macchine-functions.js?v=8.6.1"></script>
-    <script src="macchine-esposizione.js?v=8.6.1"></script>
-    <script src="macchine-report.js?v=8.6.1"></script>
-    <script src="macchine-raffica.js?v=8.6.1"></script>
-    <script src="listini-fornitori-functions.js?v=8.6.1"></script>
-    <script src="anagrafiche-functions.js?v=8.6.1"></script>
-    <script src="ordini-functions.js?v=8.6.1"></script>
-    <script src="ordini-macchine-functions.js?v=8.6.1"></script>
-    <script src="azienda-functions.js?v=8.6.1"></script>
-    <script src="richieste-robot-functions.js?v=8.6.1"></script>
-    <script src="buoni-functions.js?v=8.6.1"></script>
-    <script src="mezzi-functions.js?v=8.6.1"></script>
-    <script src="cartellini-functions.js?v=8.6.1"></script>
-    <script src="contanti-functions.js?v=8.6.1"></script>
-    <script src="server-functions.js?v=8.6.1"></script>
-    <script src="app.js?v=8.6.1"></script>
+    <script src="ricambi-functions.js?v=8.6.2"></script>
+    <script src="listino-functions.js?v=8.6.2"></script>
+    <script src="fornitori-functions.js?v=8.6.2"></script>
+    <script src="interventi-functions.js?v=8.6.2"></script>
+    <script src="macchine-functions.js?v=8.6.2"></script>
+    <script src="macchine-esposizione.js?v=8.6.2"></script>
+    <script src="macchine-report.js?v=8.6.2"></script>
+    <script src="macchine-raffica.js?v=8.6.2"></script>
+    <script src="listini-fornitori-functions.js?v=8.6.2"></script>
+    <script src="anagrafiche-functions.js?v=8.6.2"></script>
+    <script src="ordini-functions.js?v=8.6.2"></script>
+    <script src="ordini-macchine-functions.js?v=8.6.2"></script>
+    <script src="azienda-functions.js?v=8.6.2"></script>
+    <script src="richieste-robot-functions.js?v=8.6.2"></script>
+    <script src="buoni-functions.js?v=8.6.2"></script>
+    <script src="mezzi-functions.js?v=8.6.2"></script>
+    <script src="cartellini-functions.js?v=8.6.2"></script>
+    <script src="contanti-functions.js?v=8.6.2"></script>
+    <script src="server-functions.js?v=8.6.2"></script>
+    <script src="app.js?v=8.6.2"></script>
 </body>
 </html>

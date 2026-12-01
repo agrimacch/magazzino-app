@@ -75,7 +75,10 @@ let rrNascondiOk = true;        // richieste OK e NO nascoste (v7.8) (restano sa
 let rrCercaTesto = '';
 let rrCercaTimer = null;
 let rrModifica = null;          // richiesta aperta nella finestra (null = nuova)
-let rrTipoManuale = false;      // tipo scelto a mano (non piu' dedotto dalle note)
+let rrTipoManuale = false;
+let rrEasyId = null;            // v8.11.0: cliente EASY collegato (richieste_robot.easy_anagrafica_id)
+let rrEasyNome = '';            // nome com'era quando e' stato scelto (cambiandolo a mano il collegamento si toglie)
+let rrEasyRichiesta = null;     // richiesta di creare il cliente in EASY ({ id, stato })      // tipo scelto a mano (non piu' dedotto dalle note)
 let rrSuggerimenti = [];        // suggerimenti indirizzo
 let rrSuggScelto = null;        // { testo, lat, lon, paese } scelto dai suggerimenti
 let rrSuggTimer = null;
@@ -580,6 +583,77 @@ function rrRenderTabella() {
 // ========================================
 // FINESTRA NUOVA / MODIFICA RICHIESTA
 // ========================================
+// ---------- Cliente da EASY (v8.11.0) ----------
+function rrEasyBadge() {
+    const el = document.getElementById('rr-f-easy');
+    if (!el) return;
+    let html = '';
+    if (rrEasyId) {
+        html = '&#10004;&#65039; Cliente EASY n. <strong>' + rrEasyId + '</strong> <button type="button" class="mac-link" onclick="rrEasyScollega()">cambia cliente</button>';
+    } else if (rrEasyRichiesta && rrEasyRichiesta.stato !== 'ANNULLATA') {
+        html = '<span class="ana-richiesta ana-rich-in_attesa">&#8987; Nuovo cliente: richiesta n. ' + rrEasyRichiesta.id + ' mandata a EASY (si collega da solo quando &egrave; creato)</span>';
+    } else if (rrTesto(document.getElementById('rr-f-cliente').value)) {
+        html = '<span class="ana-rich-errore">Non collegato a EASY</span>' +
+            (rrModifica ? '' : ' <button type="button" class="mac-link" onclick="rrEasyNuovo()">&#10133; Crea il cliente in EASY</button>');
+    }
+    if (rrModifica && rrEasyId) html = '&#10004;&#65039; Cliente EASY n. <strong>' + rrEasyId + '</strong>';
+    el.innerHTML = html;
+    el.classList.toggle('hidden', !html);
+}
+
+function rrEasyScegli(c) {
+    const tel = [c.tel1, c.tel2].filter(Boolean).join(' - ');
+    document.getElementById('rr-f-cliente').value = anaNome(c);
+    document.getElementById('rr-f-indirizzo').value = c.via || '';
+    document.getElementById('rr-f-paese').value = c.citta || '';
+    document.getElementById('rr-f-telefono').value = tel;
+    document.getElementById('rr-f-cerca').value = '';
+    rrEasyId = c.id;
+    rrEasyNome = rrTesto(anaNome(c)) || '';
+    rrEasyRichiesta = null;
+    rrEasyBloccaNome();
+    rrEasyBadge();
+}
+
+// v8.11.0: il nome di un cliente preso da EASY non si cambia a mano
+function rrEasyBloccaNome() {
+    const el = document.getElementById('rr-f-cliente');
+    if (!el) return;
+    const blocca = !!rrModifica || !!rrEasyId;
+    el.readOnly = blocca;
+    el.classList.toggle('rr-bloccato', blocca);
+}
+
+function rrEasyScollega() {
+    rrEasyId = null;
+    rrEasyNome = '';
+    rrEasyBloccaNome();
+    rrEasyBadge();
+}
+
+function rrEasyNuovo(testo) {
+    if (typeof anaNuovoClienteEasy !== 'function') return;
+    const v = id => document.getElementById(id).value || '';
+    const tel = v('rr-f-telefono').split(/\s+-\s+|\s*\/\s*/);
+    anaNuovoClienteEasy({
+        valori: {
+            ragione_sociale: testo || v('rr-f-cliente'), via: v('rr-f-indirizzo'), cap: '', citta: v('rr-f-paese'), provincia: '',
+            codice_fiscale: '', partita_iva: '', telefono1: tel[0] || '', telefono2: tel[1] || '', email: '', pec: ''
+        },
+        onCreato: (riga, dati) => {
+            document.getElementById('rr-f-cliente').value = dati.ragione_sociale || '';
+            if (dati.indirizzo) document.getElementById('rr-f-indirizzo').value = dati.indirizzo;
+            if (dati.citta) document.getElementById('rr-f-paese').value = dati.citta;
+            document.getElementById('rr-f-telefono').value = [dati.telefono1, dati.telefono2].filter(Boolean).join(' - ');
+            document.getElementById('rr-f-cerca').value = '';
+            rrEasyId = null;
+            rrEasyRichiesta = riga;
+            rrEasyBadge();
+        },
+        onUsa: rrEasyScegli
+    });
+}
+
 function rrApriNuova() {
     if (!rrPuoModificare()) return;
     rrApriFinestra(null);
@@ -603,6 +677,21 @@ function rrApriFinestra(r) {
     document.getElementById('rr-f-indirizzo').value = r ? r.indirizzo : '';
     document.getElementById('rr-f-paese').value = r ? (r.paese || '') : '';
     document.getElementById('rr-f-telefono').value = r ? r.telefono : '';
+    const cerca = document.getElementById('rr-f-cerca');
+    if (cerca) cerca.value = '';
+    rrEasyId = r && r.easy_anagrafica_id ? r.easy_anagrafica_id : null;
+    rrEasyNome = rrEasyId ? (rrTesto(r.cliente) || '') : '';
+    rrEasyRichiesta = r && !rrEasyId && r.easy_richiesta_id ? { id: r.easy_richiesta_id, stato: 'INVIATA' } : null;
+    rrEasyBadge();
+    // v8.11.0: richiesta gia' salvata -> i dati del cliente non si toccano (si modifica solo cio' che serve a processarla)
+    ['rr-f-cliente', 'rr-f-indirizzo', 'rr-f-paese', 'rr-f-telefono'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.readOnly = !!r; el.classList.toggle('rr-bloccato', !!r); }
+    });
+    if (cerca) cerca.parentNode.classList.toggle('hidden', !!r);   // la barra di ricerca solo per le richieste nuove
+    rrEasyBloccaNome();
+    const cercaLabel = document.querySelector('label[for="rr-f-cerca"]');
+    if (cercaLabel) cercaLabel.classList.toggle('hidden', !!r);
     document.getElementById('rr-f-note').value = r ? (r.note || '') : '';
     document.getElementById('rr-f-urgenza').value = r && r.urgenza ? r.urgenza : '';
     intSelezionaScelta('rr-f-tipo', r ? r.tipo : 'INT');
@@ -612,7 +701,7 @@ function rrApriFinestra(r) {
     document.getElementById('rr-f-elimina').classList.toggle('hidden', !r);
     rrRenderInfoFinestra(r);
     document.getElementById('rr-modal').classList.remove('hidden');
-    if (!r && !(typeof isMobile === 'function' && isMobile())) setTimeout(() => document.getElementById('rr-f-cliente').focus(), 50);
+    if (!r && !(typeof isMobile === 'function' && isMobile())) setTimeout(() => (document.getElementById('rr-f-cerca') || document.getElementById('rr-f-cliente')).focus(), 50);
 }
 
 async function rrRenderInfoFinestra(r) {
@@ -942,6 +1031,10 @@ async function rrSalva() {
         urgenza: rrLeggiUrgenza(),
         esito: intValoreScelta('rr-f-esito') || null
     };
+    // v8.11.0: collegamento con EASY (colonne mandate solo se ci sono o se c'e' un valore)
+    const conColonne = rrRichieste.some(x => Object.prototype.hasOwnProperty.call(x, 'easy_anagrafica_id'));
+    if (rrEasyId || conColonne) valori.easy_anagrafica_id = rrEasyId || null;
+    if ((rrEasyRichiesta && rrEasyRichiesta.id) || conColonne) valori.easy_richiesta_id = rrEasyRichiesta && !rrEasyId ? rrEasyRichiesta.id : null;
     const errori = [];
     if (!valori.cliente) errori.push('Scrivi <strong>cognome e nome</strong> del cliente');
     // Telefonata (TEL): basta il telefono, via e paese non servono
@@ -953,6 +1046,12 @@ async function rrSalva() {
     if (String(document.getElementById('rr-f-urgenza').value || '').trim() && !valori.urgenza) errori.push('Urgenza: scrivi un numero da 1 a 99 (es. 2 = U2)');
     if (errori.length) {
         await showCustomAlert(errori.join('<br>'), 'Controlla la richiesta', '&#9888;&#65039;');
+        return;
+    }
+    // v8.11.0: ogni richiesta nuova ha un cliente EASY (o la richiesta di crearlo): non esistono clienti fuori da EASY
+    if (!prima && !rrEasyId && !(rrEasyRichiesta && rrEasyRichiesta.stato !== 'ANNULLATA')) {
+        await showCustomAlert('Il cliente deve essere di EASY: cercalo nella barra <strong>Cerca cliente in EASY</strong>, ' +
+            'oppure in fondo all&#39;elenco <strong>&#10133; Nuovo cliente</strong> per crearlo.', 'Cliente EASY', '&#9888;&#65039;');
         return;
     }
 
@@ -1531,6 +1630,13 @@ async function rrSincronizzaOrdine(ordineId) {
         if (data === 'CREATA') rrToast('&#129302; Creata la richiesta di <strong>montaggio</strong> in Assistenza &gt; Richieste interventi robot');
         if (data === 'TOLTA' || data === 'ANNULLATA') rrToast('&#129302; Richiesta di montaggio tolta (ordine annullato o senza installazione)');
         if (data && data !== 'NIENTE') { rrCaricate = false; rrAggiornaBadge(); }
+        // v8.11.0: la richiesta di montaggio prende il cliente EASY dell'ordine (o la sua richiesta di creazione)
+        const { data: o } = await supabaseClient.from('macchine_ordini').select('*').eq('id', ordineId).maybeSingle();
+        if (o && (o.easy_anagrafica_id || o.easy_richiesta_id)) {
+            await supabaseClient.from('richieste_robot')
+                .update({ easy_anagrafica_id: o.easy_anagrafica_id || null, easy_richiesta_id: o.easy_anagrafica_id ? null : (o.easy_richiesta_id || null) })
+                .eq('ordine_id', ordineId).is('easy_anagrafica_id', null);
+        }
     } catch (err) {
         console.log('Richiesta di montaggio dall\'ordine non aggiornata (script richieste-robot-setup.sql eseguito?):', err);
     }
@@ -1572,6 +1678,24 @@ window.rrElimina = rrElimina;
 window.rrScegliTipo = rrScegliTipo;
 window.rrCambiaNascondiOk = rrCambiaNascondiOk;
 window.rrNoteCambiate = rrNoteCambiate;
+window.rrEasyScollega = rrEasyScollega;
+window.rrEasyNuovo = rrEasyNuovo;
+// v8.11.0: ricerca clienti EASY nella finestra della richiesta
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof anaCollega !== 'function' || !document.getElementById('rr-f-cerca')) return;
+    anaCollega({
+        input: 'rr-f-cerca',
+        onScelta: rrEasyScegli,
+        azioni: (testo) => [
+            { html: '&#10133; <strong>Nuovo cliente</strong>' + (testo ? ' &quot;' + rrEsc(testo.toUpperCase()) + '&quot;' : '') + ' <small>(lo crea in EASY)</small>', onClick: rrEasyNuovo }
+        ]
+    });
+    // nome cambiato a mano dopo la scelta: non e' piu' quel cliente di EASY
+    document.getElementById('rr-f-cliente').addEventListener('input', () => {
+        if (rrEasyId && (rrTesto(document.getElementById('rr-f-cliente').value) || '') !== rrEasyNome) rrEasyScollega();
+        else rrEasyBadge();
+    });
+});
 window.rrScegliUrgenza = rrScegliUrgenza;
 window.rrAggiornaScadenzaForm = rrAggiornaScadenzaForm;
 window.rrIndirizzoCambiato = rrIndirizzoCambiato;

@@ -1386,3 +1386,18 @@
 .ord-cli-avviso { margin: 0 0 6px; font-size: 12px; }
 .ord-cli-fatto { margin: 2px 0 6px; }
 .ana-azione { color: var(--primary, #688E53); background: #f7faf4; }
+
+/* v8.11.0: la finestra Nuovo cliente EASY si apre anche sopra altre finestre (es. Richieste robot) */
+#ord-easy-modal { z-index: 10050; }
+
+/* v8.11.0: dati del cliente bloccati nella richiesta gia' salvata */
+.rr-bloccato { background: #f3f4f6 !important; color: #374151; cursor: not-allowed; }
+
+/* v8.11.0: CAP proposti scrivendo il paese (Nuovo cliente EASY) */
+.ord-ec-citta-col { position: relative; }
+.ord-ec-cap-sugg { margin: -4px 0 8px; padding: 6px 8px; background: #f7faf4; border: 1px solid var(--green-light, #dfe9d6);
+    border-radius: 8px; font-size: 12px; }
+.ord-ec-cap-riga { margin: 2px 0; }
+.ord-ec-cap { border: 1px solid var(--primary, #688E53); background: white; color: var(--primary, #688E53); border-radius: 6px;
+    padding: 2px 7px; margin: 2px 2px 2px 0; font-size: 12px; cursor: pointer; }
+.ord-ec-cap:hover { background: var(--primary, #688E53); color: white; }
