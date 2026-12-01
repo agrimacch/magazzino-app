@@ -10,6 +10,9 @@
 //   coda                     -> PDF da salvare o da togliere, con un link temporaneo per scaricarli
 //   fatto { id, errore? }    -> il ponte ha finito un lavoro (o ha avuto un errore)
 //   backup_esito { giorno, tabelle, righe, errori, dettaglio } -> il ponte ha finito il backup della notte
+//   anagrafiche { righe, inizio? } -> (v8.7.0) anagrafiche di EASY lette dal ponte: copia in easy_anagrafiche
+//   anagrafiche_esito { completo, inizio, totale, errore? } -> fine di un giro di copia; dopo una copia COMPLETA
+//                               toglie i clienti spariti da EASY (con un controllo di sicurezza)
 //   controllo                -> lo lancia Supabase ogni mattina (pg_cron, 7:00 d'inverno / 8:00 d'estate):
 //                               UN messaggio Telegram con l'esito del backup e lo stato del ponte
 //
@@ -134,6 +137,56 @@ async function controllo(): Promise<{ testo: string; problemi: number }> {
     return { testo: righe.join('\n\n'), problemi };
 }
 
+// ---------- Anagrafiche di EASY (v8.7.0) ----------
+function testo(v: unknown, max = 200): string | null {
+    if (v === null || v === undefined) return null;
+    const t = String(v).trim();
+    return t ? t.slice(0, max) : null;
+}
+
+function flag(v: unknown): boolean {
+    return v === true || v === 1 || v === '1' || String(v).toUpperCase() === 'S';
+}
+
+// Riga di EASY (ORDS) -> riga di easy_anagrafiche (solo i campi che conosciamo + tutta la riga in "dati")
+function rigaAnagrafica(x: any): Record<string, unknown> | null {
+    const id = Number(x && x.idanagrafiche);
+    if (!(id > 0)) return null;
+    const dati: Record<string, unknown> = { ...x };
+    delete dati.links;
+    return {
+        id,
+        ragsocfiscale: testo(x.ragsocfiscale), ragsocdoc1: testo(x.ragsocdoc1), ragsocdoc2: testo(x.ragsocdoc2),
+        via: testo(x.via), cap: testo(x.cap, 20), citta: testo(x.citta), provincia: testo(x.provincia, 10),
+        codfisc: testo(x.codfisc, 30), piva: testo(x.piva, 30),
+        tel1: testo(x.tel1, 60), tel2: testo(x.tel2, 60), email: testo(x.email),
+        attivo: x.attivo === undefined || x.attivo === null ? true : flag(x.attivo),
+        disabilitato: flag(x.disabilitato), bloccato: flag(x.bloccato),
+        datamodifica: testo(x.datamodifica, 40),
+        dati, sincronizzato_il: new Date().toISOString(),
+    };
+}
+
+async function salvaAnagrafiche(righe: any[]): Promise<number> {
+    const buone = righe.map(rigaAnagrafica).filter(Boolean);
+    if (!buone.length) return 0;
+    const res = await fetch(base() + '/rest/v1/easy_anagrafiche?on_conflict=id', {
+        method: 'POST',
+        headers: intestazioni({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
+        body: JSON.stringify(buone),
+    });
+    if (!res.ok) throw new Error('easy_anagrafiche (' + res.status + '): ' + (await res.text()).slice(0, 200));
+    return buone.length;
+}
+
+async function contaAnagrafiche(filtro = ''): Promise<number> {
+    const res = await fetch(base() + '/rest/v1/easy_anagrafiche?select=id' + filtro, {
+        method: 'HEAD', headers: intestazioni({ Prefer: 'count=exact', Range: '0-0' }),
+    });
+    const cr = res.headers.get('content-range') || '';
+    return Number(cr.split('/')[1]) || 0;
+}
+
 async function contatto(dati: any): Promise<void> {
     const agg: Record<string, unknown> = { ultimo_contatto: new Date().toISOString() };
     if (dati.versione) agg.versione_ponte = String(dati.versione).slice(0, 40);
@@ -214,6 +267,39 @@ Deno.serve(async (req) => {
             });
             if (!res.ok) throw new Error('server_backup (' + res.status + '): ' + (await res.text()).slice(0, 200));
             return risposta({ ok: true });
+        }
+
+        if (dati.azione === 'anagrafiche') {
+            const righe = Array.isArray(dati.righe) ? dati.righe : [];
+            if (righe.length > 1000) return risposta({ ok: false, errore: 'massimo 1000 righe per volta' }, 400);
+            const salvate = await salvaAnagrafiche(righe);
+            return risposta({ ok: true, salvate });
+        }
+
+        if (dati.azione === 'anagrafiche_esito') {
+            await contatto(dati);
+            const agg: Record<string, unknown> = { easy_ultimo_giro: new Date().toISOString(), easy_errore: dati.errore ? String(dati.errore).slice(0, 500) : null };
+            let tolte = 0;
+            let avviso: string | null = null;
+            if (!dati.errore && dati.completo && dati.inizio) {
+                // Copia completa riuscita: chi non e' stato toccato da inizio giro non c'e' piu' in EASY.
+                // Sicurezza: tolgo solo se la copia ha visto almeno meta' dei clienti che avevo (es. filtro sbagliato = 0 righe)
+                const inizio = new Date(String(dati.inizio)).toISOString();
+                const totale = await contaAnagrafiche();
+                const vecchie = await contaAnagrafiche('&sincronizzato_il=lt.' + encodeURIComponent(inizio));
+                const viste = totale - vecchie;
+                if (vecchie > 0 && viste >= totale / 2) {
+                    await db('easy_anagrafiche?sincronizzato_il=lt.' + encodeURIComponent(inizio), 'DELETE');
+                    tolte = vecchie;
+                } else if (vecchie > 0) {
+                    avviso = 'copia completa con poche righe (' + viste + ' su ' + totale + '): non tolgo niente';
+                    agg.easy_errore = avviso;
+                }
+                agg.easy_ultimo_completo = new Date().toISOString();
+            }
+            agg.easy_totale = await contaAnagrafiche();
+            await db('server_stato?id=eq.1', 'PATCH', agg).catch(() => {});
+            return risposta({ ok: true, tolte, totale: agg.easy_totale, avviso });
         }
 
         if (dati.azione === 'controllo') {

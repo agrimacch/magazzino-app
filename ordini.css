@@ -1338,3 +1338,15 @@
 
 /* v8.3.0: ordine su piu' pagine: timbro PAGATO sotto la tabella (non sopra le righe) */
 .ordd-lungo .ordd-timbro-box { position: static; text-align: right; margin: 8px 30px 0; }
+
+/* v8.7.0: ricerca clienti EASY */
+.ana-picker .mac-picker-lista { top: calc(100% - 6px); z-index: 30; max-height: 340px; }
+.ana-voce { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+.ana-voce.ana-attiva, .ana-voce:hover { background: #eef5e8; }
+.ana-nome { font-weight: 700; color: #111827; }
+.ana-cod { font-size: 11px; color: var(--gray); justify-self: end; white-space: nowrap; }
+.ana-sotto { grid-column: 1 / -1; font-size: 11px; color: #4b5563; }
+.ana-titolo { font-weight: 700; color: var(--primary); padding: 6px 10px; border-bottom: 1px solid #f1f5f9; }
+.ana-bloccato { font-size: 10px; color: #b91c1c; border: 1px solid #fecaca; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+.ana-badge { font-size: 12px; color: #166534; margin: -4px 0 8px; }
+.ana-badge .mac-link { font-size: 12px; margin-left: 6px; }
