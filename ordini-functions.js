@@ -606,6 +606,164 @@ function ordAggiungiArticolo(a) {
     ordRenderFormRighe();
 }
 
+// ========================================
+// CONSUMABILI NELL'ORDINE (v8.14.0)
+// ----------------------------------------
+// Riga presa dall'Inventario Consumabili (tabella articoli): descrizione, codice e prezzo di vendita (IVA inclusa).
+// Provenienza: SCORTA = al salvataggio scarica il magazzino; ESPOSTO = pezzo in esposizione, il magazzino non si tocca.
+// Le modifiche (quantita', provenienza, riga tolta, ordine annullato o eliminato) rimettono a posto il magazzino:
+// consumabile_scaricati = pezzi gia' scaricati per la riga (script supabase/ordini-consumabili.sql).
+// ========================================
+let ordConsumabili = [];
+let ordConsCaricati = 0;
+let ordConsTimer = null;
+
+async function ordCaricaConsumabili(forza) {
+    if (!forza && ordConsumabili.length && Date.now() - ordConsCaricati < 60000) return ordConsumabili;
+    const { data, error } = await supabaseClient.from('articoli')
+        .select('id,nome,codice_articolo,codice_barre,marca_fornitore,quantita,soglia_minima,prezzo_vendita').order('nome');
+    if (error) { console.warn('Consumabili non letti:', error.message); return ordConsumabili; }
+    ordConsumabili = data || [];
+    ordConsCaricati = Date.now();
+    return ordConsumabili;
+}
+
+function ordConsTrova(id) {
+    return ordConsumabili.find(x => x.id === id) || null;
+}
+
+function ordConsNorm(v) {
+    return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+async function ordConsCerca() {
+    const box = document.getElementById('ord-cons-results');
+    const testo = listinoPulisciTesto(document.getElementById('ord-cons-search').value) || '';
+    if (testo.length < 2) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    await ordCaricaConsumabili();
+    const parole = testo.split(' ').filter(Boolean);
+    const trovati = ordConsumabili.filter(x => {
+        const t = [x.nome, x.codice_articolo, x.codice_barre, x.marca_fornitore].filter(Boolean).join(' ').toUpperCase();
+        return parole.every(p => t.indexOf(p) !== -1);
+    }).slice(0, 15);
+    box.innerHTML = trovati.length ? trovati.map(x =>
+        '<button type="button" class="mac-picker-voce" data-cons="' + x.id + '">' +
+            '<span><strong>' + macEsc(x.nome) + '</strong>' + (x.marca_fornitore ? ' <small>' + macEsc(x.marca_fornitore) + '</small>' : '') +
+            (x.codice_articolo ? ' <small>cod. ' + macEsc(x.codice_articolo) + '</small>' : '') + '</span>' +
+            '<span class="mac-picker-disp' + (Number(x.quantita) > 0 ? '' : ' ord-cons-zero') + '">' + (Number(x.quantita) || 0) + ' in magazzino</span>' +
+            '<span class="ord-cons-prezzo">' + macEuro(x.prezzo_vendita) + '</span></button>').join('')
+        : '<div class="mac-picker-vuoto">Nessun consumabile trovato: per una cosa che non &egrave; in inventario usa la riga libera a mano.</div>';
+    box.classList.remove('hidden');
+}
+
+function ordConsAggiungi(x) {
+    if (!x) return;
+    const box = document.getElementById('ord-cons-results');
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    document.getElementById('ord-cons-search').value = '';
+    // stesso consumabile gia' aggiunto (riga nuova): +1
+    const gia = ordFormRighe.find(r => r.consumabile_id === x.id && !r.rigaId);
+    const prezzo = x.prezzo_vendita !== null && x.prezzo_vendita !== undefined ? Number(x.prezzo_vendita) : null;
+    if (gia) {
+        gia.quantita = (gia.quantita || 0) + 1;
+        if (gia.unitario !== null && gia.unitario !== undefined) gia.prezzo_totale = Math.round(gia.unitario * gia.quantita * 100) / 100;
+    } else {
+        ordFormRighe.push({
+            // v8.14.1: di default "pezzo esposto" (non scarica); "dalle scorte" si sceglie sotto la riga
+            articolo_id: null, consumabile_id: x.id, provenienza: 'ESPOSTO', scaricati: 0,
+            descrizione: listinoPulisciTesto([x.nome, x.marca_fornitore].filter(Boolean).join(' ')) || '',
+            codice: listinoPulisciTesto(x.codice_articolo) || '', quantita: 1,
+            unitario: prezzo, prezzo_totale: prezzo, disponibilita: 'LIBERA', prezzoManuale: true
+        });
+    }
+    ordRenderFormRighe();
+}
+
+// Codice letto con la fotocamera: codice a barre o codice articolo del consumabile
+async function ordConsScan(testo) {
+    await ordCaricaConsumabili(true);
+    const c = ordConsNorm(testo);
+    const x = ordConsumabili.find(z => (z.codice_barre && ordConsNorm(z.codice_barre) === c) || (z.codice_articolo && ordConsNorm(z.codice_articolo) === c));
+    if (x) { ordConsAggiungi(x); return; }
+    const campo = document.getElementById('ord-cons-search');
+    campo.value = String(testo || '').trim();
+    ordConsCerca();
+}
+
+// Riga consumabile: provenienza e pezzi in magazzino
+function ordConsRigaHtml(r, i) {
+    if (!r.consumabile_id) return '';
+    const x = ordConsTrova(r.consumabile_id);
+    const inMag = x ? (Number(x.quantita) || 0) : null;
+    return '<div class="ord-riga-info ord-cons-info">&#128230; Consumabile' + (inMag !== null ? ' &middot; in magazzino: <strong>' + inMag + '</strong>' : '') +
+        (r.scaricati ? ' &middot; gi&agrave; scaricati: ' + r.scaricati : '') +
+        '<select data-campo="provenienza" data-i="' + i + '">' +
+            '<option value="SCORTA"' + (r.provenienza === 'SCORTA' ? ' selected' : '') + '>Dalle scorte del magazzino (scarica)</option>' +
+            '<option value="ESPOSTO"' + (r.provenienza === 'ESPOSTO' ? ' selected' : '') + '>Pezzo esposto (non scarica)</option>' +
+        '</select></div>';
+}
+
+// Prima di salvare: abbastanza pezzi in magazzino per le righe "dalle scorte"
+async function ordConsControlla(errori) {
+    // colonne non ancora create: blocco prima di salvare (se no l'ordine resterebbe a meta')
+    if (ordFormRighe.some(r => r.consumabile_id) && ordRighe.length &&
+        !ordRighe.some(r => Object.prototype.hasOwnProperty.call(r, 'consumabile_id'))) {
+        errori.push('Per le righe dei consumabili esegui prima su Supabase lo script <strong>supabase/ordini-consumabili.sql</strong>');
+        return;
+    }
+    const righe = ordFormRighe.filter(r => r.consumabile_id && r.provenienza === 'SCORTA');
+    if (!righe.length) return;
+    await ordCaricaConsumabili(true);
+    const serve = {};
+    righe.forEach(r => { serve[r.consumabile_id] = (serve[r.consumabile_id] || 0) + Math.max(0, (r.quantita || 0) - (r.scaricati || 0)); });
+    Object.keys(serve).forEach(id => {
+        const x = ordConsTrova(Number(id));
+        const q = x ? (Number(x.quantita) || 0) : 0;
+        if (serve[id] > q) errori.push('<strong>' + macEsc(x ? x.nome : 'Consumabile') + '</strong>: in magazzino ce ne sono ' + q +
+            ', ne servono ' + serve[id] + '. Scegli &quot;Pezzo esposto&quot; o cambia la quantit&agrave;');
+    });
+}
+
+// Movimento sul magazzino consumabili: quanti > 0 = scarico, < 0 = carico (reso)
+async function ordConsMovimento(consId, quanti, nota) {
+    if (!consId || !quanti) return;
+    const { data: art, error: e1 } = await supabaseClient.from('articoli').select('*').eq('id', consId).single();
+    if (e1 || !art) throw new Error('Consumabile ' + consId + ' non trovato: ' + (e1 ? e1.message : ''));
+    const nuova = (Number(art.quantita) || 0) - quanti;
+    const { error: e2 } = await supabaseClient.from('articoli').update({ quantita: nuova }).eq('id', consId);
+    if (e2) throw e2;
+    if (typeof magazzinoNotificaScorta === 'function') magazzinoNotificaScorta('consumabili', art, Object.assign({}, art, { quantita: nuova }));
+    const { error: e3 } = await supabaseClient.from('movimenti').insert([{
+        articolo_id: consId, tipo: quanti > 0 ? 'scarico' : 'carico', quantita: Math.abs(quanti),
+        utente: (typeof currentUser !== 'undefined' && currentUser && currentUser.email) || macUtente(), note: nota
+    }]);
+    if (e3) console.error('Movimento consumabile non registrato:', e3);
+}
+
+// Riga salvata: porta il magazzino al giusto (scaricati = quantita' se dalle scorte, 0 se esposto)
+async function ordConsAllinea(r, rigaId, nota) {
+    if (!r.consumabile_id || !rigaId) return;
+    const target = r.provenienza === 'SCORTA' ? Math.max(0, r.quantita || 0) : 0;
+    const diff = target - (r.scaricati || 0);
+    if (diff) await ordConsMovimento(r.consumabile_id, diff, nota + (diff < 0 ? ' (RESO)' : ''));
+    const { error } = await supabaseClient.from('macchine_ordini_righe').update({ consumabile_scaricati: target }).eq('id', rigaId);
+    if (error) throw error;
+    r.scaricati = target;
+}
+
+// Riga tolta / ordine annullato o eliminato: rimette in magazzino quello che era stato scaricato
+async function ordConsRendi(rigaDb, nota) {
+    if (rigaDb && rigaDb.consumabile_id && Number(rigaDb.consumabile_scaricati) > 0) {
+        await ordConsMovimento(rigaDb.consumabile_id, -Number(rigaDb.consumabile_scaricati), nota);
+        await supabaseClient.from('macchine_ordini_righe').update({ consumabile_scaricati: 0 }).eq('id', rigaDb.id);
+    }
+}
+
+function ordConsCampi(r) {
+    return r.consumabile_id ? { consumabile_id: r.consumabile_id, consumabile_provenienza: r.provenienza || 'SCORTA' } : {};
+}
+
 function ordAggiungiLibera() {
     // v7.11.7: riga libera con quantita' 0 se non la scrivi (cosi' si usa anche come riga di solo testo)
     ordFormRighe.push({ articolo_id: null, descrizione: '', codice: '', quantita: 0, prezzo_totale: null, disponibilita: 'LIBERA', prezzoManuale: true, unitario: null });
@@ -786,6 +944,7 @@ function ordHtmlMontaggio(r, i) {
 // (stessa regola della richiesta di montaggio: attrezzo del listino o descrizione con ROBOT o ZANZAR)
 function ordCeInstallabile() {
     return ordFormRighe.some(r => {
+        if (r.consumabile_id) return false;   // le righe dei consumabili non sono robot / antizanzare
         const a = r.articolo_id ? macArticolo(r.articolo_id) : null;
         const testo = ((a && a.attrezzo) || '') + ' ' + (r.descrizione || '');
         return /ROBOT|ZANZAR/i.test(testo);
@@ -896,7 +1055,7 @@ function ordRenderFormRighe() {
                       '<div class="ord-campo ord-campo-disp"><label>P. totale &#8364;</label>' +
                         '<input type="text" inputmode="decimal" data-campo="prezzo_totale" data-i="' + i + '" value="' + listinoNumeroPerForm(r.prezzo_totale) + '" autocomplete="off" title="Si calcola da solo: quantit&agrave; x prezzo a pezzo"></div>') +
                 '<button type="button" class="mac-set-togli ord-togli" data-togli="' + i + '" title="Togli riga">&times;</button>' +
-            '</div>' + ordHtmlMontaggio(r, i) + giaHtml + info +
+            '</div>' + ordHtmlMontaggio(r, i) + ordConsRigaHtml(r, i) + giaHtml + info +
         '</div>';
     }).join('');
     ordAggiornaTotale();
@@ -928,6 +1087,7 @@ function ordLeggiSconto() {
 // Colonna nuova mancante su Supabase: quale script eseguire
 function ordSuggerisciScript(error) {
     const msg = String(error && error.message || '');
+    if (/consumabile/i.test(msg)) return '<br><br>Esegui su Supabase lo script <strong>supabase/ordini-consumabili.sql</strong> (righe dei consumabili).';
     if (/quantita_check/i.test(msg)) return '<br><br>Esegui su Supabase lo script <strong>supabase/ordini-riga-testo.sql</strong> (righe libere con quantit&agrave; 0).';
     if (/fatture/i.test(msg)) return '<br><br>Esegui su Supabase lo script <strong>supabase/ordini-fatture.sql</strong> (numero e data delle fatture).';
     if (/saldo_operatore/i.test(msg)) return '<br><br>Esegui su Supabase lo script <strong>supabase/ordini-incasso.sql</strong> (iniziali di chi riceve il saldo).';
@@ -1113,6 +1273,12 @@ function ordCampoRigaCambiato(e) {
     const el = e.target;
     // descrizione di una riga libera cambiata: forse ora c'e' (o non c'e' piu') un robot / antizanzare
     if (el.dataset && el.dataset.campo === 'descrizione') setTimeout(ordAggiornaNoInst, 0);
+    // v8.14.0: consumabile dalle scorte / esposto
+    if (el.dataset && el.dataset.campo === 'provenienza') {
+        const rc = ordFormRighe[parseInt(el.dataset.i, 10)];
+        if (rc) rc.provenienza = el.value === 'ESPOSTO' ? 'ESPOSTO' : 'SCORTA';
+        return;
+    }
     // Riquadrini montata / in scatola (uno solo dei due)
     if (el.dataset && el.dataset.montaggio !== undefined) {
         if (e.type !== 'change') return;
@@ -1898,6 +2064,7 @@ async function ordSalva() {
     const errori = [];
     if (!testa.cliente) errori.push('Scegli il cliente');
     ordControllaClienteMetodo(testa, errori, !ordInModifica);
+    await ordConsControlla(errori);   // v8.14.0
     ordControllaDocumento(testa, errori);
     if (ordFormRighe.length === 0) errori.push('Aggiungi almeno un articolo');
     if (ordLeggiSconto().errore) errori.push(ordLeggiSconto().errore);
@@ -1956,12 +2123,18 @@ async function ordSalva() {
             prezzo_totale: r.prezzo_totale,
             // "In arrivo" sul documento e' come "da ordinare" (la macchina non e' ancora in casa)
             disponibilita: r.articolo_id ? (r.disponibilita === 'IN_ARRIVO' ? 'DA_ORDINARE' : r.disponibilita) : 'LIBERA',
-            ...ordCampoMontaggio(r)
+            ...ordCampoMontaggio(r), ...ordConsCampi(r)
         }));
         const { data: righeSalvate, error: errRighe } = await supabaseClient.from('macchine_ordini_righe').insert(righeDb).select('*');
         if (errRighe) throw errRighe;
         const perPosizione = {};
         (righeSalvate || []).forEach(r => { perPosizione[r.posizione] = r; });
+
+        // 2b. v8.14.0: consumabili dalle scorte -> scarico dal magazzino
+        for (let i = 0; i < ordFormRighe.length; i++) {
+            const r = ordFormRighe[i];
+            if (r.consumabile_id && perPosizione[i + 1]) await ordConsAllinea(r, perPosizione[i + 1].id, numeroTesto + ' - ' + testa.cliente);
+        }
 
         // 3. Macchine del quaderno
         const log = [];
@@ -2077,6 +2250,9 @@ function ordApriModifica(id) {
         prezzo_totale: r.prezzo_totale, disponibilita: r.disponibilita === 'LIBERA' ? 'LIBERA' : (r.disponibilita || 'DA_ORDINARE'),
         disponibilitaDb: r.disponibilita, prezzoManuale: true, prezzoOrig: r.prezzo_totale,
         montaggio: r.montaggio || null,
+        // v8.14.0: riga dall'Inventario Consumabili
+        consumabile_id: r.consumabile_id || null, provenienza: r.consumabile_provenienza || (r.consumabile_id ? 'SCORTA' : null),
+        scaricati: Number(r.consumabile_scaricati) || 0,
         // v8.4.0: riga libera = prezzo a pezzo ricavato dal totale
         unitario: !r.articolo_id && r.prezzo_totale !== null && r.prezzo_totale !== undefined
             ? Math.round(Number(r.prezzo_totale) / (r.quantita > 0 ? r.quantita : 1) * 100) / 100 : null
@@ -2088,6 +2264,7 @@ function ordApriModifica(id) {
     ordEasyCaricaRichiesta(!o.easy_anagrafica_id && o.easy_richiesta_id ? o.easy_richiesta_id : null);
     document.getElementById('ord-pec').value = o.pec || '';
     ordEasyCliente = null;
+    if (ordFormRighe.some(r => r.consumabile_id)) ordCaricaConsumabili(true).then(() => ordRenderFormRighe());   // v8.14.0
     document.getElementById('ord-indirizzo').value = o.indirizzo || '';
     document.getElementById('ord-telefono').value = o.telefono || '';
     document.getElementById('ord-email').value = o.email || '';
@@ -2167,6 +2344,7 @@ async function ordSalvaModifica() {
     const errori = [];
     if (!testa.cliente) errori.push('Scegli il cliente');
     ordControllaClienteMetodo(testa, errori, !ordInModifica);
+    await ordConsControlla(errori);   // v8.14.0
     ordControllaDocumento(testa, errori);
     if (ordLeggiSconto().errore) errori.push(ordLeggiSconto().errore);
     if (ordErroreAcconto()) errori.push(ordErroreAcconto());
@@ -2221,6 +2399,7 @@ async function ordSalvaModifica() {
         }
         // Righe tolte
         for (const x of tolte) {
+            await ordConsRendi(x, numeroTesto + ' - RIGA TOLTA (RESO)');   // v8.14.0
             await ordLiberaPezzi(ordPezziRiga(x.id), numeroTesto, 'MODIFICA ORDINE', adesso, utente, log);
             const { error: e3 } = await supabaseClient.from('macchine_ordini_righe').delete().eq('id', x.id);
             if (e3) throw e3;
@@ -2236,7 +2415,7 @@ async function ordSalvaModifica() {
                 // riga salvata: "da ordinare" sul documento se c'e' qualcosa da ordinare o in arrivo
                 disponibilita: r.rigaId && nuove === 0 ? (r.disponibilitaDb || dispDb)
                     : (r.rigaId && r.disponibilitaDb === 'DA_ORDINARE' ? 'DA_ORDINARE' : dispDb),
-                ...ordCampoMontaggio(r)
+                ...ordCampoMontaggio(r), ...ordConsCampi(r)
             };
             let rigaDb = null;
             if (r.rigaId) {
@@ -2250,6 +2429,7 @@ async function ordSalvaModifica() {
                 rigaDb = data;
             }
             if (r.articolo_id && nuove > 0) await ordCreaPezziRiga(r, rigaDb, o, testa.cliente, numeroTesto + ' (MODIFICA)', adesso, utente, log);
+            if (r.consumabile_id) await ordConsAllinea(r, rigaDb.id, numeroTesto + ' (MODIFICA) - ' + testa.cliente);   // v8.14.0
         }
     } catch (error) {
         console.error('Errore modifica ordine:', error);
@@ -2467,6 +2647,8 @@ async function ordAzione(azione) {
                         dettaglio: numeroTesto + ' ANNULLATO - ' + (p.stato === 'IN_CASA' ? 'TORNA DISPONIBILE' : 'RESTA ORDINATA SENZA CLIENTE') + ' (ERA DI ' + (p.cliente || '-') + ')' });
                 }
             }
+            // v8.14.0: consumabili scaricati per l'ordine -> tornano in magazzino
+            for (const rg of ordRigheOrdine(o)) await ordConsRendi(rg, numeroTesto + ' ANNULLATO (RESO)');
             const { error } = await supabaseClient.from('macchine_ordini').update({ annullato_at: adesso, updated_at: adesso, updated_by: utente }).eq('id', o.id);
             if (error) throw error;
         }
@@ -2703,6 +2885,8 @@ async function ordElimina(o) {
                         p.stato === 'IN_CASA' ? ' - TORNA DISPONIBILE' : ' - RESTA ORDINATA SENZA CLIENTE') + ' (ERA DI ' + (p.cliente || '-') + ')' });
             }
         }
+        // v8.14.0: consumabili scaricati per l'ordine -> tornano in magazzino (ordine annullato: gia' fatto)
+        if (!o.annullato_at) for (const rg of ordRigheOrdine(o)) await ordConsRendi(rg, numeroTesto + ' ELIMINATO (RESO)');
         const { error } = await supabaseClient.from('macchine_ordini').delete().eq('id', o.id);
         if (error) throw error;
     } catch (error) {
@@ -3428,6 +3612,18 @@ document.addEventListener('DOMContentLoaded', () => {
         onFornitore: (typeof lfUsaInOrdine === 'function') ? (id) => lfUsaInOrdine(id, ordAggiungiArticolo) : null
     });
     document.getElementById('ord-btn-libera').addEventListener('click', ordAggiungiLibera);
+    // v8.14.0: consumabili
+    document.getElementById('ord-cons-search').addEventListener('input', () => { clearTimeout(ordConsTimer); ordConsTimer = setTimeout(ordConsCerca, 200); });
+    document.getElementById('ord-cons-search').addEventListener('focus', () => ordCaricaConsumabili());
+    document.getElementById('ord-cons-search').addEventListener('blur', () => setTimeout(() => document.getElementById('ord-cons-results').classList.add('hidden'), 200));
+    document.getElementById('ord-cons-results').addEventListener('mousedown', (e) => {
+        const b = e.target.closest('[data-cons]');
+        if (!b) return;
+        e.preventDefault();
+        ordConsAggiungi(ordConsTrova(parseInt(b.dataset.cons, 10)));
+    });
+    document.getElementById('ord-cons-scan').addEventListener('click', () => macScanApri('ord-cons-search',
+        '&#128247; Leggi consumabile', 'Inquadra il <strong>codice a barre</strong> del consumabile.', ordConsScan));
     // v8.10.0: ricerca del cliente tra le anagrafiche di EASY (barra), poi scheda del cliente
     if (typeof anaCollega === 'function') {
         anaCollega({
@@ -3455,7 +3651,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('ord-art-scan').addEventListener('click', () => macScanApri('ord-art-search',
         '&#128247; Leggi articolo o matricola', 'Inquadra il <strong>codice a barre / QR</strong> dell&#39;articolo o della <strong>matricola</strong>.', ordScanArticolo));
     document.getElementById('ord-ec-cf-scan').addEventListener('click', () => macScanApri('ord-ec-codice_fiscale',
-        '&#128247; Leggi codice fiscale', 'Inquadra il <strong>codice a barre sul retro della tessera sanitaria</strong>.', ordScanCodiceFiscale));
+        '&#128247; Leggi codice fiscale', 'Inquadra il <strong>codice a barre sul retro della tessera sanitaria</strong> dentro il riquadro largo (meglio con il telefono in orizzontale).', ordScanCodiceFiscale, true));
     // v8.8.0: finestra "Nuovo cliente in EASY"
     document.getElementById('ord-ec-close').addEventListener('click', ordEasyChiudi);
     document.getElementById('ord-ec-annulla').addEventListener('click', ordEasyChiudi);

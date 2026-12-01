@@ -1439,3 +1439,10 @@ body.ord-pad-aperto { overflow: hidden; }
 /* v8.13.0: lo scanner si apre anche sopra la finestra Nuovo cliente EASY */
 #mac-scan-modal { z-index: 10150; }
 #ord-aggiungi-box .mac-matr-riga input { margin-bottom: 0; }
+
+/* v8.14.0: consumabili nell'ordine */
+.ord-cons-picker { position: relative; z-index: 4; }
+.ord-cons-prezzo { margin-left: auto; font-weight: 700; color: #111827; white-space: nowrap; }
+.ord-cons-zero { background: #fee2e2 !important; color: #991b1b !important; }
+.ord-cons-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ord-cons-info select { margin: 0; padding: 4px 6px; font-size: 12px; width: auto; max-width: 100%; }

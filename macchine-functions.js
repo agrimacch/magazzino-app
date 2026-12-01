@@ -1297,7 +1297,8 @@ let macScanTarget = null;
 let macScanDopo = null;   // v8.13.0: funzione da chiamare con il codice letto (al posto di scriverlo nel campo)
 
 // targetId = campo dove scrivere il codice; titolo/aiuto = testi della finestra; dopo(testo) = cosa fare con il codice
-function macScanApri(targetId, titolo, aiuto, dopo) {
+// largo = riquadro di lettura largo e basso (codici a barre lunghi, es. tessera sanitaria)
+function macScanApri(targetId, titolo, aiuto, dopo, largo) {
     macScanTarget = targetId;
     macScanDopo = typeof dopo === 'function' ? dopo : null;
     const t = document.getElementById('mac-scan-titolo');
@@ -1314,7 +1315,9 @@ function macScanApri(targetId, titolo, aiuto, dopo) {
     macScanner = new Html5Qrcode('mac-scan-reader');
     macScanner.start(
         { facingMode: 'environment' },
-        { fps: 15, qrbox: { width: 260, height: 160 } },
+        { fps: 15, qrbox: largo
+            ? (w, h) => ({ width: Math.max(200, Math.floor(w * 0.94)), height: Math.max(70, Math.floor(Math.min(h * 0.3, 120))) })
+            : { width: 260, height: 160 } },
         (testo) => {
             const letto = String(testo).trim().toUpperCase();
             const dopo = macScanDopo;
