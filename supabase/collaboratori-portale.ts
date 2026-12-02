@@ -164,6 +164,21 @@ async function disponibilita(): Promise<(id: number) => boolean> {
     return (id: number) => perSet[id] ? perSet[id].every((x) => (liberi[x.c] || 0) >= x.q) : (liberi[id] || 0) > 0;
 }
 
+// Modelli che il collaboratore ha in conto esposizione (righe aperte dei documenti + macchine presso di lui):
+// nella sua pagina vede e puo' ordinare SOLO questi (richiesta di Donny)
+async function articoliInEsposizione(collId: number): Promise<Set<number>> {
+    const ids = new Set<number>();
+    const docs = await db('macchine_esposizione_doc?select=id&collaboratore_id=eq.' + collId + '&annullato_at=is.null&limit=500') || [];
+    if (docs.length) {
+        const righe = await db('macchine_esposizione_righe?select=articolo_id&tipo=eq.MACCHINA&stato=in.(ESPOSTA,DA_ORDINARE)&doc_id=in.(' +
+            docs.map((d: any) => d.id).join(',') + ')') || [];
+        righe.forEach((r: any) => { if (r.articolo_id) ids.add(Number(r.articolo_id)); });
+    }
+    const pezzi = await db('macchine_pezzi?select=articolo_id&stato=eq.IN_CASA&esposizione_id=eq.' + collId + '&limit=1000') || [];
+    pezzi.forEach((p: any) => { if (p.articolo_id) ids.add(Number(p.articolo_id)); });
+    return ids;
+}
+
 async function articoliAttivi(): Promise<any[]> {
     return await dbTutto('listino_articoli?select=id,attivo,attrezzo,marchio,modello,note,codice_articolo,vendita_promo,scadenza_promo,vendita_no_promo,listino&attivo=eq.true&order=id.asc');
 }
@@ -175,7 +190,8 @@ async function dati(corpo: any) {
     const coll = await collaboratore(corpo.c);
     const imp = await impostazioni(coll);
     const oggi = oggiRoma();
-    const [articoli, disp] = await Promise.all([articoliAttivi(), disponibilita()]);
+    const [tutti, disp, suoi] = await Promise.all([articoliAttivi(), disponibilita(), articoliInEsposizione(coll.id)]);
+    const articoli = tutti.filter((a) => suoi.has(a.id));
     const listino = imp.sconto === null ? [] : articoli.map((a) => {
         const p = prezzi(a, imp.sconto as number, imp.promoFino, oggi);
         if (!p) return null;
@@ -189,12 +205,15 @@ async function dati(corpo: any) {
     const docs = await db('macchine_esposizione_doc?select=id,numero,anno,data,scadenza,ddt_numero,ddt_data&collaboratore_id=eq.' + coll.id + '&annullato_at=is.null&order=data.desc&limit=200') || [];
     let righe: any[] = [];
     if (docs.length) {
-        righe = await db('macchine_esposizione_righe?select=doc_id,descrizione,matricola,quantita,stato,tipo&stato=in.(ESPOSTA,DA_ORDINARE)&doc_id=in.(' +
+        righe = await db('macchine_esposizione_righe?select=doc_id,articolo_id,descrizione,matricola,quantita,stato,tipo&stato=in.(ESPOSTA,DA_ORDINARE)&doc_id=in.(' +
             docs.map((d: any) => d.id).join(',') + ')&order=posizione.asc') || [];
     }
     const esposizione = docs.map((d: any) => ({
         numero: d.numero + '/' + d.anno, data: d.data, scadenza: d.scadenza, ddt: d.ddt_numero ? d.ddt_numero + (d.ddt_data ? ' del ' + d.ddt_data : '') : '',
-        righe: righe.filter((r) => r.doc_id === d.id).map((r) => ({ descrizione: r.descrizione, matricola: r.matricola, quantita: Number(r.quantita) || 1, stato: r.stato })),
+        righe: righe.filter((r) => r.doc_id === d.id).map((r) => {
+            const l: any = listino.find((x: any) => x && x.id === r.articolo_id);
+            return { descrizione: r.descrizione, matricola: r.matricola, quantita: Number(r.quantita) || 1, stato: r.stato, prezzo: l ? l.prezzo : null };
+        }),
     })).filter((d: any) => d.righe.length);
     const ordini = (await db('collab_ordini?select=id,created_at,righe,totale,note,stato,motivo,gestito_at&collaboratore_id=eq.' + coll.id + '&order=created_at.desc&limit=30')) || [];
     return {
@@ -232,11 +251,12 @@ async function ordina(corpo: any) {
     if (!ids.length) throw new Error('U:' + 'Ordine vuoto');
     const articoli = await db('listino_articoli?select=id,attivo,attrezzo,marchio,modello,note,codice_articolo,vendita_promo,scadenza_promo,vendita_no_promo,listino&id=in.(' + ids.join(',') + ')') || [];
     const disp = await disponibilita();
+    const suoi = await articoliInEsposizione(coll.id);
     const righe: any[] = [];
     for (const r of richieste) {
         const a = articoli.find((x: any) => x.id === Number(r.articolo_id));
         const q = Number(r.quantita);
-        if (!a || !a.attivo) throw new Error('U:' + 'Un articolo non e\' piu\' nel listino: aggiorna la pagina');
+        if (!a || !a.attivo || !suoi.has(a.id)) throw new Error('U:' + 'Un articolo non e\' piu\' nel tuo listino: aggiorna la pagina');
         if (!Number.isInteger(q) || q < 1 || q > 99) throw new Error('U:' + 'Quantita\' non valida');
         const p = prezzi(a, imp.sconto as number, imp.promoFino, oggi);
         if (!p) throw new Error('U:' + 'Un articolo non ha il prezzo: aggiorna la pagina');

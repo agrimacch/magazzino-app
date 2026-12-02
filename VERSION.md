@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.7.5 - 2026-12-02 (PRODUZIONE)
+ok listino light collaboratori
+
 ## v8.7.4 - 2026-12-02 (PRODUZIONE)
 ok telegram collaboratori
 

@@ -216,7 +216,7 @@ function aggiornaConta() {
 const filtri = { cerca: '', marchio: '', promo: false, disp: false };
 
 function htmlListino() {
-    if (!D.listino.length) return '<div class="card vuoto">Il listino non &egrave; ancora pronto: contatta Agrimacch.</div>';
+    if (!D.listino.length) return '<div class="card vuoto">Qui trovi i prezzi dei modelli che hai in <strong>conto esposizione</strong>.<br>Al momento non ce ne sono: contatta Agrimacch.</div>';
     const marchi = Array.from(new Set(D.listino.map(a => a.marchio).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'it'));
     return '<div class="card"><div class="filtri">' +
             '<input type="text" id="f-cerca" placeholder="&#128269; Cerca modello, attrezzo, codice..." value="' + esc(filtri.cerca) + '" autocomplete="off">' +
@@ -224,7 +224,7 @@ function htmlListino() {
             '<label><input type="checkbox" id="f-promo"' + (filtri.promo ? ' checked' : '') + '> solo in promo</label>' +
             '<label><input type="checkbox" id="f-disp"' + (filtri.disp ? ' checked' : '') + '> solo disponibili</label>' +
         '</div>' +
-        '<p class="aiuto">Prezzi <strong>IVA compresa</strong> (sotto anche IVA esclusa). <strong>Disponibile</strong> = in casa ora; <strong>da ordinare</strong> = la ordiniamo noi al fornitore.</p></div>' +
+        '<p class="aiuto">I modelli che hai in <strong>conto esposizione</strong>. Prezzi <strong>IVA compresa</strong> (sotto anche IVA esclusa). <strong>Disponibile</strong> = in casa ora; <strong>da ordinare</strong> = la ordiniamo noi al fornitore.</p></div>' +
         '<div class="card" id="articoli"></div>';
 }
 
@@ -384,7 +384,8 @@ function htmlEsposizione() {
             '<p class="aiuto" style="margin-top:0">del ' + dataIt(d.data) + (d.ddt ? ' &middot; DDT ' + esc(d.ddt) : '') + '</p>' +
             d.righe.map(r => '<div class="art" style="grid-template-columns:1fr auto"><div class="nome"><strong>' + esc(r.descrizione) + '</strong>' +
                 (r.matricola ? '<small>matr. ' + esc(r.matricola) + '</small>' : '') + (r.quantita > 1 ? '<small>q.t&agrave; ' + r.quantita + '</small>' : '') + '</div>' +
-                '<div><span class="tag ' + (r.stato === 'ESPOSTA' ? 'tag-disp">presso di te' : 'tag-ord">in arrivo') + '</span></div></div>').join('') +
+                '<div class="prezzi">' + (r.prezzo !== null && r.prezzo !== undefined ? '<div class="suo">' + euro(r.prezzo) + '</div><small>il tuo prezzo</small>' : '') +
+                '<span class="tag ' + (r.stato === 'ESPOSTA' ? 'tag-disp">presso di te' : 'tag-ord">in arrivo') + '</span></div></div>').join('') +
         '</div>';
     }).join('') + '<p class="aiuto">Hai venduto una macchina in esposizione? Avvisa Agrimacch: la fatturiamo al tuo prezzo.</p>';
 }
