@@ -1,0 +1,221 @@
+/* ============================================================ */
+/* LAYOUT COMPATTO (v8.8.0)                                     */
+/* 1) Card dei menu (Dashboard, Magazzino, Listini Vendite,     */
+/*    Ordini, Assistenza...) piu' piccole: ne stanno di piu'.   */
+/* 2) Intestazione (logo, campanella, ruolo, Logout) e barra    */
+/*    "Torna a..." restano ferme in alto mentre si scorre.      */
+/* Caricato PER ULTIMO in index.html: vince sulle regole        */
+/* precedenti senza modificarle. Per tornare indietro basta     */
+/* togliere il <link> a questo file e lo <script>                */
+/* layout-compatto.js.                                          */
+/* z-index: header 100, barra "Torna a" 99, finestre 10000,     */
+/* badge versione 999. Le barre interne restano sotto (<= 50).  */
+/* ============================================================ */
+
+/* Le altezze arrivano da layout-compatto.js */
+:root {
+    --agd-header-h: 0px;   /* altezza intestazione */
+    --agd-barre-h: 0px;    /* intestazione + barra "Torna a" */
+}
+
+/* Quando la pagina scorre fino a un elemento non lo nasconde sotto le barre */
+html {
+    scroll-padding-top: var(--agd-barre-h);
+}
+
+/* ---------- 1. Intestazione fissa ---------- */
+#main-screen > header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+
+/* ---------- 2. Barra "Torna a..." fissa sotto l'intestazione ---------- */
+#main-screen .back-to-dashboard {
+    position: sticky;
+    top: var(--agd-header-h);
+    z-index: 99;
+    box-shadow: 0 3px 8px rgba(22, 163, 74, 0.10);
+}
+
+/* Barre interne che erano attaccate a "top: 0": ora si fermano sotto le barre */
+#int-pennello-avviso,
+.int-giorni-tab {
+    top: var(--agd-barre-h);
+}
+
+/* ---------- 3. Titolo delle pagine menu piu' basso ---------- */
+#main-screen .dashboard-container {
+    padding-top: 14px;
+    padding-bottom: 20px;
+}
+
+#main-screen .dashboard-header {
+    margin-bottom: 14px;
+    padding: 4px 10px;
+}
+
+#main-screen .dashboard-header h2 {
+    font-size: 24px;
+    margin-bottom: 4px;
+}
+
+#main-screen .dashboard-header p {
+    font-size: 13px;
+}
+
+/* ---------- 4. Card compatte ---------- */
+#main-screen .dashboard-grid {
+    gap: 12px;
+}
+
+#main-screen .dashboard-card {
+    border-width: 2px;
+    box-shadow: 0 2px 8px rgba(22, 163, 74, 0.08);
+}
+
+#main-screen .dashboard-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 14px rgba(22, 163, 74, 0.18);
+}
+
+#main-screen .dashboard-card .ass-badge {
+    top: 6px;
+    right: 6px;
+    min-width: 22px;
+    height: 22px;
+    line-height: 22px;
+    font-size: 12px;
+    padding: 0 6px;
+}
+
+/* PC e tablet: card "a riga" (icona a sinistra, testo a destra) */
+@media (min-width: 769px) {
+    #main-screen .dashboard-container {
+        padding-left: 20px;
+        padding-right: 20px;
+        max-width: 1240px;
+    }
+
+    #main-screen .dashboard-grid,
+    #main-screen #dashboard-view .dashboard-grid {
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        max-width: 1200px;
+        gap: 14px;
+    }
+
+    #main-screen .dashboard-card {
+        display: grid;
+        grid-template-columns: 44px 1fr;
+        grid-template-rows: auto auto;
+        align-content: center;
+        column-gap: 14px;
+        row-gap: 3px;
+        text-align: left;
+        padding: 14px 32px 14px 16px;   /* a destra spazio per il badge rosso */
+        min-height: 82px;
+    }
+
+    #main-screen .dashboard-card .card-icon {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        font-size: 34px;
+        margin: 0;
+        text-align: center;
+        align-self: center;
+    }
+
+    #main-screen .dashboard-card h3 {
+        grid-column: 2;
+        font-size: 15px;
+        margin: 0;
+    }
+
+    #main-screen .dashboard-card p {
+        grid-column: 2;
+        display: block;
+        font-size: 12px;
+        line-height: 1.35;
+        margin: 0;
+    }
+
+    /* Intestazione meno alta (resta ferma, quindi meglio sottile) */
+    #main-screen > header {
+        padding-top: 10px;
+        padding-bottom: 10px;
+    }
+
+    #main-screen .logo-header {
+        max-width: 180px;
+    }
+
+    #main-screen .back-to-dashboard {
+        padding: 10px 20px;
+    }
+
+    #main-screen .back-to-dashboard .btn-back {
+        padding: 8px 18px;
+    }
+}
+
+/* Telefono: card piccole, 3 per riga (2 su schermi molto stretti) */
+@media (max-width: 768px) {
+    #main-screen .dashboard-container {
+        padding-left: 6px;
+        padding-right: 6px;
+    }
+
+    #main-screen .dashboard-header h2 {
+        font-size: 19px;
+    }
+
+    #main-screen .dashboard-grid {
+        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+        gap: 8px;
+        padding: 0;
+    }
+
+    #main-screen .dashboard-card {
+        padding: 12px 6px 10px;
+        min-height: 96px;
+    }
+
+    #main-screen .dashboard-card .card-icon {
+        font-size: 28px;
+        margin-bottom: 6px;
+    }
+
+    #main-screen .dashboard-card h3 {
+        font-size: 11px;
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+    #main-screen .dashboard-card p {
+        display: none;
+    }
+
+    /* Barra "Torna a..." su una riga sola (prima era in colonna e occupava molto) */
+    #main-screen .back-to-dashboard {
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        padding: 6px 8px;
+    }
+
+    #main-screen .back-to-dashboard .back-buttons {
+        gap: 6px;
+    }
+
+    #main-screen .back-to-dashboard .btn-back {
+        padding: 6px 10px;
+        font-size: 11px;
+    }
+
+    #main-screen .back-to-dashboard .section-title {
+        font-size: 14px;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+}

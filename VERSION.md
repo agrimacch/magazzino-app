@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.7.8 - 2026-12-03 (PRODUZIONE)
+migliorato grafica
+
 ## v8.7.7 - 2026-12-03 (PRODUZIONE)
 migliorato caricamento app
 
