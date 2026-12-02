@@ -2299,3 +2299,12 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
     opacity: 0.6;
     pointer-events: none;
 }
+
+/* v8.19.1: avviso "App aggiornata alla V x" dopo l'aggiornamento automatico */
+.agg-fatto {
+    position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%);
+    background: #166534; color: white; padding: 10px 16px; border-radius: 10px; font-size: 14px;
+    z-index: 100002; box-shadow: 0 4px 14px rgba(0,0,0,0.2); transition: opacity 0.6s; pointer-events: none;
+    font-family: 'Roboto Mono', monospace; max-width: 90vw; text-align: center;
+}
+.agg-fatto.via { opacity: 0; }

@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.8.0 - 2026-12-03 (PRODUZIONE)
+ok aggiorn<mento app
+
 ## v8.7.9 - 2026-12-03 (PRODUZIONE)
 migliorie grafiche pt2
 

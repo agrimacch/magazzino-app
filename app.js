@@ -11,7 +11,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // ========================================
 // VARIABILI GLOBALI
 // ========================================
-const CURRENT_VERSION = '8.7.9';
+const CURRENT_VERSION = '8.8.0';
 const SHOW_WHATS_NEW_POPUP = false;
 
 let currentUser = null;
@@ -3283,7 +3283,13 @@ async function aggControlla(appenaTornato) {
         try {
             pubblicata = await aggLeggiVersionePubblicata();
         } catch (e) {
-            return;   // offline o rete lenta: riprovo al prossimo giro
+            // offline o rete lenta. v8.19.1: appena tornati sull'app (telefono sbloccato) la rete a volte non e' ancora pronta:
+            // riprovo tra 5 secondi invece di aspettare il giro dei 2 minuti
+            if (appenaTornato && !aggControlla.riprova) {
+                aggControlla.riprova = true;
+                setTimeout(() => { aggUltimoControllo = 0; aggControlla(true).finally(() => { aggControlla.riprova = false; }); }, 5000);
+            }
+            return;
         }
         if (!pubblicata || aggConfrontaVersioni(pubblicata, CURRENT_VERSION) <= 0) return;
         aggVersioneNuova = pubblicata;
@@ -3306,7 +3312,27 @@ function aggAvvia() {
         else if (aggVersioneNuova) aggControlla(false);   // gia' trovata: ricarico in secondo piano
     });
     window.addEventListener('focus', () => aggControlla(true));
+    // v8.19.1: iPhone / iPad (app sulla Home) a volte riprendono la pagina "congelata" senza visibilitychange
+    window.addEventListener('pageshow', (e) => { if (e.persisted) aggControlla(true); });
     setTimeout(() => aggControlla(false), 15000);
+    aggAvvisoAggiornata();
+}
+
+// v8.19.1: dopo l'aggiornamento automatico un avviso breve, cosi' si vede che e' successo
+function aggAvvisoAggiornata() {
+    let da = null;
+    try { da = sessionStorage.getItem('aggiornataDa'); } catch (e) { da = null; }
+    if (!da || da === CURRENT_VERSION) return;   // uguale = il server non era ancora aggiornato: resta per il controllo
+    try { sessionStorage.removeItem('aggiornataDa'); } catch (e) { /* niente */ }
+    const mostra = () => {
+        const t = document.createElement('div');
+        t.className = 'agg-fatto';
+        t.innerHTML = '&#9989; App aggiornata alla <strong>V ' + CURRENT_VERSION + '</strong>';
+        document.body.appendChild(t);
+        setTimeout(() => t.classList.add('via'), 3500);
+        setTimeout(() => t.remove(), 4200);
+    };
+    if (document.body) mostra(); else document.addEventListener('DOMContentLoaded', mostra);
 }
 
 window.aggRicarica = aggRicarica;
