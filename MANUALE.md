@@ -991,3 +991,9 @@ Macchine nostre messe presso collaboratori / altri negozi. **Restano nostre**: c
 - "Venduta" dalla finestra della macchina o dall'elenco dei collaboratori fa la stessa cosa (prima la macchina veniva segnata consegnata senza ordine).
 - Le **condizioni** stampate nel PDF sono in `MAC_ED_CONDIZIONI` (macchine-esposizione-doc.js): da rivedere.
 - Il PDF per ora non viene salvato sul server: si apre / scarica / stampa dall'app.
+
+**Ritocchi conto esposizione / quaderno:**
+- Dalla finestra della macchina (quaderno) "Manda in conto esposizione" passa SEMPRE da un documento: "Nuovo documento" (con la macchina gia' dentro) oppure "Aggiungi al documento" aperto scelto dalla tendina.
+- Nel quaderno, per le macchine in esposizione, c'e' solo il nome del collaboratore (senza "c/o" e senza paese), abbreviato con il punto se lungo. Il nome completo e' nel suggerimento passandoci sopra.
+- "Nuovo collaboratore" e' in fondo all'elenco dei collaboratori.
+- Quaderno tutto in Roboto Mono (prima i nomi erano in corsivo Kalam e i titoli in Arial).

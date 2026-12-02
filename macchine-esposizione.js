@@ -39,6 +39,13 @@ function macEspOggi() {
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
+// v8.15.1: nel quaderno solo il nome del collaboratore (senza " - PAESE"), abbreviato se lungo
+function macEspNomeBreve(p) {
+    let nome = macEspNome(p);
+    const i = nome.lastIndexOf(' - ');
+    if (i > 0) nome = nome.slice(0, i);
+    return nome.length > 16 ? nome.slice(0, 15).trim() + '.' : nome;
+}
 function macEspDisponibili(articoloId) {
     return macPezzi.filter(p => p.stato === 'IN_CASA' && !p.cliente && !macInEsposizione(p) && (!articoloId || p.articolo_id === articoloId));
 }
@@ -173,13 +180,36 @@ function macEspRenderBox(p) {
             '</div></div>';
         return;
     }
+    // v8.15.1: si manda SEMPRE con un documento (nuovo, o aggiunta a un documento aperto)
+    const aperti = (typeof macEdPronto !== 'undefined' && macEdPronto) ? macEdDocs.filter(macEdApertoDoc) : [];
     box.innerHTML = '<div class="mac-esp-box"><strong>&#128993; Manda in conto esposizione</strong>' +
-        '<div class="mac-esp-form">' +
-            '<select id="mac-esp-coll">' + macEspOpzioniCollaboratori() + '</select>' +
-            '<input type="date" id="mac-esp-dal" value="' + macEspOggi() + '" max="' + macEspOggi() + '" title="Dal">' +
-            '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macEspMandaDaFinestra(' + p.id + ')">Manda</button>' +
-        '</div>' +
-        '<button type="button" class="mac-link" onclick="macEspNuovoCollaboratore(\'mac-esp-coll\')">&#10133; Nuovo collaboratore</button></div>';
+        (typeof macEdNuovo !== 'function' || !macEdPronto
+            ? '<p class="mac-aiuto">Esegui su Supabase <strong>supabase/esposizione-documenti.sql</strong> per i documenti di conto esposizione.</p>'
+            : '<div class="mac-esp-azioni">' +
+                '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macEspNuovoDocConPezzo(' + p.id + ')">&#128196; Nuovo documento</button>' +
+              '</div>' +
+              (aperti.length
+                ? '<div class="mac-esp-form"><select id="mac-esp-doc">' + aperti.map(d => '<option value="' + d.id + '">N. ' + macEdNumero(d) + ' - ' + macEsc(macEdNomeDest(d)) + '</option>').join('') + '</select>' +
+                  '<button type="button" class="btn-back mac-btn-piccolo" onclick="macEspAggiungiADoc(' + p.id + ')">&#10133; Aggiungi al documento</button></div>'
+                : '')) +
+        '</div>';
+}
+
+function macEspNuovoDocConPezzo(pezzoId) {
+    const p = macPezzi.find(x => x.id === pezzoId);
+    if (!p) return;
+    if (typeof macChiudiPezzo === 'function') macChiudiPezzo();
+    macEdNuovo();
+    if (macEdForm) macEdAggiungiPezzo(p);
+}
+
+function macEspAggiungiADoc(pezzoId) {
+    const p = macPezzi.find(x => x.id === pezzoId);
+    const sel = document.getElementById('mac-esp-doc');
+    if (!p || !sel || !sel.value) return;
+    if (typeof macChiudiPezzo === 'function') macChiudiPezzo();
+    macEdAggiungiRighe(Number(sel.value));
+    if (macEdForm) macEdAggiungiPezzo(p);
 }
 
 function macEspOpzioniCollaboratori() {
@@ -320,17 +350,16 @@ function macEspRender() {
         '<div class="mac-esp-tot"><span class="mac-quadro st-esposizione"></span><div><strong>' + inEsp.length + '</strong> macchine in conto esposizione' +
             ' &middot; valore <strong>' + macEuro(valore) + '</strong> <small>(gi&agrave; compreso nel valore di magazzino)</small></div></div>' +
         '<p class="mac-aiuto">Restano nostre e contano in magazzino, ma <strong>non sono disponibili</strong> alla vendita. ' +
-            'Quando il collaboratore ne vende una: <strong>Venduta</strong> (esce dal magazzino) e l\'app propone di mandargliene un\'altra uguale.</p>' +
+            'Si mandano con un <strong>documento</strong> (scadenza, DDT, PDF e firma). Quando il collaboratore ne vende una: <strong>Venduta</strong> &rarr; si fa l\'ordine cliente a suo nome, con il suo prezzo.</p>' +
         // v8.15.0: si manda in esposizione con un DOCUMENTO (scadenza, rif. DDT, PDF e firma)
         '<div class="mac-esp-form">' +
             '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macEdNuovo()">&#128196; Nuovo documento di conto esposizione</button>' +
         '</div>' +
-        '<button type="button" class="mac-link" onclick="macEspNuovoCollaboratore(null)">&#10133; Nuovo collaboratore</button>' +
     '</div>' +
     (typeof macEdHtmlElenco === 'function' ? macEdHtmlElenco() : '');
 
     if (!macCollaboratori.length) {
-        html += '<p class="mac-aiuto">Nessun collaboratore ancora: aggiungilo con <strong>&#10133; Nuovo collaboratore</strong>.</p>';
+        html += '<p class="mac-aiuto">Nessun collaboratore ancora: aggiungilo con <strong>&#10133; Nuovo collaboratore</strong>.</p>' + macEspHtmlNuovoColl();
         box.innerHTML = html;
         return;
     }
@@ -365,7 +394,12 @@ function macEspRender() {
             }).join('') : '<p class="mac-aiuto">Nessuna macchina in esposizione.</p>') +
         '</div>';
     });
-    box.innerHTML = html;
+    box.innerHTML = html + macEspHtmlNuovoColl();
+}
+
+// v8.15.1: "Nuovo collaboratore" in fondo all'elenco dei collaboratori
+function macEspHtmlNuovoColl() {
+    return '<div class="mac-esp-nuovo-coll"><button type="button" class="mac-link" onclick="macEspNuovoCollaboratore(null)">&#10133; Nuovo collaboratore</button></div>';
 }
 
 async function macEspMandaDaScheda() {

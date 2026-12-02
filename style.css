@@ -2283,3 +2283,19 @@ button, input, textarea, select, label, span, div, td, th, p, h1, h2, h3, h4 {
     .mfa-qr-box img { width: 170px; height: 170px; }
     .mfa-testo { font-size: 13px; margin: 6px 0 10px; }
 }
+
+
+/* v8.15.2: iPad / iPhone: i campi data non escono piu' dal loro spazio (si sovrapponevano al campo accanto) */
+input[type="date"],
+input[type="time"] {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+
+/* v8.15.2: la nuvoletta della versione non copre piu' i pulsanti sotto (es. le linguette del quaderno) */
+.version-badge {
+    opacity: 0.6;
+    pointer-events: none;
+}

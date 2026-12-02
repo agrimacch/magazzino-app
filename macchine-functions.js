@@ -1167,7 +1167,7 @@ function macSlotHtml(p) {
     return '<button type="button" class="mac-slot" data-pezzo="' + p.id + '" title="' + macEsc(titolo) + '">' +
         '<span class="mac-quadro ' + (espo ? 'st-esposizione' : st.classe) + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
         '<span class="mac-nome' + (disponibile || inArrivoLibera || daOrdinareMagazzino ? ' mac-nome-libera' : '') + (espo ? ' mac-nome-espo' : '') + '">' +
-            (espo ? 'c/o ' + macEsc(macEspNome(p)) : disponibile ? 'disponibile' : inArrivoLibera ? 'in arrivo' : daOrdinareMagazzino ? 'da ordinare' : macEsc(p.cliente || '')) +
+            (espo ? macEsc(macEspNomeBreve(p)) : disponibile ? 'disponibile' : inArrivoLibera ? 'in arrivo' : daOrdinareMagazzino ? 'da ordinare' : macEsc(p.cliente || '')) +
             (p.set_id ? '<span class="mac-tag-set">SET</span>' : '') +
             (p.matricola ? '<span class="mac-tag-matr" title="Matricola ' + macEsc(p.matricola) + '">&#35;</span>' : '') +
         '</span></button>';

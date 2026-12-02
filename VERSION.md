@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.7.1 - 2026-12-02 (PRODUZIONE)
+migliorie grafiche fase 1
+
 ## v8.7.0 - 2026-12-02 (PRODUZIONE)
 parte uno conto esposizione
 

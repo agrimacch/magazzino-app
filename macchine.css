@@ -451,7 +451,7 @@
     display: inline-block;
     background: var(--mac-evidenziatore);
     color: #111827;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: 'Roboto Mono', monospace;
     font-size: 15px;
     font-weight: 700;
     padding: 3px 14px 3px 6px;
@@ -470,7 +470,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: 'Roboto Mono', monospace;
     font-size: 14px;
     margin-bottom: 4px;
 }
@@ -559,8 +559,8 @@
     align-items: center;
     gap: 4px;
     padding: 0 6px;
-    font-family: 'Kalam', 'Comic Sans MS', cursive;
-    font-size: 17px;
+    font-family: 'Roboto Mono', monospace;   /* v8.15.1: Roboto Mono ovunque (prima Kalam) */
+    font-size: 14px;
     font-weight: 700;
     color: var(--mac-penna);
     white-space: nowrap;
@@ -860,7 +860,7 @@
     display: inline-flex;
     align-items: center;
     margin-right: 8px;
-    font-family: 'Kalam', cursive;
+    font-family: 'Roboto Mono', monospace;
     font-weight: 700;
     color: var(--mac-penna);
 }
@@ -2651,3 +2651,16 @@
     .mac-ed-dett-pulsanti button { width: 100%; }
     .mac-ed-annulla { margin-left: 0 !important; }
 }
+
+.mac-esp-nuovo-coll { margin: 4px 0 12px; }
+.mac-esp-nuovo-coll .mac-link { width: auto; }
+
+/* v8.15.2: iPad: Data / Scadenza / DDT si sovrapponevano (i campi data di Safari hanno una larghezza minima) */
+.mac-ed-griglia > div { min-width: 0; }
+.mac-ed-griglia input,
+.mac-ed-griglia input[type="date"] {
+    display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+    -webkit-appearance: none; appearance: none; min-height: 46px; text-align: left; background: white;
+}
+/* pulsanti in fondo fissi: ombra per far capire che sopra c'e' altro (es. la firma) */
+#mac-ed-modal .modal-buttons { box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.15); }
