@@ -1,6 +1,9 @@
 # Changelog App Magazzino
 
 ## v8.6.7 - 2026-12-02 (PRODUZIONE)
+migliorire report e pagato
+
+## v8.6.7 - 2026-12-02 (PRODUZIONE)
 ok collaboratori easy
 
 ## v8.6.6 - 2026-12-02 (PRODUZIONE)

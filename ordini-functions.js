@@ -3008,7 +3008,7 @@ function ordHtmlStampa(o, righeTotali) {
     const totaleRighe = righeTotali === 0 ? righe.length : Math.max(righeTotali || ORD_MIN_RIGHE_STAMPA, righe.length);
     for (let i = righe.length + (manuale ? 1 : 0); i < totaleRighe; i++) tabella += '<tr class="ordd-vuota"><td></td><td></td><td></td><td></td><td></td></tr>';
 
-    // righeTotali = 0: PDF su piu' pagine (ordd-lungo: il timbro PAGATO va sotto la tabella, non sopra le righe)
+    // righeTotali = 0: PDF su piu' pagine
     return '<div class="rpt-pagina ordd' + (righeTotali === 0 ? ' ordd-lungo' : '') + '">' +
         '<table class="rpt-testa"><tr>' +
             '<td class="rpt-testa-logo"><img src="' + aziendaLogo() + '" alt="" class="rpt-logo ordd-logo"></td>' +
@@ -3051,12 +3051,12 @@ function ordHtmlStampa(o, righeTotali) {
                     '<div class="ordd-firma-linea">Firma per accettazione</div></td>' +
             '</tr></table></td></tr></tbody>' : '') +
         '<tfoot>' + ordTotaliPdfHtml(o, casella(disponibile) + ' Disponibile &nbsp;&nbsp;&nbsp; ' + casella(daOrdinare) + ' Da ordinare') + '</tfoot></table>' +
-        (o.pagato ? '<div class="ordd-timbro-box">' + (ordTimbroPronto ? '<img src="' + ORD_TIMBRO_PAGATO + '" alt="PAGATO" class="ordd-timbro">'
-            : '<span class="ordd-timbro-testo">PAGATO</span>') + '</div>' : '') +
         '</div>' +
         '<p class="ordd-condizioni">' + ORD_CONDIZIONI + '</p>' +
         '<table class="ordd-firme"><tr>' +
-            '<td class="ordd-firme-sx"></td>' +
+            // v8.9.x: timbro PAGATO dritto in basso a sinistra, accanto alla firma (non piu' sopra le righe)
+            '<td class="ordd-firme-sx">' + (o.pagato ? '<div class="ordd-timbro-box">' + (ordTimbroPronto ? '<img src="' + ORD_TIMBRO_PAGATO + '" alt="PAGATO" class="ordd-timbro">'
+                : '<span class="ordd-timbro-testo">PAGATO</span>') + '</div>' : '') + '</td>' +
             '<td class="ordd-firma">' + (o.firma ? '<img src="' + o.firma + '" alt="Firma">' : '<div class="ordd-firma-vuota"></div>') +
                 '<div class="ordd-firma-linea">Firma per accettazione</div></td>' +
         '</tr></table>' +
@@ -3274,12 +3274,20 @@ async function pdfCreaDaHtml(html, opz) {
         const tagli = Array.from(el.querySelectorAll(opz.tagli || 'tr'))
             .map(x => x.getBoundingClientRect().bottom - base).sort((a, b) => a - b);
         const altezzaPaginaCss = altezzaMm * pxPerMm;
+        // ultimoBlocco: non si taglia sotto l'inizio dell'ultimo elemento indicato (resta insieme a quello che segue)
+        let limiteTaglio = Infinity;
+        if (opz.ultimoBlocco) {
+            const ult = Array.from(el.querySelectorAll(opz.ultimoBlocco)).pop();
+            if (ult) limiteTaglio = ult.getBoundingClientRect().top - base;
+        }
         let inizio = 0;
         let pagina = 0;
         while (inizio < cssH - 1) {
             let fine = Math.min(cssH, inizio + altezzaPaginaCss);
             if (fine < cssH) {
-                const buoni = tagli.filter(t => t > inizio + 40 && t <= fine);
+                let buoni = tagli.filter(t => t > inizio + 40 && t <= fine);
+                const primaUltimo = buoni.filter(t => t <= limiteTaglio + 1);
+                if (primaUltimo.length) buoni = primaUltimo;
                 if (buoni.length) fine = buoni[buoni.length - 1];
             }
             const fetta = document.createElement('canvas');
@@ -3297,9 +3305,9 @@ async function pdfCreaDaHtml(html, opz) {
         if (opz.numeriPagina && pagina > 1) {
             for (let i = 1; i <= pagina; i++) {
                 pdf.setPage(i);
-                pdf.setFontSize(7);
-                pdf.setTextColor(150);
-                pdf.text(i + ' / ' + pagina, 210 - m.dx, 297 - 5, { align: 'right' });
+                pdf.setFontSize(8);
+                pdf.setTextColor(110);
+                pdf.text('Pagina ' + i + ' di ' + pagina, 210 - m.dx, 297 - 5, { align: 'right' });
             }
         }
         return pdf;
@@ -3329,7 +3337,9 @@ async function ordCreaPdf(o, formato) {
         pdf = await pdfCreaDaHtml(ordHtmlStampa(o, 0), {
             margini: margini,
             tagli: 'tr, .ordd-condizioni',
-            numeriPagina: true
+            numeriPagina: true,
+            // v8.9.x: l'ultima pagina parte almeno dall'ultima riga dell'ordine (mai solo totali e firma)
+            ultimoBlocco: '.ordd-righe > tbody:first-of-type > tr:not(.ordd-manuale-riga):not(.ordd-vuota)'
         });
     } else {
         pdf = await pdfCreaDaHtml(ordHtmlStampa(o, ordRigheCheRiempiono(o)), { margini: margini, unaPagina: true });

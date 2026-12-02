@@ -407,6 +407,19 @@ async function macEasyAccoda(pezzi) {
     return messe;
 }
 
+// v8.9.x: report del carico con marca e descrizione completa (attrezzo + modello + note)
+function macArrDescr(a) {
+    if (!a) return 'ARTICOLO NON TROVATO';
+    return [a.attrezzo, a.modello, a.note].filter(Boolean).join(' ') || 'ARTICOLO';
+}
+function macArrMarca(a) {
+    return a && a.marchio ? a.marchio : '';
+}
+function macArrNomeHtml(a) {
+    if (!a) return '<em>Articolo non trovato</em>';
+    return (a.marchio ? '<span class="mac-marchio">' + macEsc(a.marchio) + '</span> ' : '') + '<strong>' + macEsc(macArrDescr(a)) + '</strong>';
+}
+
 // Inizio di un carico: da qui macCaricaPezzi annota cosa arriva e a chi
 function macArriviInizia() {
     macArrivi = { clienti: [], liberi: [] };
@@ -422,7 +435,7 @@ function macArriviMostra() {
     const gruppi = macArriviGruppi(a);
     const conDdt = gruppi.perDdt.some(d => d.ddt);
     const riga = x => '<tr><td>' + macEsc(x.pezzo.cliente || '') + (x.ordine ? ' <small>(' + x.ordine + ')</small>' : '') + '</td>' +
-        '<td>' + macNomeHtml(x.art) + (x.setArt ? ' <small>(' + macEsc(macNome(x.setArt)) + ')</small>' : '') + '</td>' +
+        '<td>' + macArrNomeHtml(x.art) + (x.setArt ? ' <small>(' + macEsc(macNome(x.setArt)) + ')</small>' : '') + '</td>' +
         '<td>' + macEsc(x.pezzo.matricola || '') + '</td>' + (conDdt ? '<td>' + macEsc(x.ddt || '') + '</td>' : '') + '</tr>';
     const tabella = (lista) => '<div class="table-container"><table class="listino-table mac-arr-tab"><thead><tr><th>Cliente</th><th>Macchina</th><th>Matricola</th>' +
         (conDdt ? '<th>DDT</th>' : '') + '</tr></thead><tbody>' + lista.map(riga).join('') + '</tbody></table></div>';
@@ -435,7 +448,7 @@ function macArriviMostra() {
         html += '<h4 class="mac-arr-titolo">&#10067; Per un cliente, montaggio non indicato nell\'ordine (' + gruppi.nonIndicato.length + ')</h4>' + tabella(gruppi.nonIndicato);
     }
     html += '<h4 class="mac-arr-titolo mac-arr-casa">&#127968; In casa, disponibili (' + gruppi.totLiberi + ')</h4>' +
-        (gruppi.liberi.length ? '<ul class="mac-arr-liberi">' + gruppi.liberi.map(x => '<li><strong>' + x.n + '</strong> ' + macNomeHtml(x.art) +
+        (gruppi.liberi.length ? '<ul class="mac-arr-liberi">' + gruppi.liberi.map(x => '<li><strong>' + x.n + '</strong> ' + macArrNomeHtml(x.art) +
             (x.matricole.length ? ' <small>matr. ' + x.matricole.map(macEsc).join(', ') + '</small>' : '') +
             (conDdt && x.ddt ? ' <small class="mac-arr-ddt">' + macEsc(x.ddt) + '</small>' : '') + '</li>').join('') + '</ul>'
             : '<p class="mac-aiuto">Nessuna: sono andate tutte ai clienti.</p>');
@@ -443,7 +456,7 @@ function macArriviMostra() {
         html += '<h4 class="mac-arr-titolo mac-arr-ddt-titolo">&#128196; Riepilogo per DDT</h4>' + gruppi.perDdt.map(d =>
             '<div class="mac-arr-ddt-blocco"><div class="mac-arr-ddt-testa"><strong>' + macEsc(d.ddt || 'Senza DDT') + '</strong> &middot; ' +
                 d.tot + (d.tot === 1 ? ' pezzo' : ' pezzi') + '</div>' +
-            '<ul class="mac-arr-liberi">' + d.voci.map(v => '<li><strong>' + v.n + '</strong> ' + macNomeHtml(v.art) +
+            '<ul class="mac-arr-liberi">' + d.voci.map(v => '<li><strong>' + v.n + '</strong> ' + macArrNomeHtml(v.art) +
                 (v.setArt ? ' <small>(' + macEsc(macNome(v.setArt)) + ')</small>' : '') +
                 (v.matricole.length ? ' <small>matr. ' + v.matricole.map(macEsc).join(', ') + '</small>' : '') +
                 (v.cliente ? ' <small>&#128100; ' + macEsc(v.cliente) + '</small>' : '') + '</li>').join('') + '</ul></div>'
@@ -504,23 +517,23 @@ function macArriviStampa() {
     const g = macArriviGruppi(a);
     const conDdt = g.perDdt.some(d => d.ddt);
     const righe = lista => lista.map(x => {
-        const r = [macEsc(x.pezzo.cliente || ''), x.ordine, macEsc(macNome(x.art)) + (x.setArt ? ' (' + macEsc(macNome(x.setArt)) + ')' : ''), macEsc(x.pezzo.matricola || '')];
+        const r = [macEsc(x.pezzo.cliente || ''), x.ordine, macEsc(macArrMarca(x.art)), macEsc(macArrDescr(x.art)) + (x.setArt ? ' (' + macEsc(macNome(x.setArt)) + ')' : ''), macEsc(x.pezzo.matricola || '')];
         if (conDdt) r.push(macEsc(x.ddt || ''));
         return r;
     });
     const col = conDdt
-        ? [{ t: 'Cliente', w: '24%' }, { t: 'Ordine' }, { t: 'Macchina', w: '34%' }, { t: 'Matricola' }, { t: 'DDT' }]
-        : [{ t: 'Cliente', w: '30%' }, { t: 'Ordine' }, { t: 'Macchina', w: '40%' }, { t: 'Matricola' }];
+        ? [{ t: 'Cliente', w: '20%' }, { t: 'Ordine' }, { t: 'Marca', w: '11%' }, { t: 'Macchina', w: '32%' }, { t: 'Matricola' }, { t: 'DDT' }]
+        : [{ t: 'Cliente', w: '24%' }, { t: 'Ordine' }, { t: 'Marca', w: '12%' }, { t: 'Macchina', w: '38%' }, { t: 'Matricola' }];
     const sezioni = [
         { titolo: 'Da montare (' + g.montare.length + ')', colonne: col, righe: righe(g.montare) },
         { titolo: 'Da tenere in scatola (' + g.scatola.length + ')', colonne: col, righe: righe(g.scatola) }
     ];
     if (g.nonIndicato.length) sezioni.push({ titolo: 'Per un cliente, montaggio non indicato (' + g.nonIndicato.length + ')', colonne: col, righe: righe(g.nonIndicato) });
     sezioni.push({ titolo: 'In casa, disponibili (' + g.totLiberi + ')',
-        colonne: conDdt ? [{ t: 'Pezzi', num: true }, { t: 'Macchina', w: '45%' }, { t: 'Matricole' }, { t: 'DDT' }]
-                        : [{ t: 'Pezzi', num: true }, { t: 'Macchina', w: '55%' }, { t: 'Matricole' }],
+        colonne: conDdt ? [{ t: 'Pezzi', num: true }, { t: 'Marca', w: '12%' }, { t: 'Macchina', w: '42%' }, { t: 'Matricole' }, { t: 'DDT' }]
+                        : [{ t: 'Pezzi', num: true }, { t: 'Marca', w: '12%' }, { t: 'Macchina', w: '50%' }, { t: 'Matricole' }],
         righe: g.liberi.map(x => {
-            const r = [x.n, macEsc(macNome(x.art)), x.matricole.map(macEsc).join(', ')];
+            const r = [x.n, macEsc(macArrMarca(x.art)), macEsc(macArrDescr(x.art)), x.matricole.map(macEsc).join(', ')];
             if (conDdt) r.push(macEsc(x.ddt || ''));
             return r;
         }) });
@@ -528,8 +541,8 @@ function macArriviStampa() {
     if (conDdt) {
         g.perDdt.forEach(d => sezioni.push({
             titolo: macEsc(d.ddt || 'Senza DDT') + ' (' + d.tot + (d.tot === 1 ? ' pezzo)' : ' pezzi)'),
-            colonne: [{ t: 'Pezzi', num: true }, { t: 'Macchina', w: '42%' }, { t: 'Matricole' }, { t: 'Cliente' }],
-            righe: d.voci.map(v => [v.n, macEsc(macNome(v.art)) + (v.setArt ? ' (' + macEsc(macNome(v.setArt)) + ')' : ''),
+            colonne: [{ t: 'Pezzi', num: true }, { t: 'Marca', w: '11%' }, { t: 'Macchina', w: '38%' }, { t: 'Matricole' }, { t: 'Cliente' }],
+            righe: d.voci.map(v => [v.n, macEsc(macArrMarca(v.art)), macEsc(macArrDescr(v.art)) + (v.setArt ? ' (' + macEsc(macNome(v.setArt)) + ')' : ''),
                 v.matricole.map(macEsc).join(', '), macEsc(v.cliente || '')])
         }));
     }
