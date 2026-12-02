@@ -33,6 +33,7 @@ async function macClCarica() {
         macClPronto = macCollaboratori.length === 0 || Object.prototype.hasOwnProperty.call(macCollaboratori[0], 'promo_fino');
         const puo = await supabaseClient.rpc('collab_puo_sconti');
         macClPuoSconti = !puo.error && !!puo.data;
+        await macClCaricaOrdini();   // Fase D
     } catch (err) {
         macClPronto = false;
         macClScontoBase = null;
@@ -105,6 +106,12 @@ function macClPrezzo(a, coll) {
     return macClTon(b.prezzo * (1 - sconto / 100));
 }
 
+// "PROMO fino al 30/11/2026" se la scadenza e' una data, altrimenti "PROMO - ULTIMO PZ"
+function macClTestoPromo(scadenza) {
+    if (!scadenza) return 'PROMO';
+    return listinoDataScadenza(scadenza) ? 'PROMO fino al ' + macEsc(scadenza) : 'PROMO &middot; ' + macEsc(scadenza);
+}
+
 function macClPercento(n) {
     return n === null || n === undefined || isNaN(n) ? '-' : String(Math.round(n * 100) / 100).replace('.', ',') + '%';
 }
@@ -160,6 +167,7 @@ function macClAvvisoSql() {
 }
 
 function macClDopo() {
+    if (typeof macEdAggiornaBadge === 'function') macEdAggiornaBadge();
     if ((macSessione('macchineTab') || '') === 'esposizione' && typeof macEspRender === 'function') macEspRender();
     if (!document.getElementById('mac-cl-modal').classList.contains('hidden')) macClRender();
 }
@@ -244,7 +252,7 @@ function macClRender() {
         return '<tr>' +
             '<td><span class="mac-picker-attrezzo">' + listinoVal(a.attrezzo) + '</span>' + macNomeHtml(a) + '</td>' +
             '<td class="mac-cl-n">' + listinoFormatEuro(p.prezzo) +
-                (p.promo ? '<br><span class="mac-cl-promo">PROMO' + (p.scadenza ? ' fino al ' + macEsc(p.scadenza) : '') + '</span>' : '') +
+                (p.promo ? '<br><span class="mac-cl-promo">' + macClTestoPromo(p.scadenza) + '</span>' : '') +
                 (p.promoFinita ? '<br><span class="mac-cl-finita">promo finita' + (p.promoFinita !== 'SI' ? ' il ' + macEsc(p.promoFinita) : '') + '</span>' : '') + '</td>' +
             '<td class="mac-cl-n"><strong>' + listinoFormatEuro(prezzo) + '</strong>' +
                 (b && b.mantenuta ? '<br><span class="mac-cl-promo">prezzo PROMO mantenuto</span>' : '') + '</td>' +
@@ -257,8 +265,8 @@ function macClRender() {
             (macClPromoMantenuta(coll) ? ' <strong>Promo mantenuta fino al ' + macClDataIt(macClPromoFinoDi(coll)) + '</strong>: per le promo finite paga ancora il prezzo promo meno lo sconto.' : '') +
             (articoli.length > MAC_CL_MAX_RIGHE ? ' A video i primi ' + MAC_CL_MAX_RIGHE + ': cerca o scegli il marchio per restringere (l&#39;Excel li ha tutti).' : '') + '</p>' +
         (articoli.length
-            ? '<div class="table-container"><table class="listino-table mac-cl-tab"><thead><tr>' +
-                '<th>Articolo</th><th class="mac-cl-n">Prezzo pubblico</th><th class="mac-cl-n">Collaboratore IVA compr.</th><th class="mac-cl-n">IVA escl.</th>' +
+            ? '<div class="mac-cl-tab-box"><table class="listino-table mac-cl-tab"><colgroup><col class="mac-cl-c-art"><col class="mac-cl-c-pr"><col class="mac-cl-c-pr"><col class="mac-cl-c-pr"></colgroup><thead><tr>' +
+                '<th>Articolo</th><th class="mac-cl-n">Prezzo al pubblico</th><th class="mac-cl-n">Collaboratore<br>IVA compresa</th><th class="mac-cl-n">Collaboratore<br>IVA esclusa</th>' +
               '</tr></thead><tbody>' + righe + '</tbody></table></div>'
             : '<p class="mac-aiuto">Nessun articolo.</p>');
 }
@@ -287,7 +295,7 @@ function macClExcel() {
     for (let r = 1; r < righe.length; r++) {
         [5, 8, 9].forEach(col => {
             const cella = ws[XLSX.utils.encode_cell({ r: r, c: col })];
-            if (cella && typeof cella.v === 'number') cella.z = '#,##0.00 [$€-410]';
+            if (cella && typeof cella.v === 'number') cella.z = '#,##0.00 [$\u20AC-410]';
         });
     }
     const wb = XLSX.utils.book_new();
@@ -306,5 +314,180 @@ document.addEventListener('DOMContentLoaded', () => {
     ['mac-cl-coll', 'mac-cl-marchio', 'mac-cl-promo'].forEach(id => document.getElementById(id).addEventListener('change', macClRender));
 });
 
+// ========================================
+// FASE D: LINK PERSONALE DEL COLLABORATORE + ORDINI DEI COLLABORATORI
+// ----------------------------------------
+// Pagina del collaboratore: collaboratore.html?c=CODICE (codice segreto, si crea / cambia / disattiva qui;
+// admin, FB e DZ). La pagina passa dalla funzione Supabase "collaboratori-portale" (supabase/collaboratori-portale.ts).
+// Ordini dei collaboratori: tabella collab_ordini (supabase/collaboratori-portale.sql). Arrivano su Telegram con
+// Conferma / Rifiuta (si puo' fare anche qui); confermato -> "Crea ordine cliente" (si apre il nuovo ordine gia' pieno).
+// ========================================
+let macClOrdini = [];
+let macClOrdiniPronto = false;
+let macClLinkPer = null;   // collaboratore della finestra del link
+
+async function macClCaricaOrdini() {
+    try {
+        const { data, error } = await supabaseClient.from('collab_ordini').select('*').order('created_at', { ascending: false }).limit(200);
+        if (error) throw error;
+        macClOrdini = data || [];
+        macClOrdiniPronto = true;
+    } catch (err) {
+        macClOrdini = [];
+        macClOrdiniPronto = false;
+        console.log('Ordini collaboratori non caricati (manca supabase/collaboratori-portale.sql?):', err.message || err);
+    }
+}
+
+function macClNuoviCodice() {
+    const a = new Uint8Array(24);
+    crypto.getRandomValues(a);
+    return Array.from(a, b => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[b % 57]).join('') +
+        Date.now().toString(36);
+}
+function macClUrlLink(token) {
+    return location.origin + '/collaboratore.html?c=' + encodeURIComponent(token);
+}
+
+// Pulsantino "link" nella scheda del collaboratore
+function macClHtmlLinkColl(c) {
+    if (!macClOrdiniPronto || !macClPuoSconti) return '';
+    return '<button type="button" class="mac-link" onclick="macClApriLink(' + c.id + ')" title="Pagina personale del collaboratore">&#128279; ' + (c.link_token ? 'link' : 'crea link') + '</button>';
+}
+
+function macClApriLink(collId) {
+    const c = macEspCollaboratore(collId);
+    if (!c) return;
+    macClLinkPer = c.id;
+    document.getElementById('mac-clk-titolo').innerHTML = '&#128279; Pagina di ' + macEsc(c.nome);
+    macClRenderLink();
+    document.getElementById('mac-clk-modal').classList.remove('hidden');
+}
+function macClChiudiLink() {
+    document.getElementById('mac-clk-modal').classList.add('hidden');
+}
+
+function macClRenderLink() {
+    const c = macEspCollaboratore(macClLinkPer);
+    const box = document.getElementById('mac-clk-corpo');
+    if (!c || !box) return;
+    if (!c.link_token) {
+        box.innerHTML = '<p class="mac-aiuto">Con il link personale il collaboratore vede il <strong>suo listino</strong> (prezzi al pubblico, i suoi prezzi e la disponibilit&agrave;), ' +
+            'le sue macchine in conto esposizione e i suoi ordini, e pu&ograve; <strong>mandarti un ordine</strong> (arriva su Telegram con Conferma / Rifiuta). ' +
+            'Non vede netti, altri clienti o altri collaboratori.</p>' +
+            '<div class="modal-buttons"><button type="button" class="btn-secondary" onclick="macClChiudiLink()">Chiudi</button>' +
+            '<button type="button" class="btn-primary" onclick="macClSalvaLink(true)">&#10133; Crea il link</button></div>';
+        return;
+    }
+    const url = macClUrlLink(c.link_token);
+    const wa = 'https://wa.me/?text=' + encodeURIComponent('Ciao, questo e\' il tuo link personale Agrimacch (listino e ordini): ' + url);
+    box.innerHTML = '<p class="mac-aiuto">Mandalo <strong>solo</strong> a ' + macEsc(c.nome) + ': chi ha il link vede i suoi prezzi e pu&ograve; ordinare a suo nome. ' +
+            'Sul telefono si pu&ograve; aggiungere alla schermata Home come un&#39;app.</p>' +
+        '<input type="text" id="mac-clk-url" readonly value="' + macEsc(url) + '" onclick="this.select()">' +
+        '<div class="mac-clk-az">' +
+            '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macClCopiaLink()">&#128203; Copia</button>' +
+            '<a class="btn-back mac-btn-piccolo" href="' + macEsc(wa) + '" target="_blank" rel="noopener">&#128172; WhatsApp</a>' +
+            '<a class="btn-back mac-btn-piccolo" href="' + macEsc(url) + '" target="_blank" rel="noopener">&#128065;&#65039; Apri</a>' +
+        '</div>' +
+        '<p class="mac-aiuto">Link finito in mani sbagliate o collaboratore che non lavora pi&ugrave; con voi: <strong>Nuovo link</strong> (il vecchio smette subito di funzionare) o <strong>Disattiva</strong>.</p>' +
+        '<div class="modal-buttons">' +
+            '<button type="button" class="btn-secondary" onclick="macClSalvaLink(false)">&#128683; Disattiva</button>' +
+            '<button type="button" class="btn-back" onclick="macClSalvaLink(true, true)">&#128260; Nuovo link</button>' +
+        '</div>';
+}
+
+async function macClSalvaLink(crea, rifai) {
+    const c = macEspCollaboratore(macClLinkPer);
+    if (!c) return;
+    if (!crea && !window.confirm('Disattivare il link di ' + c.nome + '?\n\nLa sua pagina smette subito di funzionare.')) return;
+    if (rifai && !window.confirm('Fare un link NUOVO per ' + c.nome + '?\n\nIl vecchio smette subito di funzionare: dovrai mandargli quello nuovo.')) return;
+    const token = crea ? macClNuoviCodice() : null;
+    const { error } = await supabaseClient.rpc('collab_imposta_link', { p_id: c.id, p_token: token });
+    if (error) { await showCustomAlert('Errore:<br>' + macEsc(error.message), 'Errore', '&#10060;'); return; }
+    c.link_token = token;
+    macClRenderLink();
+    macClDopo();
+}
+
+async function macClCopiaLink() {
+    const campo = document.getElementById('mac-clk-url');
+    if (!campo) return;
+    try {
+        await navigator.clipboard.writeText(campo.value);
+    } catch (e) {
+        campo.select();
+        try { document.execCommand('copy'); } catch (e2) { /* niente */ }
+    }
+    if (typeof cartToast === 'function') cartToast('&#128203; Link copiato');
+}
+
+// ---------- Ordini dei collaboratori (scheda Conto esposizione) ----------
+function macClHtmlOrdini() {
+    if (!macClOrdiniPronto) return '';
+    const daFare = macClOrdini.filter(o => o.stato === 'NUOVO' || (o.stato === 'CONFERMATO' && !o.ordine_id));
+    const altri = macClOrdini.filter(o => daFare.indexOf(o) === -1).slice(0, 30);
+    const voce = o => {
+        const c = macEspCollaboratore(o.collaboratore_id);
+        const st = o.stato === 'NUOVO' ? '<span class="mac-ed-st mac-ed-st-ordinare">DA CONFERMARE</span>'
+            : o.stato === 'CONFERMATO' ? (o.ordine_id ? '<span class="mac-ed-st mac-ed-st-venduta">ORDINE CLIENTE FATTO</span>' : '<span class="mac-ed-st mac-ed-st-esposta">CONFERMATO</span>')
+            : '<span class="mac-ed-st mac-ed-st-rientrata">RIFIUTATO</span>';
+        const righe = (o.righe || []).map(r => r.quantita + ' x ' + macEsc(r.descrizione) + ' <small>(' + listinoFormatEuro(r.prezzo) + ' cad., ' +
+            (r.disponibile ? 'disponibile' : 'da ordinare') + ')</small>').join('<br>');
+        const d = new Date(o.created_at);
+        return '<div class="mac-co-voce">' +
+            '<div class="mac-co-testa"><strong>N. ' + o.id + ' &middot; ' + macEsc(c ? c.nome : '-') + '</strong>' +
+                '<small>' + d.toLocaleDateString('it-IT') + ' ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) +
+                (o.gestito_da ? ' &middot; ' + (o.stato === 'RIFIUTATO' ? 'rifiutato' : 'confermato') + ' da ' + macEsc(o.gestito_da) : '') + '</small>' + st + '</div>' +
+            '<div class="mac-co-righe">' + righe + '</div>' +
+            '<div class="mac-co-tot">Totale <strong>' + listinoFormatEuro(o.totale) + '</strong> IVA compresa' + (o.note ? ' &middot; Note: ' + macEsc(o.note) : '') + '</div>' +
+            '<div class="mac-co-az">' +
+                (o.stato === 'NUOVO'
+                    ? '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macClGestisciOrdine(' + o.id + ', true)">&#9989; Conferma</button>' +
+                      '<button type="button" class="btn-back mac-btn-piccolo" onclick="macClGestisciOrdine(' + o.id + ', false)">&#10060; Rifiuta</button>' : '') +
+                (o.stato === 'CONFERMATO' && !o.ordine_id
+                    ? '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macClCreaOrdine(' + o.id + ')">&#129534; Crea ordine cliente</button>' : '') +
+            '</div></div>';
+    };
+    return '<div class="card mac-co-elenco"><h4 class="mac-ed-titolo">&#128722; Ordini dei collaboratori</h4>' +
+        (daFare.length ? daFare.map(voce).join('') : '<p class="mac-aiuto">Nessun ordine da gestire. I collaboratori ordinano dalla loro pagina (&#128279; link nella loro scheda).</p>') +
+        (altri.length ? '<details class="mac-ed-chiusi"><summary>Gestiti (' + altri.length + ')</summary>' + altri.map(voce).join('') + '</details>' : '') +
+    '</div>';
+}
+
+async function macClGestisciOrdine(id, conferma) {
+    const o = macClOrdini.find(x => x.id === id);
+    if (!o) return;
+    let motivo = null;
+    if (!conferma) {
+        motivo = window.prompt('Rifiutare l\'ordine N. ' + id + '?\nMotivo (lo vede il collaboratore, facoltativo):', '');
+        if (motivo === null) return;
+    } else if (!window.confirm('Confermare l\'ordine N. ' + id + '?')) return;
+    const agg = { stato: conferma ? 'CONFERMATO' : 'RIFIUTATO', gestito_at: new Date().toISOString(), gestito_da: macChi(macUtente()),
+        motivo: motivo ? (listinoPulisciTesto(motivo) || null) : null };
+    const { data, error } = await supabaseClient.from('collab_ordini').update(agg).eq('id', id).eq('stato', 'NUOVO').select('*');
+    if (error) { await showCustomAlert('Errore:<br>' + macEsc(error.message), 'Errore', '&#10060;'); return; }
+    if (!data || !data.length) {
+        await macClCaricaOrdini();
+        macClDopo();
+        await showCustomAlert('Questo ordine era gi&agrave; stato gestito (forse da Telegram).', 'Ordini collaboratori', '&#8505;&#65039;');
+        return;
+    }
+    Object.assign(o, data[0]);
+    macClDopo();
+    if (conferma && window.confirm('Ordine confermato. Creare subito l\'ordine cliente?')) macClCreaOrdine(id);
+}
+
+function macClCreaOrdine(id) {
+    const o = macClOrdini.find(x => x.id === id);
+    if (!o) return;
+    sessionStorage.setItem('ordEspVendita', JSON.stringify({
+        coll_id: o.collaboratore_id, co_id: o.id, note: o.note || '', pezzi: [], libere: [],
+        articoli: (o.righe || []).map(r => ({ articolo_id: r.articolo_id, quantita: r.quantita, prezzo: r.prezzo, descrizione: r.descrizione }))
+    }));
+    sessionStorage.setItem('ordiniTab', 'nuovo');
+    openSection('ordini-clienti');
+}
+
 window.macClChiudi = macClChiudi;
+window.macClChiudiLink = macClChiudiLink;
 window.macClChiudiSconti = macClChiudiSconti;

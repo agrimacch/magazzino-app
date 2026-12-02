@@ -358,7 +358,8 @@ function macEspRender() {
         '</div>' +
         (typeof macClHtmlTesta === 'function' ? macClHtmlTesta() : '') +   // v8.17.0: listino collaboratori e sconto standard
     '</div>' +
-    (typeof macEdHtmlElenco === 'function' ? macEdHtmlElenco() : '');
+    (typeof macEdHtmlElenco === 'function' ? macEdHtmlElenco() : '') +
+    (typeof macClHtmlOrdini === 'function' ? macClHtmlOrdini() : '');   // Fase D: ordini dei collaboratori
 
     if (!macCollaboratori.length) {
         html += '<p class="mac-aiuto">Nessun collaboratore ancora: aggiungilo con <strong>&#10133; Nuovo collaboratore</strong>.</p>' + macEspHtmlNuovoColl();
@@ -373,6 +374,7 @@ function macEspRender() {
                 '<span>' + lista.length + (lista.length === 1 ? ' macchina' : ' macchine') + (lista.length ? ' &middot; ' + macEuro(lista.reduce((t, p) => t + macEspNetto(p), 0)) : '') + '</span>' +
                 '<span class="mac-esp-coll-az">' +
                     (typeof macClHtmlScontoColl === 'function' ? macClHtmlScontoColl(c) : '') +
+                    (typeof macClHtmlLinkColl === 'function' ? macClHtmlLinkColl(c) : '') +
                     (c.easy_anagrafica_id ? '<small class="mac-esp-easy">EASY n. ' + c.easy_anagrafica_id + '</small>'
                         : c.easy_richiesta_id ? '<small class="mac-esp-easy">nuovo in EASY</small>'
                         : '<button type="button" class="mac-link" onclick="macEspRinomina(' + c.id + ')">&#9997;&#65039; nome</button>') +

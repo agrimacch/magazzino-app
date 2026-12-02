@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#6b8f4e">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Agrimacch - Area collaboratori</title>
+    <link rel="icon" href="favicon.png">
+    <link rel="apple-touch-icon" href="icon-180.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!--
+        AGRIDESK - PAGINA DEL COLLABORATORE (Fase D conto esposizione)
+        Si apre con il link personale: collaboratore.html?c=CODICE (lo crea l'app, Conto esposizione).
+        NON legge il database: chiede tutto alla funzione Supabase "collaboratori-portale", che con il codice
+        restituisce SOLO i dati di quel collaboratore (suo listino, sue macchine in esposizione, suoi ordini).
+    -->
+    <style>
+        :root { --verde: #6b8f4e; --verde-scuro: #4d6b36; --chiaro: #eef5e8; --grigio: #6b7280; --rosso: #b91c1c; --giallo: #fef9c3; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        body { font-family: 'Roboto Mono', monospace; background: #f3f7ef; color: #1f2937; font-size: 14px;
+            padding-bottom: env(safe-area-inset-bottom); }
+        button, input, select, textarea { font-family: inherit; font-size: 15px; }
+        .testa { background: white; border-bottom: 3px solid var(--verde); padding: 12px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+            position: sticky; top: 0; z-index: 20; }
+        .testa img { height: 34px; }
+        .testa .chi { flex: 1; min-width: 180px; }
+        .testa .chi strong { display: block; font-size: 15px; }
+        .testa .chi small { color: var(--grigio); }
+        .schede { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px 0; background: white; position: sticky; top: 61px; z-index: 19;
+            border-bottom: 1px solid #e5e7eb; -webkit-overflow-scrolling: touch; }
+        .schede button { border: none; background: none; padding: 10px 12px; border-bottom: 3px solid transparent; font-weight: 700; color: var(--grigio);
+            cursor: pointer; white-space: nowrap; }
+        .schede button.attiva { color: var(--verde-scuro); border-bottom-color: var(--verde); }
+        .conta { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--verde); color: white; font-size: 12px; margin-left: 4px; }
+        main { max-width: 1100px; margin: 0 auto; padding: 14px 12px 90px; }
+        .card { background: white; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+        .filtri { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; align-items: center; }
+        .filtri input[type="text"], .filtri select { width: 100%; padding: 10px; border: 2px solid #d9e6cf; border-radius: 8px; background: white; min-width: 0; font-size: 16px; }
+        .filtri label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+        .aiuto { color: var(--grigio); font-size: 12px; margin: 8px 0 0; line-height: 1.4; }
+        .art { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px 0; border-top: 1px solid #eef0eb; }
+        .art:first-child { border-top: none; }
+        .art .nome small { display: block; color: var(--grigio); font-size: 11px; text-transform: uppercase; }
+        .art .nome strong { font-size: 14px; }
+        .art .nome .note { color: var(--grigio); font-size: 12px; }
+        .prezzi { text-align: right; white-space: nowrap; }
+        .prezzi .suo { font-size: 16px; font-weight: 700; color: var(--verde-scuro); }
+        .prezzi small { display: block; color: var(--grigio); font-size: 11px; }
+        .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 6px; margin-top: 2px; }
+        .tag-promo { background: #fee2e2; color: var(--rosso); }
+        .tag-finita { background: #f3f4f6; color: var(--grigio); }
+        .tag-mantenuta { background: var(--giallo); color: #854d0e; }
+        .tag-disp { background: #dcfce7; color: #166534; }
+        .tag-ord { background: #fef3c7; color: #92400e; }
+        .riga-az { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .qta { display: inline-flex; align-items: center; border: 2px solid #d9e6cf; border-radius: 8px; overflow: hidden; }
+        .qta button { width: 38px; height: 36px; border: none; background: var(--chiaro); font-weight: 700; cursor: pointer; }
+        .qta input { width: 46px; height: 36px; border: none; text-align: center; font-size: 16px; }
+        .btn { border: none; border-radius: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; }
+        .btn-verde { background: var(--verde); color: white; }
+        .btn-chiaro { background: var(--chiaro); color: var(--verde-scuro); border: 2px solid var(--verde); }
+        .btn:disabled { opacity: 0.5; cursor: default; }
+        .nel-carrello { color: var(--verde-scuro); font-size: 12px; font-weight: 700; }
+        .tot { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; font-weight: 700; padding: 10px 0; border-top: 2px solid var(--verde); margin-top: 6px; }
+        .tot small { font-weight: 400; color: var(--grigio); font-size: 12px; }
+        textarea { width: 100%; padding: 10px; border: 2px solid #d9e6cf; border-radius: 8px; min-height: 70px; font-size: 16px; }
+        .stato { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+        .st-NUOVO { background: #e0f2fe; color: #075985; }
+        .st-CONFERMATO { background: #dcfce7; color: #166534; }
+        .st-RIFIUTATO { background: #fee2e2; color: var(--rosso); }
+        .doc-testa { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+        .scaduto { color: var(--rosso); font-weight: 700; }
+        .vuoto { color: var(--grigio); text-align: center; padding: 20px 8px; }
+        .barra { position: fixed; left: 0; right: 0; bottom: 0; background: white; border-top: 2px solid var(--verde); padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+            display: flex; justify-content: space-between; align-items: center; gap: 10px; z-index: 30; }
+        .barra.nascosta { display: none; }
+        .messaggio { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: #1f2937; color: white; padding: 10px 16px; border-radius: 10px;
+            z-index: 40; max-width: 90vw; display: none; }
+        .errore { background: #fee2e2; color: var(--rosso); padding: 12px; border-radius: 10px; }
+        .altro { text-align: center; margin-top: 10px; }
+        @media (min-width: 760px) {
+            .art { grid-template-columns: 1fr 170px 170px; align-items: center; }
+            .riga-az { grid-column: auto; justify-content: flex-end; }
+        }
+    </style>
+</head>
+<body>
+    <div class="testa">
+        <img src="logo.png" alt="Agrimacch">
+        <div class="chi"><strong id="nome">Area collaboratori</strong><small id="sotto">&#8987; Caricamento...</small></div>
+    </div>
+    <nav class="schede" id="schede">
+        <button type="button" data-scheda="listino" class="attiva">&#128182; Listino</button>
+        <button type="button" data-scheda="ordine">&#128722; Il mio ordine<span class="conta" id="conta-carrello" hidden>0</span></button>
+        <button type="button" data-scheda="esposizione">&#128993; Conto esposizione</button>
+        <button type="button" data-scheda="ordini">&#128203; I miei ordini</button>
+    </nav>
+    <main id="contenuto"></main>
+    <div class="barra nascosta" id="barra">
+        <span id="barra-testo"></span>
+        <button type="button" class="btn btn-verde" onclick="vai('ordine')">Vai all'ordine &#10132;</button>
+    </div>
+    <div class="messaggio" id="messaggio"></div>
+
+<script>
+'use strict';
+const FUNZIONE = 'https://uiypndhemhgljceylqzl.supabase.co/functions/v1/collaboratori-portale';
+const CHIAVE_PUBBLICA = 'sb_publishable_OVFwbbEr_x9ElXSwu7tNcQ_5qtiUwjE';
+const IVA = 1.22;
+const MAX_A_VIDEO = 150;
+
+const codice = new URLSearchParams(location.search).get('c') || '';
+let D = null;                 // dati dal server
+let scheda = 'listino';
+let carrello = {};            // articolo_id -> quantita
+let mostrati = MAX_A_VIDEO;
+
+// ---------- Aiuti ----------
+function esc(v) {
+    return String(v === null || v === undefined ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function euro(n) {
+    return '&#8364;&nbsp;' + Number(n || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function dataIt(iso) {
+    const p = String(iso || '').slice(0, 10).split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : esc(iso);
+}
+function dataPromo(testo) {   // "30/11/2026" -> true se e' una data
+    return /\b\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4}|\d{2})\b/.test(String(testo || ''));
+}
+function messaggio(testo, ms) {
+    const m = document.getElementById('messaggio');
+    m.innerHTML = testo;
+    m.style.display = 'block';
+    clearTimeout(messaggio.t);
+    messaggio.t = setTimeout(() => { m.style.display = 'none'; }, ms || 2500);
+}
+function chiaveCarrello() { return 'agrimacch-carrello-' + codice.slice(0, 12); }
+function salvaCarrello() { try { localStorage.setItem(chiaveCarrello(), JSON.stringify(carrello)); } catch (e) { /* niente */ } }
+function leggiCarrello() { try { carrello = JSON.parse(localStorage.getItem(chiaveCarrello()) || '{}') || {}; } catch (e) { carrello = {}; } }
+function articolo(id) { return D ? D.listino.find(a => a.id === Number(id)) : null; }
+
+async function chiama(dati) {
+    const res = await fetch(FUNZIONE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: CHIAVE_PUBBLICA },
+        body: JSON.stringify(Object.assign({ c: codice }, dati))
+    });
+    let j = {};
+    try { j = await res.json(); } catch (e) { j = { ok: false, errore: 'Risposta non valida dal server' }; }
+    if (!j.ok) { const err = new Error(j.errore || 'Errore'); err.link = j.link === false; throw err; }
+    return j;
+}
+
+// ---------- Caricamento ----------
+async function carica() {
+    if (!codice) { errorePagina('Link incompleto: apri il link che ti ha mandato Agrimacch.'); return; }
+    try {
+        D = await chiama({ azione: 'dati' });
+    } catch (err) {
+        errorePagina(esc(err.message));
+        return;
+    }
+    // carrello: tolgo gli articoli non piu' nel listino
+    Object.keys(carrello).forEach(id => { if (!articolo(id)) delete carrello[id]; });
+    salvaCarrello();
+    document.getElementById('nome').textContent = D.nome;
+    document.getElementById('sotto').innerHTML = D.sconto !== null && D.sconto !== undefined
+        ? 'Il tuo sconto: <strong>' + String(D.sconto).replace('.', ',') + '%</strong>' +
+          (D.promo_mantenuta_fino ? ' &middot; prezzi promo mantenuti fino al <strong>' + dataIt(D.promo_mantenuta_fino) + '</strong>' : '')
+        : 'Listino non ancora pronto';
+    disegna();
+}
+
+function errorePagina(testo) {
+    document.getElementById('sotto').textContent = '';
+    document.getElementById('schede').style.display = 'none';
+    document.getElementById('contenuto').innerHTML = '<div class="card errore">&#9888;&#65039; ' + testo + '</div>';
+}
+
+function vai(s) {
+    scheda = s;
+    document.querySelectorAll('#schede button').forEach(b => b.classList.toggle('attiva', b.dataset.scheda === s));
+    disegna();
+    window.scrollTo(0, 0);
+}
+
+function disegna() {
+    if (!D) return;
+    aggiornaConta();
+    const box = document.getElementById('contenuto');
+    if (scheda === 'listino') box.innerHTML = htmlListino();
+    else if (scheda === 'ordine') box.innerHTML = htmlOrdine();
+    else if (scheda === 'esposizione') box.innerHTML = htmlEsposizione();
+    else box.innerHTML = htmlOrdini();
+    if (scheda === 'listino') { collegaFiltri(); disegnaArticoli(); }
+}
+
+function aggiornaConta() {
+    const n = Object.values(carrello).reduce((t, q) => t + q, 0);
+    const c = document.getElementById('conta-carrello');
+    c.hidden = !n;
+    c.textContent = n;
+    const barra = document.getElementById('barra');
+    barra.classList.toggle('nascosta', !n || scheda === 'ordine');
+    document.getElementById('barra-testo').innerHTML = n ? n + (n === 1 ? ' pezzo' : ' pezzi') + ' &middot; ' + euro(totaleCarrello()) : '';
+}
+
+// ---------- Listino ----------
+const filtri = { cerca: '', marchio: '', promo: false, disp: false };
+
+function htmlListino() {
+    if (!D.listino.length) return '<div class="card vuoto">Il listino non &egrave; ancora pronto: contatta Agrimacch.</div>';
+    const marchi = Array.from(new Set(D.listino.map(a => a.marchio).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'it'));
+    return '<div class="card"><div class="filtri">' +
+            '<input type="text" id="f-cerca" placeholder="&#128269; Cerca modello, attrezzo, codice..." value="' + esc(filtri.cerca) + '" autocomplete="off">' +
+            '<select id="f-marchio"><option value="">Tutti i marchi</option>' + marchi.map(m => '<option' + (m === filtri.marchio ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select>' +
+            '<label><input type="checkbox" id="f-promo"' + (filtri.promo ? ' checked' : '') + '> solo in promo</label>' +
+            '<label><input type="checkbox" id="f-disp"' + (filtri.disp ? ' checked' : '') + '> solo disponibili</label>' +
+        '</div>' +
+        '<p class="aiuto">Prezzi <strong>IVA compresa</strong> (sotto anche IVA esclusa). <strong>Disponibile</strong> = in casa ora; <strong>da ordinare</strong> = la ordiniamo noi al fornitore.</p></div>' +
+        '<div class="card" id="articoli"></div>';
+}
+
+function collegaFiltri() {
+    const c = document.getElementById('f-cerca');
+    if (!c) return;
+    let t = null;
+    c.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { filtri.cerca = c.value; mostrati = MAX_A_VIDEO; disegnaArticoli(); }, 200); });
+    document.getElementById('f-marchio').addEventListener('change', e => { filtri.marchio = e.target.value; mostrati = MAX_A_VIDEO; disegnaArticoli(); });
+    document.getElementById('f-promo').addEventListener('change', e => { filtri.promo = e.target.checked; mostrati = MAX_A_VIDEO; disegnaArticoli(); });
+    document.getElementById('f-disp').addEventListener('change', e => { filtri.disp = e.target.checked; mostrati = MAX_A_VIDEO; disegnaArticoli(); });
+}
+
+function normalizza(t) { return String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+
+function articoliFiltrati() {
+    const parole = normalizza(filtri.cerca).split(/\s+/).filter(Boolean);
+    return D.listino.filter(a => {
+        if (filtri.marchio && a.marchio !== filtri.marchio) return false;
+        if (filtri.promo && !a.promo && a.prezzo_da !== 'PROMO_MANTENUTA') return false;
+        if (filtri.disp && !a.disponibile) return false;
+        if (!parole.length) return true;
+        const testo = normalizza([a.attrezzo, a.marchio, a.modello, a.note, a.codice].join(' '));
+        return parole.every(p => testo.indexOf(p) !== -1);
+    }).sort((x, y) => (x.marchio || '').localeCompare(y.marchio || '', 'it') || (x.attrezzo || '').localeCompare(y.attrezzo || '', 'it') ||
+        (x.modello || '').localeCompare(y.modello || '', 'it', { numeric: true }));
+}
+
+function htmlPubblico(a) {
+    let tag = '';
+    if (a.promo) tag = '<span class="tag tag-promo">' + (a.promo_testo ? (dataPromo(a.promo_testo) ? 'PROMO fino al ' : 'PROMO &middot; ') + esc(a.promo_testo) : 'PROMO') + '</span>';
+    else if (a.promo_finita) tag = '<span class="tag tag-finita">promo finita' + (dataPromo(a.promo_finita) ? ' il ' + esc(a.promo_finita) : '') + '</span>';
+    return '<small>al pubblico ' + euro(a.pubblico) + '</small>' + tag;
+}
+
+function htmlArticolo(a) {
+    const nel = carrello[a.id] || 0;
+    return '<div class="art">' +
+        '<div class="nome"><small>' + esc(a.attrezzo) + '</small><strong>' + esc(a.marchio) + ' ' + esc(a.modello) + '</strong>' +
+            (a.note ? ' <span class="note">' + esc(a.note) + '</span>' : '') +
+            '<div><span class="tag ' + (a.disponibile ? 'tag-disp">disponibile' : 'tag-ord">da ordinare') + '</span></div></div>' +
+        '<div class="prezzi"><div class="suo">' + euro(a.prezzo) + '</div><small>' + euro(a.prezzo_iva_esclusa) + ' + IVA</small>' +
+            (a.prezzo_da === 'PROMO_MANTENUTA' ? '<span class="tag tag-mantenuta">prezzo promo mantenuto</span>' : '') +
+            htmlPubblico(a) + '</div>' +
+        '<div class="riga-az">' +
+            '<span class="qta"><button type="button" onclick="cambiaQta(' + a.id + ',-1)">&minus;</button>' +
+            '<input type="number" inputmode="numeric" min="1" max="99" id="q-' + a.id + '" value="1">' +
+            '<button type="button" onclick="cambiaQta(' + a.id + ',1)">+</button></span>' +
+            '<button type="button" class="btn btn-chiaro" onclick="aggiungi(' + a.id + ')">&#10133; Aggiungi</button>' +
+            (nel ? '<span class="nel-carrello">&#10004; ' + nel + ' nell\'ordine</span>' : '') +
+        '</div></div>';
+}
+
+function disegnaArticoli() {
+    const box = document.getElementById('articoli');
+    if (!box) return;
+    const lista = articoliFiltrati();
+    box.innerHTML = lista.length
+        ? '<p class="aiuto" style="margin-top:0">' + lista.length + ' articoli</p>' + lista.slice(0, mostrati).map(htmlArticolo).join('') +
+          (lista.length > mostrati ? '<div class="altro"><button type="button" class="btn btn-chiaro" onclick="mostrati += ' + MAX_A_VIDEO + '; disegnaArticoli()">Mostra altri (' + (lista.length - mostrati) + ')</button></div>' : '')
+        : '<div class="vuoto">Nessun articolo.</div>';
+}
+
+function cambiaQta(id, d) {
+    const i = document.getElementById('q-' + id);
+    if (!i) return;
+    i.value = Math.min(99, Math.max(1, (parseInt(i.value, 10) || 1) + d));
+}
+
+function aggiungi(id) {
+    const i = document.getElementById('q-' + id);
+    const q = Math.min(99, Math.max(1, parseInt(i && i.value, 10) || 1));
+    carrello[id] = Math.min(99, (carrello[id] || 0) + q);
+    salvaCarrello();
+    const a = articolo(id);
+    messaggio('&#10004; ' + q + ' x ' + esc(a ? a.marchio + ' ' + a.modello : '') + ' nell\'ordine');
+    disegnaArticoli();
+    aggiornaConta();
+}
+
+// ---------- Ordine (carrello) ----------
+function totaleCarrello() {
+    return Object.keys(carrello).reduce((t, id) => { const a = articolo(id); return t + (a ? a.prezzo * carrello[id] : 0); }, 0);
+}
+
+function htmlOrdine() {
+    const ids = Object.keys(carrello).filter(id => articolo(id));
+    if (!ids.length) return '<div class="card vuoto">Il tuo ordine &egrave; vuoto: scegli gli articoli dal <a href="#" onclick="vai(\'listino\');return false;">listino</a>.</div>';
+    const tot = Math.round(totaleCarrello() * 100) / 100;
+    return '<div class="card">' + ids.map(id => {
+            const a = articolo(id);
+            return '<div class="art">' +
+                '<div class="nome"><small>' + esc(a.attrezzo) + '</small><strong>' + esc(a.marchio) + ' ' + esc(a.modello) + '</strong>' +
+                    (a.note ? ' <span class="note">' + esc(a.note) + '</span>' : '') +
+                    '<div><span class="tag ' + (a.disponibile ? 'tag-disp">disponibile' : 'tag-ord">da ordinare') + '</span></div></div>' +
+                '<div class="prezzi"><div class="suo">' + euro(a.prezzo * carrello[id]) + '</div><small>' + euro(a.prezzo) + ' cad.</small></div>' +
+                '<div class="riga-az">' +
+                    '<span class="qta"><button type="button" onclick="qtaOrdine(' + id + ',-1)">&minus;</button>' +
+                    '<input type="number" inputmode="numeric" min="1" max="99" value="' + carrello[id] + '" onchange="qtaOrdineScritta(' + id + ', this.value)">' +
+                    '<button type="button" onclick="qtaOrdine(' + id + ',1)">+</button></span>' +
+                    '<button type="button" class="btn btn-chiaro" onclick="togli(' + id + ')">Togli</button>' +
+                '</div></div>';
+        }).join('') +
+        '<div class="tot"><span>Totale</span><span>' + euro(tot) + ' <small>IVA compresa (' + euro(tot / IVA) + ' + IVA)</small></span></div>' +
+        '<label for="note-ordine" class="aiuto" style="display:block;margin:10px 0 4px">Note per Agrimacch (facoltative)</label>' +
+        '<textarea id="note-ordine" maxlength="500" placeholder="es. consegna, cliente finale, urgenza..."></textarea>' +
+        '<p class="aiuto">L\'ordine arriva ad Agrimacch: quando lo conferma lo vedi in <strong>I miei ordini</strong>. Prezzi e disponibilit&agrave; sono quelli di oggi.</p>' +
+        '<button type="button" class="btn btn-verde" style="width:100%;margin-top:8px" id="invia" onclick="invia()">&#128228; Invia l\'ordine</button>' +
+    '</div>';
+}
+
+function qtaOrdine(id, d) {
+    carrello[id] = Math.min(99, Math.max(1, (carrello[id] || 1) + d));
+    salvaCarrello();
+    disegna();
+}
+function qtaOrdineScritta(id, v) {
+    carrello[id] = Math.min(99, Math.max(1, parseInt(v, 10) || 1));
+    salvaCarrello();
+    disegna();
+}
+function togli(id) {
+    delete carrello[id];
+    salvaCarrello();
+    disegna();
+}
+
+async function invia() {
+    const ids = Object.keys(carrello).filter(id => articolo(id));
+    if (!ids.length) return;
+    if (!window.confirm('Inviare l\'ordine ad Agrimacch?')) return;
+    const btn = document.getElementById('invia');
+    btn.disabled = true;
+    btn.textContent = 'Invio in corso...';
+    try {
+        const r = await chiama({ azione: 'ordina', righe: ids.map(id => ({ articolo_id: Number(id), quantita: carrello[id] })),
+            note: (document.getElementById('note-ordine') || {}).value || '' });
+        carrello = {};
+        salvaCarrello();
+        messaggio('&#9989; Ordine N. ' + r.id + ' inviato. Ti avvisiamo qui quando &egrave; confermato.', 4000);
+        await carica();
+        vai('ordini');
+    } catch (err) {
+        btn.disabled = false;
+        btn.innerHTML = '&#128228; Invia l\'ordine';
+        messaggio('&#10060; ' + esc(err.message), 5000);
+    }
+}
+
+// ---------- Conto esposizione ----------
+function htmlEsposizione() {
+    if (!D.esposizione.length) return '<div class="card vuoto">Nessuna macchina in conto esposizione.</div>';
+    return D.esposizione.map(d => {
+        const scaduto = d.scadenza && d.scadenza < D.oggi;
+        return '<div class="card"><div class="doc-testa"><strong>Documento N. ' + esc(d.numero) + '</strong>' +
+            '<span' + (scaduto ? ' class="scaduto"' : '') + '>' + (d.scadenza ? (scaduto ? '&#9888;&#65039; scaduto il ' : 'scadenza ') + dataIt(d.scadenza) : '') + '</span></div>' +
+            '<p class="aiuto" style="margin-top:0">del ' + dataIt(d.data) + (d.ddt ? ' &middot; DDT ' + esc(d.ddt) : '') + '</p>' +
+            d.righe.map(r => '<div class="art" style="grid-template-columns:1fr auto"><div class="nome"><strong>' + esc(r.descrizione) + '</strong>' +
+                (r.matricola ? '<small>matr. ' + esc(r.matricola) + '</small>' : '') + (r.quantita > 1 ? '<small>q.t&agrave; ' + r.quantita + '</small>' : '') + '</div>' +
+                '<div><span class="tag ' + (r.stato === 'ESPOSTA' ? 'tag-disp">presso di te' : 'tag-ord">in arrivo') + '</span></div></div>').join('') +
+        '</div>';
+    }).join('') + '<p class="aiuto">Hai venduto una macchina in esposizione? Avvisa Agrimacch: la fatturiamo al tuo prezzo.</p>';
+}
+
+// ---------- I miei ordini ----------
+function htmlOrdini() {
+    if (!D.ordini.length) return '<div class="card vuoto">Nessun ordine ancora.</div>';
+    const st = { NUOVO: 'in attesa di conferma', CONFERMATO: 'confermato', RIFIUTATO: 'non accettato' };
+    return D.ordini.map(o => '<div class="card"><div class="doc-testa"><strong>Ordine N. ' + o.id + '</strong>' +
+            '<span class="stato st-' + esc(o.stato) + '">' + (st[o.stato] || esc(o.stato)) + '</span></div>' +
+            '<p class="aiuto" style="margin-top:0">del ' + dataIt(o.created_at) + (o.motivo ? ' &middot; ' + esc(o.motivo) : '') + '</p>' +
+            (o.righe || []).map(r => '<div class="art" style="grid-template-columns:1fr auto"><div class="nome"><strong>' + r.quantita + ' x ' + esc(r.descrizione) + '</strong></div>' +
+                '<div class="prezzi">' + euro(r.prezzo * r.quantita) + '</div></div>').join('') +
+            '<div class="tot"><span>Totale</span><span>' + euro(o.totale) + ' <small>IVA compresa</small></span></div>' +
+            (o.note ? '<p class="aiuto">Note: ' + esc(o.note) + '</p>' : '') +
+        '</div>').join('');
+}
+
+// ---------- Avvio ----------
+document.getElementById('schede').addEventListener('click', e => {
+    const b = e.target.closest('[data-scheda]');
+    if (b) vai(b.dataset.scheda);
+});
+// Tornando sulla pagina (es. dopo qualche ora) si ricaricano prezzi, disponibilita' e stato degli ordini
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && D && Date.now() - (carica.ultima || 0) > 5 * 60000) { carica.ultima = Date.now(); carica(); }
+});
+leggiCarrello();
+carica.ultima = Date.now();
+carica();
+</script>
+</body>
+</html>

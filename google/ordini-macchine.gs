@@ -24,6 +24,7 @@ const CHIAVE = 'INCOLLA_QUI_LA_CHIAVE';
 const ORA_PROMEMORIA = 19;
 const ESPOSIZIONE_URL = 'https://uiypndhemhgljceylqzl.supabase.co/functions/v1/promemoria-esposizione';
 const ORA_ESPOSIZIONE = 8;
+const COLLABORATORI_URL = 'https://uiypndhemhgljceylqzl.supabase.co/functions/v1/collaboratori-portale';
 const FUSO = 'Europe/Rome';
 
 // Attivatore: ogni 5 minuti controlla se e' ora di mandare i promemoria (ognuno una volta al giorno)
@@ -113,4 +114,16 @@ function diagnosiEsposizione() {
 // 6. Manda SUBITO la situazione completa (scaduti e in scadenza entro 7 giorni), per prova
 function provaEsposizione() {
   chiamaFunzione({ azione: 'promemoria', oggi: Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), tutti: true }, ESPOSIZIONE_URL);
+}
+
+// ---------- Pagina dei collaboratori (Fase D) ----------
+// 7. Controlla secrets, gruppo, pulsanti Telegram e database della funzione "collaboratori-portale"
+function diagnosiCollaboratori() {
+  chiamaFunzione({ azione: 'diagnosi' }, COLLABORATORI_URL);
+}
+
+// 8. Collega i pulsanti Conferma / Rifiuta degli ordini dei collaboratori (una volta sola;
+//    prima crea su Supabase il secret COLLAB_WEBHOOK_SECRET)
+function collegaTelegramCollaboratori() {
+  chiamaFunzione({ azione: 'collega_telegram' }, COLLABORATORI_URL);
 }

@@ -115,11 +115,16 @@ function macEdAggiornaBadge() {
     let b = tab.querySelector('.mac-ed-badge');
     const lista = macEdPronto ? macEdInScadenza() : [];
     const scaduti = lista.filter(d => macEdGiorniAllaScadenza(d) < 0).length;
-    if (!lista.length) { if (b) b.remove(); return; }
+    // Fase D: anche gli ordini dei collaboratori da gestire (da confermare o senza ordine cliente)
+    const ordini = typeof macClOrdini !== 'undefined' ? macClOrdini.filter(o => o.stato === 'NUOVO' || (o.stato === 'CONFERMATO' && !o.ordine_id)).length : 0;
+    const tot = lista.length + ordini;
+    if (!tot) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement('span'); tab.appendChild(b); }
-    b.className = 'mac-ed-badge' + (scaduti ? ' mac-ed-badge-rosso' : '');
-    b.textContent = String(lista.length);
-    b.title = (scaduti ? scaduti + ' scadut' + (scaduti === 1 ? 'o' : 'i') + ', ' : '') + (lista.length - scaduti) + ' in scadenza entro 7 giorni';
+    b.className = 'mac-ed-badge' + (scaduti || ordini ? ' mac-ed-badge-rosso' : '');
+    b.textContent = String(tot);
+    b.title = [scaduti ? scaduti + (scaduti === 1 ? ' documento scaduto' : ' documenti scaduti') : '',
+        lista.length - scaduti ? (lista.length - scaduti) + ' in scadenza entro 7 giorni' : '',
+        ordini ? ordini + (ordini === 1 ? ' ordine collaboratore da gestire' : ' ordini collaboratori da gestire') : ''].filter(Boolean).join(', ');
 }
 function macEdHtmlAvvisoScadenze() {
     const lista = macEdInScadenza();
@@ -710,7 +715,7 @@ async function macEdVenditaUsa() {
     }
     ordNuovoModulo();
     ordEspPermessi = new Set(v.pezzi || []);
-    macEdVenditaInCorso = { doc_id: v.doc_id, libere: (v.libere || []).map(x => x.id) };
+    macEdVenditaInCorso = { doc_id: v.doc_id, libere: (v.libere || []).map(x => x.id), co_id: v.co_id || null };
     for (const id of v.pezzi || []) {
         const p = macPezzi.find(x => x.id === id);
         if (p && macInEsposizione(p)) await ordAggiungiPezzo(p);
@@ -719,12 +724,25 @@ async function macEdVenditaUsa() {
         ordFormRighe.push({ articolo_id: null, descrizione: x.descrizione || '', codice: '', quantita: x.quantita || 1, prezzo_totale: null,
             disponibilita: 'LIBERA', prezzoManuale: true, unitario: null });
     });
+    // Fase D: ordine mandato dal collaboratore dalla sua pagina (articoli con il prezzo gia' confermato)
+    const nonTrovati = [];
+    (v.articoli || []).forEach(x => {
+        const a = macArticolo(x.articolo_id);
+        if (!a) { nonTrovati.push(x.descrizione || ('articolo ' + x.articolo_id)); return; }
+        ordAggiungiArticolo(a);
+        const r = ordFormRighe[ordFormRighe.length - 1];
+        r.quantita = x.quantita || 1;
+        r.prezzo_totale = Math.round((Number(x.prezzo) || 0) * r.quantita * 100) / 100;
+        r.prezzoManuale = true;
+        r.prezzoFissoCollab = true;
+        if (typeof ordDisponibilitaProposta === 'function') r.disponibilita = ordDisponibilitaProposta(r);
+    });
     const c = v.coll_id ? macEspCollaboratore(v.coll_id) : null;
     // Fase C: prezzo del collaboratore (listino meno il suo sconto)
-    let conPrezzo = 0;
+    let conPrezzo = (v.articoli || []).length;
     if (typeof macClPrezzo === 'function') {
         ordFormRighe.forEach(r => {
-            if (!r.articolo_id) return;
+            if (!r.articolo_id || r.prezzoFissoCollab) return;
             const unit = macClPrezzo(macArticolo(r.articolo_id), c);
             if (unit === null) return;
             r.prezzo_totale = Math.round(unit * (r.quantita || 1) * 100) / 100;
@@ -740,9 +758,17 @@ async function macEdVenditaUsa() {
     }
     const d = v.doc_id ? macEdDoc(v.doc_id) : null;
     const note = document.getElementById('ord-note');
-    if (note && !note.value) note.value = 'DA CONTO ESPOSIZIONE' + (d ? ' N. ' + macEdNumero(d) : '');
+    if (note && !note.value) note.value = v.co_id ? 'ORDINE COLLABORATORE N. ' + v.co_id + (v.note ? ' - ' + v.note : '')
+        : 'DA CONTO ESPOSIZIONE' + (d ? ' N. ' + macEdNumero(d) : '');
     ordSwitchTab('nuovo');
     ordRenderFormRighe();
+    if (v.co_id) {
+        await showCustomAlert('Ordine del collaboratore <strong>' + macEsc(c ? c.nome : '') + '</strong> (N. ' + v.co_id + ') nel nuovo ordine cliente, con i prezzi che ha visto lui.<br><br>' +
+            'Controlla per ogni riga <strong>disponibile / da ordinare</strong> (e la matricola), metti il metodo di pagamento e salva.' +
+            (nonTrovati.length ? '<br><br>&#9888;&#65039; Non pi&ugrave; nel listino: ' + nonTrovati.map(macEsc).join(', ') : '') +
+            (!ana ? '<br><br>&#9888;&#65039; Il collaboratore non &egrave; collegato a EASY: cercalo come cliente.' : ''), 'Ordine collaboratore', '&#128722;');
+        return;
+    }
     await showCustomAlert('Nuovo ordine per <strong>' + macEsc(c ? c.nome : 'il collaboratore') + '</strong> con le righe vendute dal conto esposizione.<br><br>' +
         (conPrezzo
             ? '&#128176; Il prezzo &egrave; gi&agrave; quello del <strong>collaboratore</strong> (sconto ' + macClPercento(macClScontoDi(c)) + '): controllalo, metti il metodo di pagamento e salva.<br>'
@@ -778,6 +804,12 @@ async function macEdDopoOrdine(ordineId) {
         } else if (c) {
             rimpiazzi.push({ doc: null, coll: c, articolo_id: p.articolo_id });
         }
+    }
+    // Fase D: ordine del collaboratore evaso con questo ordine cliente
+    if (inCorso && inCorso.co_id) {
+        const { error } = await supabaseClient.from('collab_ordini').update({ ordine_id: ordineId }).eq('id', inCorso.co_id);
+        if (error) console.error('Ordine collaboratore non collegato:', error);
+        else if (typeof macClOrdini !== 'undefined') { const o = macClOrdini.find(x => x.id === inCorso.co_id); if (o) o.ordine_id = ordineId; }
     }
     if (inCorso && inCorso.libere && inCorso.libere.length) {
         for (const id of inCorso.libere) {
@@ -840,7 +872,7 @@ function macEdPdfHtml(d) {
             '<tr>' + campo('Rif. DDT', d.ddt_numero ? d.ddt_numero + (d.ddt_data ? ' del ' + macDataCorta(d.ddt_data) : '') : '', 3) + '</tr>' +
             '<tr>' + campo('Note', d.note, 3) + '</tr>' +
         '</table>' +
-        '<div class="rpt-sezione">Materiale in conto esposizione ' + casella(true) + ' a titolo gratuito</div>' +
+        '<div class="rpt-sezione">Materiale in conto esposizione a titolo gratuito</div>' +
         '<table class="rpt-tab ordd-righe"><thead><tr>' +
             '<th style="width:' + (conStato ? '52' : '64') + '%">Articolo</th><th style="width:20%">Codice</th><th class="rpt-n" style="width:10%">Q.t&agrave;</th>' +
             (conStato ? '<th style="width:18%">Stato</th>' : '') +

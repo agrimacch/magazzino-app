@@ -2698,3 +2698,35 @@
 #mac-cls-modal label { display: block; font-size: 12px; font-weight: 700; margin: 10px 0 3px; }
 #mac-cls-modal input { width: 100%; margin: 0; box-sizing: border-box; }
 .mac-cl-finita { display: inline-block; margin-top: 2px; font-size: 10px; font-weight: 700; color: #6b7280; }
+
+/* v8.17.1: listino collaboratori a schermo intero, colonne fisse, l'articolo va a capo */
+#mac-cl-modal .mac-cl-content {
+    max-width: none; width: 100%; height: 100vh; height: 100dvh; max-height: none;
+    border-radius: 0; margin: 0; display: flex; flex-direction: column;
+}
+#mac-cl-modal { padding: 0; }
+.mac-cl-tab-box { width: 100%; }
+.mac-cl-tab { width: 100%; table-layout: fixed; }
+.mac-cl-c-art { width: auto; }
+.mac-cl-c-pr { width: 150px; }
+#mac-cl-modal .mac-cl-tab td:first-child, #mac-cl-modal .mac-cl-tab th:first-child { white-space: normal !important; overflow-wrap: anywhere; word-break: normal; }
+#mac-cl-modal .mac-cl-tab th { white-space: normal; line-height: 1.25; }
+#mac-cl-modal .mac-cl-tab th.mac-cl-n, #mac-cl-modal .mac-cl-tab td.mac-cl-n { white-space: normal; }
+@media (max-width: 700px) {
+    .mac-cl-c-pr { width: 92px; }
+    #mac-cl-modal .mac-cl-tab td, #mac-cl-modal .mac-cl-tab th { font-size: 12px; padding: 6px 4px; }
+}
+
+/* v8.18.0 (Fase D): link del collaboratore e ordini dei collaboratori */
+#mac-clk-modal { z-index: 10030; }
+#mac-clk-url { width: 100%; margin: 6px 0; font-size: 13px; box-sizing: border-box; }
+.mac-clk-az { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.mac-clk-az .btn-primary, .mac-clk-az .btn-back { width: auto; margin: 0; text-decoration: none; display: inline-flex; align-items: center; }
+.mac-co-voce { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+.mac-co-testa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 6px; }
+.mac-co-testa small { color: #6b7280; font-size: 12px; }
+.mac-co-righe { font-size: 13px; line-height: 1.5; }
+.mac-co-righe small { color: #6b7280; }
+.mac-co-tot { font-size: 13px; margin-top: 6px; }
+.mac-co-az { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.mac-co-az button { width: auto; margin: 0; }
