@@ -3712,7 +3712,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('ord-salva').addEventListener('click', ordSalva);
     document.getElementById('ord-annulla-form').addEventListener('click', ordSvuotaModulo);
-    document.getElementById('ord-btn-nuovo-listino').addEventListener('click', () => {
+    const btnNuovoListino = document.getElementById('ord-btn-nuovo-listino');   // v8.14.2: tolto dal modulo
+    if (btnNuovoListino) btnNuovoListino.addEventListener('click', () => {
         if (typeof openListinoEdit === 'function') openListinoEdit(null);
     });
 

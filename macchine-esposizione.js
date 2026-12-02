@@ -25,6 +25,7 @@ async function macEspCarica() {
     }
     macCollaboratori = data || [];
     macEspPronto = true;
+    macCollabCollegaCreati();   // v8.14.2
 }
 
 function macEspCollaboratore(id) { return macCollaboratori.find(c => c.id === id) || null; }
@@ -176,18 +177,91 @@ async function macEspMandaDaFinestra(pezzoId) {
     if (await macEspManda(pezzoId, coll, dal)) macEspDopo();
 }
 
-// ---------- Collaboratori (elenco fisso, si compila man mano) ----------
-async function macEspNuovoCollaboratore(selectId) {
+// ---------- Collaboratori (v8.14.2: sono clienti di EASY) ----------
+let macCollabSelect = null;   // tendina da aggiornare dopo la scelta
+
+function macEspNuovoCollaboratore(selectId) {
     if (!macEspPronto) { macEspAvvisoSql(); return; }
-    const nome = listinoPulisciTesto(window.prompt('Nome del collaboratore / negozio (es. ROSSI GARDEN - MIRANO):') || '');
-    if (!nome) return;
-    if (macCollaboratori.some(c => c.nome === nome)) { await showCustomAlert(macEsc(nome) + ' &egrave; gi&agrave; nell\'elenco.', 'Collaboratori', '&#8505;&#65039;'); return; }
-    const { data, error } = await supabaseClient.from('macchine_collaboratori').insert([{ nome: nome, created_by: macUtente() }]).select('*').single();
-    if (error) { await showCustomAlert('Errore:<br>' + macEsc(error.message), 'Collaboratori', '&#10060;'); return; }
+    macCollabSelect = selectId || null;
+    document.getElementById('mac-collab-cerca').value = '';
+    document.getElementById('mac-collab-modal').classList.remove('hidden');
+    setTimeout(() => document.getElementById('mac-collab-cerca').focus(), 50);
+}
+
+function macCollabChiudi() {
+    document.getElementById('mac-collab-modal').classList.add('hidden');
+}
+
+// Nome del collaboratore = nome EASY + paese (come prima: "ROSSI GARDEN - MIRANO")
+function macCollabNome(nome, citta) {
+    return listinoPulisciTesto([nome, citta].filter(Boolean).join(' - ')) || '';
+}
+
+// Cliente EASY scelto
+async function macCollabDaEasy(c) {
+    macCollabChiudi();
+    const gia = macCollaboratori.find(x => x.easy_anagrafica_id === c.id);
+    if (gia) { macCollabScelto(gia); return; }
+    await macCollabSalva({ nome: macCollabNome(anaNome(c), c.citta), easy_anagrafica_id: c.id });
+}
+
+// Cliente nuovo: richiesta di crearlo in EASY (il collegamento arriva quando EASY l'ha creato)
+function macCollabNuovoEasy(testo) {
+    macCollabChiudi();
+    if (typeof anaNuovoClienteEasy !== 'function') return;
+    anaNuovoClienteEasy({
+        valori: { ragione_sociale: testo || '', via: '', cap: '', citta: '', provincia: '', codice_fiscale: '', partita_iva: '',
+            telefono1: '', telefono2: '', email: '', pec: '' },
+        onCreato: (riga, dati) => macCollabSalva({ nome: macCollabNome(dati.ragione_sociale, dati.citta), easy_richiesta_id: riga.id }),
+        onUsa: macCollabDaEasy
+    });
+}
+
+async function macCollabSalva(campi) {
+    const doppio = macCollaboratori.find(x => x.nome === campi.nome);
+    if (doppio) {
+        // stesso nome gia' in elenco (es. inserito a mano prima): lo collego a EASY
+        const agg = {};
+        if (campi.easy_anagrafica_id && !doppio.easy_anagrafica_id) agg.easy_anagrafica_id = campi.easy_anagrafica_id;
+        if (campi.easy_richiesta_id && !doppio.easy_anagrafica_id) agg.easy_richiesta_id = campi.easy_richiesta_id;
+        if (Object.keys(agg).length) {
+            const { error } = await supabaseClient.from('macchine_collaboratori').update(agg).eq('id', doppio.id);
+            if (!error) Object.assign(doppio, agg);
+        }
+        macCollabScelto(doppio);
+        return;
+    }
+    const { data, error } = await supabaseClient.from('macchine_collaboratori').insert([Object.assign({ created_by: macUtente() }, campi)]).select('*').single();
+    if (error) {
+        await showCustomAlert('Errore:<br>' + macEsc(error.message) +
+            (/easy_/.test(error.message || '') ? '<br><br>Esegui prima su Supabase lo script <strong>supabase/collaboratori-easy.sql</strong>.' : ''), 'Collaboratori', '&#10060;');
+        return;
+    }
+    macCollabAggiungiInElenco(data);
+}
+
+function macCollabScelto(c) {
+    const sel = macCollabSelect ? document.getElementById(macCollabSelect) : null;
+    if (sel) { sel.innerHTML = macEspOpzioniCollaboratori(); sel.value = String(c.id); }
+}
+
+// Collaboratori creati in EASY nel frattempo: li collego al cliente EASY (dalla richiesta, stato CREATO)
+async function macCollabCollegaCreati() {
+    const attesa = macCollaboratori.filter(c => c.easy_richiesta_id && !c.easy_anagrafica_id);
+    if (!attesa.length) return;
+    const { data } = await supabaseClient.from('easy_coda').select('id,stato,idanagrafiche').in('id', attesa.map(c => c.easy_richiesta_id));
+    for (const r of data || []) {
+        if (r.stato !== 'CREATO' || !r.idanagrafiche) continue;
+        const c = attesa.find(x => x.easy_richiesta_id === r.id);
+        const { error } = await supabaseClient.from('macchine_collaboratori').update({ easy_anagrafica_id: r.idanagrafiche }).eq('id', c.id);
+        if (!error) c.easy_anagrafica_id = r.idanagrafiche;
+    }
+}
+
+function macCollabAggiungiInElenco(data) {
     macCollaboratori.push(data);
     macCollaboratori.sort((a, b) => listinoConfronta(a.nome, b.nome));
-    const sel = selectId ? document.getElementById(selectId) : null;
-    if (sel) { sel.innerHTML = macEspOpzioniCollaboratori(); sel.value = String(data.id); }
+    macCollabScelto(data);
     if ((macSessione('macchineTab') || '') === 'esposizione') macEspRender();
 }
 
@@ -256,7 +330,9 @@ function macEspRender() {
             '<div class="mac-esp-coll-testa"><strong>&#127978; ' + macEsc(c.nome) + '</strong>' +
                 '<span>' + lista.length + (lista.length === 1 ? ' macchina' : ' macchine') + (lista.length ? ' &middot; ' + macEuro(lista.reduce((t, p) => t + macEspNetto(p), 0)) : '') + '</span>' +
                 '<span class="mac-esp-coll-az">' +
-                    '<button type="button" class="mac-link" onclick="macEspRinomina(' + c.id + ')">&#9997;&#65039; nome</button>' +
+                    (c.easy_anagrafica_id ? '<small class="mac-esp-easy">EASY n. ' + c.easy_anagrafica_id + '</small>'
+                        : c.easy_richiesta_id ? '<small class="mac-esp-easy">nuovo in EASY</small>'
+                        : '<button type="button" class="mac-link" onclick="macEspRinomina(' + c.id + ')">&#9997;&#65039; nome</button>') +
                     (lista.length ? '' : '<button type="button" class="mac-link" onclick="macEspElimina(' + c.id + ')">&#128465; togli</button>') +
                 '</span></div>' +
             (lista.length ? lista.map(p => {
@@ -294,5 +370,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (box) box.addEventListener('click', e => {
         const b = e.target.closest('.mac-esp-nome[data-pezzo]');
         if (b && typeof macApriPezzo === 'function') macApriPezzo(Number(b.dataset.pezzo));
+    });
+});
+
+// v8.14.2: ricerca dei clienti EASY nella finestra "Nuovo collaboratore"
+window.macCollabChiudi = macCollabChiudi;
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof anaCollega !== 'function' || !document.getElementById('mac-collab-cerca')) return;
+    anaCollega({
+        input: 'mac-collab-cerca',
+        onScelta: macCollabDaEasy,
+        azioni: (testo) => [
+            { html: '&#10133; <strong>Nuovo cliente</strong>' + (testo ? ' &quot;' + macEsc(testo.toUpperCase()) + '&quot;' : '') + ' <small>(lo crea in EASY)</small>', onClick: macCollabNuovoEasy }
+        ]
     });
 });

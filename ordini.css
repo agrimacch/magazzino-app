@@ -1446,3 +1446,7 @@ body.ord-pad-aperto { overflow: hidden; }
 .ord-cons-zero { background: #fee2e2 !important; color: #991b1b !important; }
 .ord-cons-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .ord-cons-info select { margin: 0; padding: 4px 6px; font-size: 12px; width: auto; max-width: 100%; }
+
+/* v8.14.2: finestra Nuovo collaboratore sopra la scheda della macchina; sotto Nuovo cliente EASY */
+#mac-collab-modal { z-index: 10040; }
+.mac-esp-easy { color: #166534; font-size: 11px; }
