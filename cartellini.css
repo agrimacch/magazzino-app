@@ -148,7 +148,7 @@
     z-index: 100001;          /* sopra le finestre (10000) */
     max-width: 90vw;
 }
-.cart-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.cart-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; cursor: pointer; }
 
 /* ============================================ */
 /* CARTELLINO BIANCO: 105 x 148,5 mm            */

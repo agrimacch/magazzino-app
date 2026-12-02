@@ -89,9 +89,29 @@ function cartToast(html) {
     }
     t.innerHTML = html;
     t.classList.add('show');
+    cartToastFine = Date.now() + 2800;
     clearTimeout(cartToastTimer);
-    cartToastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+    cartToastTimer = setTimeout(cartToastNascondi, 2800);
 }
+
+// v8.9.x: su telefono il timer a volte non scatta (finestra di conferma, app in secondo piano)
+// e l'avviso restava sopra: si chiude anche toccandolo, al primo tocco dopo la scadenza
+// e quando si torna nell'app.
+let cartToastFine = 0;
+function cartToastNascondi() {
+    const t = document.getElementById('cart-toast');
+    if (t) t.classList.remove('show');
+    clearTimeout(cartToastTimer);
+}
+function cartToastScaduto() {
+    if (cartToastFine && Date.now() >= cartToastFine) cartToastNascondi();
+}
+document.addEventListener('pointerdown', e => {
+    if (e.target && e.target.closest && e.target.closest('#cart-toast')) { cartToastNascondi(); return; }
+    cartToastScaduto();
+}, true);
+document.addEventListener('scroll', cartToastScaduto, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cartToastScaduto(); });
 
 function cartTabelleMancanti(err) {
     const m = String((err && (err.message || err.details)) || err || '');
