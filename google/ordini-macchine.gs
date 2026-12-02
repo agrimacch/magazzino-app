@@ -9,6 +9,10 @@
 // i marchi che hanno macchine da ordinare. Se non c'e' niente, nessun messaggio.
 // La domenica niente.
 //
+// Dalla Fase B del conto esposizione (stesso script, stesso attivatore): ogni mattina dopo le 8
+// (lunedi'-sabato) chiede alla funzione "promemoria-esposizione" di mandare su Telegram i documenti
+// di conto esposizione che scadono (tra 7 giorni, tra 3, oggi) o sono scaduti.
+//
 // DA COMPILARE: la riga CHIAVE qui sotto (uguale al secret OM_SCRIPT_KEY;
 // se non l'hai creato, la stessa di ORG_SCRIPT_KEY).
 // Poi: esegui "diagnosi" (la prima volta Consenti i permessi), poi
@@ -18,10 +22,29 @@
 const FUNZIONE_URL = 'https://uiypndhemhgljceylqzl.supabase.co/functions/v1/promemoria-ordini-macchine';
 const CHIAVE = 'INCOLLA_QUI_LA_CHIAVE';
 const ORA_PROMEMORIA = 19;
+const ESPOSIZIONE_URL = 'https://uiypndhemhgljceylqzl.supabase.co/functions/v1/promemoria-esposizione';
+const ORA_ESPOSIZIONE = 8;
 const FUSO = 'Europe/Rome';
 
-// Attivatore: ogni 5 minuti controlla se e' ora di mandare il promemoria (una volta al giorno)
+// Attivatore: ogni 5 minuti controlla se e' ora di mandare i promemoria (ognuno una volta al giorno)
 function controlla() {
+  controllaOrdiniMacchine();
+  try { controllaEsposizione(); } catch (e) { console.log('Conto esposizione: ' + e); }
+}
+
+// Conto esposizione: dopo le 8, dal lunedi' al sabato
+function controllaEsposizione() {
+  const adesso = new Date();
+  const oggi = Utilities.formatDate(adesso, FUSO, 'yyyy-MM-dd');
+  const ora = Number(Utilities.formatDate(adesso, FUSO, 'H'));
+  const domenica = Utilities.formatDate(adesso, FUSO, 'u') === '7';
+  const props = PropertiesService.getScriptProperties();
+  if (domenica || ora < ORA_ESPOSIZIONE || props.getProperty('ultimoEsposizione') === oggi) return;
+  const r = chiamaFunzione({ azione: 'promemoria', oggi: oggi }, ESPOSIZIONE_URL);
+  if (r.ok) props.setProperty('ultimoEsposizione', oggi);
+}
+
+function controllaOrdiniMacchine() {
   const adesso = new Date();
   const oggi = Utilities.formatDate(adesso, FUSO, 'yyyy-MM-dd');
   const ora = Number(Utilities.formatDate(adesso, FUSO, 'H'));
@@ -32,9 +55,9 @@ function controlla() {
   if (r.ok) props.setProperty('ultimoPromemoria', oggi);
 }
 
-function chiamaFunzione(dati) {
+function chiamaFunzione(dati, url) {
   dati.chiave = CHIAVE;
-  const res = UrlFetchApp.fetch(FUNZIONE_URL, {
+  const res = UrlFetchApp.fetch(url || FUNZIONE_URL, {
     method: 'post',
     contentType: 'application/json',
     payload: JSON.stringify(dati),
@@ -45,7 +68,8 @@ function chiamaFunzione(dati) {
   if (!j.ok) {
     console.log('Errore dalla funzione Supabase (' + res.getResponseCode() + '): ' + (j.errore || res.getContentText()));
   } else if (dati.azione === 'promemoria') {
-    console.log(j.inviato ? 'OK: inviato, marchi ' + j.marchi + ', macchine ' + j.macchine : 'OK: ' + (j.nota || 'niente da inviare'));
+    console.log(j.inviato ? 'OK: inviato' + (j.marchi ? ', marchi ' + j.marchi + ', macchine ' + j.macchine : '') + (j.documenti ? ', documenti ' + j.documenti : '')
+      : 'OK: ' + (j.nota || 'niente da inviare'));
   }
   (j.riepilogo || []).forEach(function (r) { console.log('  ' + r); });
   return j;
@@ -77,5 +101,16 @@ function installaAttivatore() {
 // 4. Per rimandare il promemoria di oggi (es. dopo una prova)
 function rifaiOggi() {
   PropertiesService.getScriptProperties().deleteProperty('ultimoPromemoria');
-  controlla();
+  controllaOrdiniMacchine();
+}
+
+// ---------- Conto esposizione (Fase B) ----------
+// 5. Controlla secrets, gruppo e database della funzione "promemoria-esposizione"
+function diagnosiEsposizione() {
+  chiamaFunzione({ azione: 'diagnosi' }, ESPOSIZIONE_URL);
+}
+
+// 6. Manda SUBITO la situazione completa (scaduti e in scadenza entro 7 giorni), per prova
+function provaEsposizione() {
+  chiamaFunzione({ azione: 'promemoria', oggi: Utilities.formatDate(new Date(), FUSO, 'yyyy-MM-dd'), tutti: true }, ESPOSIZIONE_URL);
 }

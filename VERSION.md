@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.7.2 - 2026-12-02 (PRODUZIONE)
+ok fase 2 conto espo
+
 ## v8.7.1 - 2026-12-02 (PRODUZIONE)
 migliorie grafiche fase 1
 

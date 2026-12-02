@@ -997,3 +997,11 @@ Macchine nostre messe presso collaboratori / altri negozi. **Restano nostre**: c
 - Nel quaderno, per le macchine in esposizione, c'e' solo il nome del collaboratore (senza "c/o" e senza paese), abbreviato con il punto se lungo. Il nome completo e' nel suggerimento passandoci sopra.
 - "Nuovo collaboratore" e' in fondo all'elenco dei collaboratori.
 - Quaderno tutto in Roboto Mono (prima i nomi erano in corsivo Kalam e i titoli in Arial).
+
+## Conto esposizione: scadenze (Fase B)
+
+- **In app:** sulla scheda "Conto esposizione" un pallino con il numero dei documenti scaduti o in scadenza entro 7 giorni (rosso se ce n'e' almeno uno scaduto, arancione se solo in scadenza). In cima all'elenco dei documenti un avviso con quanti sono.
+- **Telegram (ogni mattina dopo le 8, lunedi'-sabato):** funzione Supabase `promemoria-esposizione` (file `supabase/promemoria-esposizione.ts`), chiamata dallo stesso script Google del promemoria Ordini Macchine (`google/ordini-macchine.gs`, stesso attivatore ogni 5 minuti). Avvisa per i documenti aperti che scadono tra 7 giorni, tra 3 giorni, OGGI, il giorno dopo la scadenza e poi ogni lunedi' finche' sono scaduti. Se non c'e' niente, nessun messaggio.
+- **Gruppo:** secret `CE_CHAT_ID` se vuoi un gruppo dedicato; se manca usa `OM_CHAT_ID` (gruppo Ordini Macchine). Gli altri secrets sono gli stessi del promemoria Ordini Macchine.
+- **Prove dallo script Google:** `diagnosiEsposizione` (controlla secrets, gruppo e database) e `provaEsposizione` (manda subito la situazione completa).
+- Un documento non avvisa piu' quando tutte le righe sono rientrate / vendute, quando e' annullato o quando si proroga la scadenza.

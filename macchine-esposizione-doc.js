@@ -49,6 +49,7 @@ async function macEdCarica() {
         macEdDocs = d.data || [];
         macEdRighe = r.data || [];
         macEdPronto = true;
+        macEdAggiornaBadge();
     } catch (err) {
         macEdPronto = false;
         macEdDocs = [];
@@ -103,6 +104,34 @@ async function macEdAnagrafica(id) {
     return data || null;
 }
 
+// ---------- Fase B: scadenze in app (pallino sulla scheda + avviso in cima all'elenco) ----------
+// (su Telegram: funzione supabase/promemoria-esposizione.ts, chiamata ogni mattina da google/ordini-macchine.gs)
+function macEdInScadenza() {
+    return macEdDocs.filter(d => !d.annullato_at && d.scadenza && macEdApertoDoc(d) && macEdGiorniAllaScadenza(d) <= 7);
+}
+function macEdAggiornaBadge() {
+    const tab = document.querySelector('[data-mac-tab="esposizione"]');
+    if (!tab) return;
+    let b = tab.querySelector('.mac-ed-badge');
+    const lista = macEdPronto ? macEdInScadenza() : [];
+    const scaduti = lista.filter(d => macEdGiorniAllaScadenza(d) < 0).length;
+    if (!lista.length) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('span'); tab.appendChild(b); }
+    b.className = 'mac-ed-badge' + (scaduti ? ' mac-ed-badge-rosso' : '');
+    b.textContent = String(lista.length);
+    b.title = (scaduti ? scaduti + ' scadut' + (scaduti === 1 ? 'o' : 'i') + ', ' : '') + (lista.length - scaduti) + ' in scadenza entro 7 giorni';
+}
+function macEdHtmlAvvisoScadenze() {
+    const lista = macEdInScadenza();
+    if (!lista.length) return '';
+    const scaduti = lista.filter(d => macEdGiorniAllaScadenza(d) < 0).length;
+    const presto = lista.length - scaduti;
+    return '<div class="mac-ed-avviso' + (scaduti ? ' mac-ed-avviso-rosso' : '') + '">&#9888;&#65039; ' +
+        [scaduti ? '<strong>' + scaduti + (scaduti === 1 ? ' documento scaduto' : ' documenti scaduti') + '</strong>' : '',
+         presto ? presto + (presto === 1 ? ' documento scade' : ' documenti scadono') + ' entro 7 giorni' : ''].filter(Boolean).join(' &middot; ') +
+        ': rientrata, venduta o proroga della scadenza.</div>';
+}
+
 // ---------- Elenco nella scheda "Conto esposizione" ----------
 function macEdHtmlElenco() {
     if (!macEdPronto) {
@@ -128,7 +157,7 @@ function macEdHtmlElenco() {
                 (d.ddt_numero ? ' &middot; DDT ' + macEsc(d.ddt_numero) : '') + (dett ? ' &middot; ' + dett : '') + '</small></span>' +
             macEdScadenzaHtml(d) + '</button>';
     };
-    return '<div class="card mac-ed-elenco"><h4 class="mac-ed-titolo">&#128196; Documenti di conto esposizione</h4>' +
+    return '<div class="card mac-ed-elenco"><h4 class="mac-ed-titolo">&#128196; Documenti di conto esposizione</h4>' + macEdHtmlAvvisoScadenze() +
         (aperti.length ? aperti.map(voce).join('') : '<p class="mac-aiuto">Nessun documento aperto.</p>') +
         (chiusi.length ? '<details class="mac-ed-chiusi"><summary>Chiusi (' + chiusi.length + ')</summary>' + chiusi.map(voce).join('') + '</details>' : '') +
     '</div>';
@@ -506,6 +535,7 @@ function macEdChiudi() {
 
 // Dopo ogni azione: ridisegno la scheda e il dettaglio aperto
 function macEdDopoAzione() {
+    macEdAggiornaBadge();
     if ((macSessione('macchineTab') || '') === 'esposizione' && typeof macEspRender === 'function') macEspRender();
     if (macEdAperto && !document.getElementById('mac-ed-modal').classList.contains('hidden') && !macEdForm) macEdRenderDettaglio();
 }
