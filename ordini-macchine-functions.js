@@ -217,10 +217,13 @@ async function openOrdiniMacchine() {
     const pagina = document.getElementById('om-pagina');
     if (pagina && !omCaricato) pagina.innerHTML = '<p class="mac-q-vuoto">&#8987; Caricamento ordini...</p>';
     try {
-        await listinoArticoliAggiorna();   // v8.8.2: sempre gli articoli aggiornati
-        await macCaricaDati();
-        await omCaricaFornitori();
-        if (typeof loadAllUsers === 'function' && Object.keys(userInitials || {}).length === 0) await loadAllUsers();
+        // v8.19.0: tutto insieme (prima uno dopo l'altro)
+        await Promise.all([
+            listinoArticoliAggiorna(),   // v8.8.2: sempre gli articoli aggiornati
+            macCaricaDati(),
+            omCaricaFornitori(),
+            (typeof loadAllUsers === 'function' && Object.keys(userInitials || {}).length === 0) ? loadAllUsers() : Promise.resolve()
+        ]);
     } catch (error) {
         console.error('Errore caricamento ordini macchine:', error);
         if (pagina) pagina.innerHTML = '<p class="mac-q-vuoto">&#10060; Errore: ' + macEsc(error.message) + '</p>';

@@ -1036,3 +1036,8 @@ Macchine nostre messe presso collaboratori / altri negozi. **Restano nostre**: c
 **Tolta la finestra "Listino collaboratori" (con "Scarica Excel"):** non serve, i collaboratori vedono i loro prezzi nella loro pagina. In Conto esposizione restano "Sconto standard" (con la promo mantenuta) e, nella scheda di ogni collaboratore, il suo sconto e il link.
 
 **Articoli visibili a un collaboratore** (script `supabase/collaboratori-articoli.sql`): nella scheda del collaboratore "articoli" -> cerca nel listino e aggiungi (con il suo prezzo accanto), X per togliere. Nella sua pagina vede e puo' ordinare i modelli che ha in conto esposizione PIU' questi. Li scelgono admin, FB e DZ.
+
+## Velocita' di caricamento - passo 1 (caricamenti insieme)
+
+Inventario Macchine, Ordini clienti e Ordini Macchine: listino, macchine del quaderno, composizione dei set, collaboratori / documenti / sconti / ordini collaboratori, ordini clienti e righe, utenti ora si scaricano TUTTI INSIEME invece che uno dopo l'altro. Stessi dati, stessa logica: cambia solo l'attesa. Se due parti dell'app chiedono le macchine nello stesso momento si fa un solo caricamento. Nella console del browser c'e' "Inventario macchine caricato in X ms" / "Ordini clienti caricati in X ms" per misurare.
+File: macchine-functions.js, macchine-esposizione.js, macchine-collab-listino.js, ordini-functions.js, ordini-macchine-functions.js.

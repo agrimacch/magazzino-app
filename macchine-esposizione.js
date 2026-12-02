@@ -26,8 +26,12 @@ async function macEspCarica() {
     macCollaboratori = data || [];
     macEspPronto = true;
     macCollabCollegaCreati();   // v8.14.2
-    if (typeof macClCarica === 'function') await macClCarica();   // sconti collaboratori (macchine-collab-listino.js)
-    if (typeof macEdCarica === 'function') await macEdCarica();   // documenti (macchine-esposizione-doc.js)
+    // v8.19.0: sconti / ordini collaboratori e documenti insieme (prima uno dopo l'altro)
+    await Promise.all([
+        typeof macClCarica === 'function' ? macClCarica() : Promise.resolve(),   // sconti collaboratori (macchine-collab-listino.js)
+        typeof macEdCarica === 'function' ? macEdCarica() : Promise.resolve()    // documenti (macchine-esposizione-doc.js)
+    ]);
+    if (typeof macEdAggiornaBadge === 'function') macEdAggiornaBadge();   // pallino: documenti + ordini collaboratori
 }
 
 function macEspCollaboratore(id) { return macCollaboratori.find(c => c.id === id) || null; }

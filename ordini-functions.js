@@ -295,8 +295,13 @@ function ordTestoInArrivo(articoloId, n) {
 // CARICAMENTO
 // ========================================
 async function ordCaricaDati() {
-    ordOrdini = await macFetchAll('macchine_ordini', 'id');
-    ordRighe = await macFetchAll('macchine_ordini_righe', 'id');
+    // v8.19.0: ordini e righe insieme (prima uno dopo l'altro)
+    const [ordini, righe] = await Promise.all([
+        macFetchAll('macchine_ordini', 'id'),
+        macFetchAll('macchine_ordini_righe', 'id')
+    ]);
+    ordOrdini = ordini;
+    ordRighe = righe;
     ordCaricati = true;
 }
 
@@ -310,14 +315,20 @@ async function openOrdiniClienti() {
     if (container && !ordCaricati) {
         container.innerHTML = '<div class="card"><p style="text-align:center">&#8987; Caricamento ordini...</p></div>';
     }
+    const inizio = Date.now();
     try {
-        await listinoArticoliAggiorna();   // v8.8.2: sempre gli articoli aggiornati
-        await macCaricaDati();
-        await ordCaricaDati();
+        // v8.19.0: listino, macchine, ordini e utenti insieme (prima uno dopo l'altro)
+        const [, , , utenti] = await Promise.all([
+            listinoArticoliAggiorna(),   // v8.8.2: sempre gli articoli aggiornati
+            macCaricaDati(),
+            ordCaricaDati(),
+            typeof loadAllUsers === 'function' ? loadAllUsers() : Promise.resolve(null)
+        ]);
         if (typeof loadAllUsers === 'function') {
-            ordUtenti = await loadAllUsers();
+            ordUtenti = utenti;
             ordPopolaOperatori();
         }
+        console.log('Ordini clienti caricati in ' + (Date.now() - inizio) + ' ms');
     } catch (error) {
         console.error('Errore caricamento ordini:', error);
         if (container) {
@@ -358,8 +369,7 @@ function ordSwitchTab(tab, senzaRender) {
 
 async function ordRicarica() {
     try {
-        await macCaricaDati();
-        await ordCaricaDati();
+        await Promise.all([macCaricaDati(), ordCaricaDati()]);   // v8.19.0: insieme
     } catch (error) {
         console.error('Errore ricarica ordini:', error);
     }

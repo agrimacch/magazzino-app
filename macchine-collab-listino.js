@@ -26,15 +26,19 @@ const MAC_CL_MAX_RIGHE = 400;
 
 async function macClCarica() {
     try {
-        const { data, error } = await supabaseClient.from('impostazioni_azienda').select('sconto_collaboratori,promo_coll_fino').eq('id', 1).maybeSingle();
+        // v8.19.0: le quattro letture insieme (prima una dopo l'altra); ordini e articoli gestiscono da soli i loro errori
+        const [imp, puo] = await Promise.all([
+            supabaseClient.from('impostazioni_azienda').select('sconto_collaboratori,promo_coll_fino').eq('id', 1).maybeSingle(),
+            supabaseClient.rpc('collab_puo_sconti'),
+            macClCaricaOrdini(),     // Fase D
+            macClCaricaVisibili()    // articoli visibili a un collaboratore
+        ]);
+        const { data, error } = imp;
         if (error) throw error;
         macClScontoBase = data && data.sconto_collaboratori !== null && data.sconto_collaboratori !== undefined ? Number(data.sconto_collaboratori) : null;
         macClPromoFinoBase = data && data.promo_coll_fino ? String(data.promo_coll_fino).slice(0, 10) : null;
         macClPronto = macCollaboratori.length === 0 || Object.prototype.hasOwnProperty.call(macCollaboratori[0], 'promo_fino');
-        const puo = await supabaseClient.rpc('collab_puo_sconti');
         macClPuoSconti = !puo.error && !!puo.data;
-        await macClCaricaOrdini();   // Fase D
-        await macClCaricaVisibili();  // articoli visibili a un collaboratore
     } catch (err) {
         macClPronto = false;
         macClScontoBase = null;

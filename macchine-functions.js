@@ -172,14 +172,26 @@ async function macFetchAll(tabella, colonnaOrdine) {
     return tutti;
 }
 
-async function macCaricaDati() {
-    const pezzi = await macFetchAll('macchine_pezzi', 'id');
-    const comp = await macFetchAll('macchine_composizione', 'set_id');
+// v8.19.0: i caricamenti partono INSIEME (prima uno dopo l'altro): stessi dati, meno attesa.
+// macEspCarica e macCaricaOrdiniFornitore gestiscono da sole i loro errori (come prima);
+// un errore su macchine / composizione blocca il caricamento come prima.
+// Se un caricamento e' gia' in corso (es. listino e sezione aperti insieme), si aspetta quello invece di rifarlo.
+let macCaricaInCorso = null;
+function macCaricaDati() {
+    if (macCaricaInCorso) return macCaricaInCorso;
+    macCaricaInCorso = macCaricaDatiAdesso().finally(() => { macCaricaInCorso = null; });
+    return macCaricaInCorso;
+}
+async function macCaricaDatiAdesso() {
+    const [pezzi, comp] = await Promise.all([
+        macFetchAll('macchine_pezzi', 'id'),
+        macFetchAll('macchine_composizione', 'set_id'),
+        (typeof macEspCarica === 'function') ? macEspCarica() : Promise.resolve(),
+        macCaricaOrdiniFornitore()
+    ]);
     macPezzi = pezzi;
     macComposizione = comp;
-    if (typeof macEspCarica === 'function') await macEspCarica();
     macCaricato = true;
-    await macCaricaOrdiniFornitore();
 }
 
 // Ordini al fornitore + date degli ordini clienti (leggero: solo id e data, niente firme).
@@ -728,9 +740,11 @@ async function openInventarioMacchine() {
     if (container && !macCaricato) {
         container.innerHTML = '<div class="card"><p style="text-align:center">&#8987; Caricamento inventario...</p></div>';
     }
+    const inizio = Date.now();
     try {
-        await listinoArticoliAggiorna();   // v8.8.2: sempre gli articoli aggiornati
-        await macCaricaDati();
+        // v8.19.0: listino e macchine insieme (prima uno dopo l'altro)
+        await Promise.all([listinoArticoliAggiorna(), macCaricaDati()]);   // v8.8.2: sempre gli articoli aggiornati
+        console.log('Inventario macchine caricato in ' + (Date.now() - inizio) + ' ms');
     } catch (error) {
         console.error('Errore caricamento inventario macchine:', error);
         if (container) {
