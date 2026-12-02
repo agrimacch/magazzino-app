@@ -26,6 +26,7 @@ async function macEspCarica() {
     macCollaboratori = data || [];
     macEspPronto = true;
     macCollabCollegaCreati();   // v8.14.2
+    if (typeof macClCarica === 'function') await macClCarica();   // sconti collaboratori (macchine-collab-listino.js)
     if (typeof macEdCarica === 'function') await macEdCarica();   // documenti (macchine-esposizione-doc.js)
 }
 
@@ -355,6 +356,7 @@ function macEspRender() {
         '<div class="mac-esp-form">' +
             '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macEdNuovo()">&#128196; Nuovo documento di conto esposizione</button>' +
         '</div>' +
+        (typeof macClHtmlTesta === 'function' ? macClHtmlTesta() : '') +   // v8.17.0: listino collaboratori e sconto standard
     '</div>' +
     (typeof macEdHtmlElenco === 'function' ? macEdHtmlElenco() : '');
 
@@ -370,6 +372,7 @@ function macEspRender() {
             '<div class="mac-esp-coll-testa"><strong>&#127978; ' + macEsc(c.nome) + '</strong>' +
                 '<span>' + lista.length + (lista.length === 1 ? ' macchina' : ' macchine') + (lista.length ? ' &middot; ' + macEuro(lista.reduce((t, p) => t + macEspNetto(p), 0)) : '') + '</span>' +
                 '<span class="mac-esp-coll-az">' +
+                    (typeof macClHtmlScontoColl === 'function' ? macClHtmlScontoColl(c) : '') +
                     (c.easy_anagrafica_id ? '<small class="mac-esp-easy">EASY n. ' + c.easy_anagrafica_id + '</small>'
                         : c.easy_richiesta_id ? '<small class="mac-esp-easy">nuovo in EASY</small>'
                         : '<button type="button" class="mac-link" onclick="macEspRinomina(' + c.id + ')">&#9997;&#65039; nome</button>') +

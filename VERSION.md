@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.7.3 - 2026-12-02 (PRODUZIONE)
+fase 3 ok collab
+
 ## v8.7.2 - 2026-12-02 (PRODUZIONE)
 ok fase 2 conto espo
 

@@ -1005,3 +1005,15 @@ Macchine nostre messe presso collaboratori / altri negozi. **Restano nostre**: c
 - **Gruppo:** secret `CE_CHAT_ID` se vuoi un gruppo dedicato; se manca usa `OM_CHAT_ID` (gruppo Ordini Macchine). Gli altri secrets sono gli stessi del promemoria Ordini Macchine.
 - **Prove dallo script Google:** `diagnosiEsposizione` (controlla secrets, gruppo e database) e `provaEsposizione` (manda subito la situazione completa).
 - Un documento non avvisa piu' quando tutte le righe sono rientrate / vendute, quando e' annullato o quando si proroga la scadenza.
+
+## Listino collaboratori (Fase C conto esposizione)
+
+**Su Supabase:** `supabase/collaboratori-listino.sql`. File nuovo: `macchine-collab-listino.js`.
+
+- **Chi cambia sconti e promo mantenuta:** admin e operatori **FB** e **DZ** (controllo anche su Supabase: funzione collab_puo_sconti; per cambiare le persone si modifica l'elenco nello script e lo si riesegue).
+- **Sconto standard** per tutti i collaboratori: in cima a Conto esposizione, "Sconto standard: X% - cambia".
+- **Sconto di un collaboratore** diverso dallo standard: matita accanto a "sconto X%" nella sua scheda. Vuoto = standard.
+- **Prezzo collaboratore** = prezzo di vendita del Listino Agrimacch meno lo sconto: PROMO se c'e' e non e' scaduta, altrimenti VENDITA NO PROMO (altrimenti LISTINO).
+- **Prezzi PROMO mantenuti fino al** (nella stessa finestra dello sconto, standard o del singolo collaboratore): fino a quella data, per le promo FINITE il collaboratore paga ancora il prezzo promo meno lo sconto. Nel listino e nell'Excel vede "promo finita il ..." sul prezzo al pubblico (che torna quello no promo) e "prezzo promo mantenuto" sul suo prezzo. Dopo la data torna da solo al prezzo di vendita no promo. Vuoto = no.
+- **"Listino collaboratori"** (pulsante in Conto esposizione): scegli il collaboratore (o lo standard), marchio, ricerca, "solo in promo". Colonne: prezzo pubblico, prezzo collaboratore IVA compresa e IVA esclusa. **"Scarica Excel"** = il file da mandare al collaboratore (senza i netti), con la colonna "prezzo collaboratore da" (promo / promo mantenuta / prezzo di vendita).
+- **Venduta** dal conto esposizione: nell'ordine cliente il prezzo e' gia' quello del collaboratore (anche con la promo mantenuta); si puo' sempre correggere a mano.

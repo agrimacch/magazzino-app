@@ -2673,3 +2673,28 @@
 .mac-ed-badge-rosso { background: #dc2626; }
 .mac-ed-avviso { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; font-size: 13px; }
 .mac-ed-avviso-rosso { background: #fee2e2; color: #991b1b; }
+
+/* v8.17.0 (Fase C): listino collaboratori */
+#mac-cl-modal { z-index: 10020; }
+.mac-cl-content { max-width: 900px; width: 100%; max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+.mac-cl-filtri { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; align-items: center; margin-bottom: 8px; }
+.mac-cl-filtri select, .mac-cl-filtri input[type="text"] { width: 100%; margin: 0; min-width: 0; }
+.mac-cl-check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.mac-cl-check input { width: auto; margin: 0; }
+.mac-cl-tab td, .mac-cl-tab th { vertical-align: top; }
+.mac-cl-n { text-align: right; white-space: nowrap; }
+.mac-cl-promo { display: inline-block; margin-top: 2px; font-size: 10px; font-weight: 700; color: #b91c1c; }
+.mac-cl-testa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+.mac-cl-testa .btn-back { width: auto; margin: 0; }
+.mac-cl-testa .mac-link { width: auto; margin: 0; }
+.mac-cl-std { font-size: 13px; }
+.mac-cl-sconto { font-size: 11px; color: #1f2937; white-space: nowrap; }
+.mac-esp-coll-az .mac-link { margin: 0; }
+@media (max-width: 600px) {
+    .mac-cl-content { max-height: 100dvh; border-radius: 0; }
+    .mac-cl-filtri select, .mac-cl-filtri input[type="text"] { font-size: 16px; }
+}
+#mac-cls-modal { z-index: 10030; }
+#mac-cls-modal label { display: block; font-size: 12px; font-weight: 700; margin: 10px 0 3px; }
+#mac-cls-modal input { width: 100%; margin: 0; box-sizing: border-box; }
+.mac-cl-finita { display: inline-block; margin-top: 2px; font-size: 10px; font-weight: 700; color: #6b7280; }

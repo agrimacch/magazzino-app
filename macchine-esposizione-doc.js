@@ -720,6 +720,18 @@ async function macEdVenditaUsa() {
             disponibilita: 'LIBERA', prezzoManuale: true, unitario: null });
     });
     const c = v.coll_id ? macEspCollaboratore(v.coll_id) : null;
+    // Fase C: prezzo del collaboratore (listino meno il suo sconto)
+    let conPrezzo = 0;
+    if (typeof macClPrezzo === 'function') {
+        ordFormRighe.forEach(r => {
+            if (!r.articolo_id) return;
+            const unit = macClPrezzo(macArticolo(r.articolo_id), c);
+            if (unit === null) return;
+            r.prezzo_totale = Math.round(unit * (r.quantita || 1) * 100) / 100;
+            r.prezzoManuale = true;
+            conPrezzo++;
+        });
+    }
     const ana = c && c.easy_anagrafica_id ? await macEdAnagrafica(c.easy_anagrafica_id) : null;
     if (ana) ordCliScegliEasy(ana);
     else if (c) {
@@ -732,7 +744,9 @@ async function macEdVenditaUsa() {
     ordSwitchTab('nuovo');
     ordRenderFormRighe();
     await showCustomAlert('Nuovo ordine per <strong>' + macEsc(c ? c.nome : 'il collaboratore') + '</strong> con le righe vendute dal conto esposizione.<br><br>' +
-        '&#128176; Metti il <strong>prezzo del collaboratore</strong> (per ora &egrave; proposto quello di listino), il metodo di pagamento e salva.<br>' +
+        (conPrezzo
+            ? '&#128176; Il prezzo &egrave; gi&agrave; quello del <strong>collaboratore</strong> (sconto ' + macClPercento(macClScontoDi(c)) + '): controllalo, metti il metodo di pagamento e salva.<br>'
+            : '&#128176; Metti il <strong>prezzo del collaboratore</strong> (manca lo sconto: &egrave; proposto quello di listino), il metodo di pagamento e salva.<br>') +
         'Le macchine escono dal conto esposizione quando salvi l&#39;ordine.' +
         (!ana ? '<br><br>&#9888;&#65039; Il collaboratore non &egrave; collegato a EASY: cercalo come cliente.' : ''), 'Venduta', '&#129534;');
 }
