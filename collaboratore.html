@@ -25,39 +25,47 @@
         body { font-family: 'Roboto Mono', monospace; background: #f3f7ef; color: #1f2937; font-size: 14px;
             padding-bottom: env(safe-area-inset-bottom); }
         button, input, select, textarea { font-family: inherit; font-size: 15px; }
-        .testa { background: white; border-bottom: 3px solid var(--verde); padding: 12px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-            position: sticky; top: 0; z-index: 20; }
-        .testa img { height: 34px; }
-        .testa .chi { flex: 1; min-width: 180px; }
-        .testa .chi strong { display: block; font-size: 15px; }
-        .testa .chi small { color: var(--grigio); }
-        .schede { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px 0; background: white; position: sticky; top: 61px; z-index: 19;
-            border-bottom: 1px solid #e5e7eb; -webkit-overflow-scrolling: touch; }
-        .schede button { border: none; background: none; padding: 10px 12px; border-bottom: 3px solid transparent; font-weight: 700; color: var(--grigio);
-            cursor: pointer; white-space: nowrap; }
+        /* testata + schede: un unico blocco fisso in alto (prima le schede avevano una posizione fissa e si sovrapponevano) */
+        .alto { position: sticky; top: 0; z-index: 20; background: white; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+        .testa { max-width: 1100px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
+        .testa img { height: 30px; flex: 0 0 auto; }
+        .testa .chi { flex: 1; min-width: 0; }
+        .testa .chi > strong { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .testa .chi small { display: block; color: var(--grigio); font-size: 12px; line-height: 1.4; }
+        .schede-box { border-top: 3px solid var(--verde); }
+        .schede { max-width: 1100px; margin: 0 auto; display: flex; gap: 2px; overflow-x: auto; padding: 0 10px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+        .schede::-webkit-scrollbar { display: none; }
+        .schede button { border: none; background: none; padding: 12px 10px; border-bottom: 3px solid transparent; font-weight: 700; color: var(--grigio);
+            cursor: pointer; white-space: nowrap; font-size: 14px; }
         .schede button.attiva { color: var(--verde-scuro); border-bottom-color: var(--verde); }
         .conta { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--verde); color: white; font-size: 12px; margin-left: 4px; }
-        main { max-width: 1100px; margin: 0 auto; padding: 14px 12px 90px; }
+        main { max-width: 1100px; margin: 0 auto; padding: 14px 12px 100px; }
         .card { background: white; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
         .filtri { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; align-items: center; }
         .filtri input[type="text"], .filtri select { width: 100%; padding: 10px; border: 2px solid #d9e6cf; border-radius: 8px; background: white; min-width: 0; font-size: 16px; }
         .filtri label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
         .aiuto { color: var(--grigio); font-size: 12px; margin: 8px 0 0; line-height: 1.4; }
-        .art { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px 0; border-top: 1px solid #eef0eb; }
-        .art:first-child { border-top: none; }
+        /* riga articolo: telefono = nome sopra, sotto prezzi a sinistra e pulsanti a destra; schermo largo = 3 colonne */
+        .art { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 14px 0; border-top: 1px solid #eef0eb; }
+        .art:first-child { border-top: none; padding-top: 4px; }
+        .art .nome { min-width: 0; overflow-wrap: anywhere; }
         .art .nome small { display: block; color: var(--grigio); font-size: 11px; text-transform: uppercase; }
-        .art .nome strong { font-size: 14px; }
-        .art .nome .note { color: var(--grigio); font-size: 12px; }
-        .prezzi { text-align: right; white-space: nowrap; }
-        .prezzi .suo { font-size: 16px; font-weight: 700; color: var(--verde-scuro); }
-        .prezzi small { display: block; color: var(--grigio); font-size: 11px; }
-        .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 6px; margin-top: 2px; }
+        .art .nome strong { font-size: 15px; }
+        .art .nome .note { display: block; color: var(--grigio); font-size: 12px; margin-top: 2px; }
+        .art .nome .tag { margin-top: 6px; }
+        .prezzi { min-width: 0; }
+        .prezzi .suo { font-size: 18px; font-weight: 700; color: var(--verde-scuro); line-height: 1.2; }
+        .prezzi small { display: block; color: var(--grigio); font-size: 11px; line-height: 1.5; }
+        .prezzi .tag { margin-right: 4px; }
+        .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; margin-top: 3px; line-height: 1.3; white-space: normal; }
         .tag-promo { background: #fee2e2; color: var(--rosso); }
         .tag-finita { background: #f3f4f6; color: var(--grigio); }
         .tag-mantenuta { background: var(--giallo); color: #854d0e; }
         .tag-disp { background: #dcfce7; color: #166534; }
         .tag-ord { background: #fef3c7; color: #92400e; }
-        .riga-az { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .riga-az { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .riga-az .btn { flex: 1 1 auto; }
+        .nel-carrello { flex-basis: 100%; text-align: right; }
         .qta { display: inline-flex; align-items: center; border: 2px solid #d9e6cf; border-radius: 8px; overflow: hidden; }
         .qta button { width: 38px; height: 36px; border: none; background: var(--chiaro); font-weight: 700; cursor: pointer; }
         .qta input { width: 46px; height: 36px; border: none; text-align: center; font-size: 16px; }
@@ -66,8 +74,9 @@
         .btn-chiaro { background: var(--chiaro); color: var(--verde-scuro); border: 2px solid var(--verde); }
         .btn:disabled { opacity: 0.5; cursor: default; }
         .nel-carrello { color: var(--verde-scuro); font-size: 12px; font-weight: 700; }
-        .tot { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; font-weight: 700; padding: 10px 0; border-top: 2px solid var(--verde); margin-top: 6px; }
-        .tot small { font-weight: 400; color: var(--grigio); font-size: 12px; }
+        .tot { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 16px; font-weight: 700; padding: 10px 0; border-top: 2px solid var(--verde); margin-top: 6px; }
+        .tot > span:last-child { text-align: right; }
+        .tot small { display: block; font-weight: 400; color: var(--grigio); font-size: 12px; }
         textarea { width: 100%; padding: 10px; border: 2px solid #d9e6cf; border-radius: 8px; min-height: 70px; font-size: 16px; }
         .stato { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
         .st-NUOVO { background: #e0f2fe; color: #075985; }
@@ -83,23 +92,38 @@
             z-index: 40; max-width: 90vw; display: none; }
         .errore { background: #fee2e2; color: var(--rosso); padding: 12px; border-radius: 10px; }
         .altro { text-align: center; margin-top: 10px; }
+        .art-semplice { grid-template-columns: 1fr auto; align-items: center; }
+        .art-semplice .prezzi { text-align: right; }
         @media (min-width: 760px) {
-            .art { grid-template-columns: 1fr 170px 170px; align-items: center; }
-            .riga-az { grid-column: auto; justify-content: flex-end; }
+            .art { grid-template-columns: minmax(0, 1fr) 220px 250px; align-items: center; gap: 8px 18px; }
+            .riga-az { justify-content: flex-end; }
+            .riga-az .btn { flex: 0 0 auto; }
+            .nel-carrello { flex-basis: auto; }
+        }
+        /* telefono: nome, poi i prezzi su una riga (vanno a capo da soli), poi quantita' e Aggiungi */
+        @media (max-width: 759px) {
+            .art:not(.art-semplice) .prezzi { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+            .art:not(.art-semplice) .prezzi small { display: inline; }
+            .art:not(.art-semplice) .prezzi .tag { margin-top: 0; }
+            .art:not(.art-semplice) .riga-az .btn { flex: 1 1 auto; }
         }
     </style>
 </head>
 <body>
-    <div class="testa">
-        <img src="logo.png" alt="Agrimacch">
-        <div class="chi"><strong id="nome">Area collaboratori</strong><small id="sotto">&#8987; Caricamento...</small></div>
+    <div class="alto">
+        <div class="testa">
+            <img src="logo.png" alt="Agrimacch">
+            <div class="chi"><strong id="nome">Area collaboratori</strong><small id="sotto">&#8987; Caricamento...</small></div>
+        </div>
+        <div class="schede-box">
+            <nav class="schede" id="schede">
+                <button type="button" data-scheda="listino" class="attiva">&#128182; Listino</button>
+                <button type="button" data-scheda="ordine">&#128722; Ordine<span class="conta" id="conta-carrello" hidden>0</span></button>
+                <button type="button" data-scheda="esposizione">&#128993; In esposizione</button>
+                <button type="button" data-scheda="ordini">&#128203; I miei ordini</button>
+            </nav>
+        </div>
     </div>
-    <nav class="schede" id="schede">
-        <button type="button" data-scheda="listino" class="attiva">&#128182; Listino</button>
-        <button type="button" data-scheda="ordine">&#128722; Il mio ordine<span class="conta" id="conta-carrello" hidden>0</span></button>
-        <button type="button" data-scheda="esposizione">&#128993; Conto esposizione</button>
-        <button type="button" data-scheda="ordini">&#128203; I miei ordini</button>
-    </nav>
     <main id="contenuto"></main>
     <div class="barra nascosta" id="barra">
         <span id="barra-testo"></span>
@@ -180,7 +204,7 @@ async function carica() {
 
 function errorePagina(testo) {
     document.getElementById('sotto').textContent = '';
-    document.getElementById('schede').style.display = 'none';
+    document.querySelector('.schede-box').style.display = 'none';
     document.getElementById('contenuto').innerHTML = '<div class="card errore">&#9888;&#65039; ' + testo + '</div>';
 }
 
@@ -382,7 +406,7 @@ function htmlEsposizione() {
         return '<div class="card"><div class="doc-testa"><strong>Documento N. ' + esc(d.numero) + '</strong>' +
             '<span' + (scaduto ? ' class="scaduto"' : '') + '>' + (d.scadenza ? (scaduto ? '&#9888;&#65039; scaduto il ' : 'scadenza ') + dataIt(d.scadenza) : '') + '</span></div>' +
             '<p class="aiuto" style="margin-top:0">del ' + dataIt(d.data) + (d.ddt ? ' &middot; DDT ' + esc(d.ddt) : '') + '</p>' +
-            d.righe.map(r => '<div class="art" style="grid-template-columns:1fr auto"><div class="nome"><strong>' + esc(r.descrizione) + '</strong>' +
+            d.righe.map(r => '<div class="art art-semplice"><div class="nome"><strong>' + esc(r.descrizione) + '</strong>' +
                 (r.matricola ? '<small>matr. ' + esc(r.matricola) + '</small>' : '') + (r.quantita > 1 ? '<small>q.t&agrave; ' + r.quantita + '</small>' : '') + '</div>' +
                 '<div class="prezzi">' + (r.prezzo !== null && r.prezzo !== undefined ? '<div class="suo">' + euro(r.prezzo) + '</div><small>il tuo prezzo</small>' : '') +
                 '<span class="tag ' + (r.stato === 'ESPOSTA' ? 'tag-disp">presso di te' : 'tag-ord">in arrivo') + '</span></div></div>').join('') +
@@ -397,7 +421,7 @@ function htmlOrdini() {
     return D.ordini.map(o => '<div class="card"><div class="doc-testa"><strong>Ordine N. ' + o.id + '</strong>' +
             '<span class="stato st-' + esc(o.stato) + '">' + (st[o.stato] || esc(o.stato)) + '</span></div>' +
             '<p class="aiuto" style="margin-top:0">del ' + dataIt(o.created_at) + (o.motivo ? ' &middot; ' + esc(o.motivo) : '') + '</p>' +
-            (o.righe || []).map(r => '<div class="art" style="grid-template-columns:1fr auto"><div class="nome"><strong>' + r.quantita + ' x ' + esc(r.descrizione) + '</strong></div>' +
+            (o.righe || []).map(r => '<div class="art art-semplice"><div class="nome"><strong>' + r.quantita + ' x ' + esc(r.descrizione) + '</strong></div>' +
                 '<div class="prezzi">' + euro(r.prezzo * r.quantita) + '</div></div>').join('') +
             '<div class="tot"><span>Totale</span><span>' + euro(o.totale) + ' <small>IVA compresa</small></span></div>' +
             (o.note ? '<p class="aiuto">Note: ' + esc(o.note) + '</p>' : '') +
