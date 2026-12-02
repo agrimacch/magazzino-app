@@ -256,8 +256,16 @@ function ordQtaMinima(r) {
     return Math.max(1, consegnate.length);
 }
 
+// v8.15.0: macchine in conto esposizione vendute al collaboratore ("Venduta" dal conto esposizione):
+// solo per l'ordine che si sta compilando possono essere scelte anche se sono in esposizione.
+let ordEspPermessi = new Set();
+function ordPezzoLibero(p) {
+    return !!p && p.stato === 'IN_CASA' && !p.cliente &&
+        (!(typeof macInEsposizione === 'function' && macInEsposizione(p)) || ordEspPermessi.has(p.id));
+}
+
 function ordDisponibiliArticolo(articoloId) {
-    return macPezzi.filter(p => p.articolo_id === articoloId && p.stato === 'IN_CASA' && !p.cliente && !(typeof macInEsposizione === 'function' && macInEsposizione(p)))
+    return macPezzi.filter(p => p.articolo_id === articoloId && ordPezzoLibero(p))
         .sort((x, y) => x.id - y.id);
 }
 
@@ -334,6 +342,8 @@ async function openOrdiniClienti() {
         sessionStorage.removeItem('ordBozzaDaUsare');
         await ordBozzaUsa();
     }
+    // v8.15.0: "Venduta" dal conto esposizione
+    if (typeof macEdVenditaUsa === 'function') await macEdVenditaUsa();
 }
 
 function ordSwitchTab(tab, senzaRender) {
@@ -557,6 +567,8 @@ function ordColonnaDocumento() {
 
 function ordNuovoModulo() {
     ordInModifica = null;
+    ordEspPermessi = new Set();   // v8.15.0
+    if (typeof macEdVenditaInCorso !== 'undefined') macEdVenditaInCorso = null;
     ordFormRighe = [];
     ORD_CAMPI.forEach(c => { document.getElementById('ord-' + c).value = ''; });
     ordEasyRichiesta = null;
@@ -865,7 +877,7 @@ async function ordScanArticolo(testo) {
     const norm = v => String(v || '').toUpperCase().replace(/[\s\-\/.]/g, '');
     const n = norm(codice);
     const pezzi = (typeof macPezzi !== 'undefined' ? macPezzi : []).filter(p => p.matricola && norm(p.matricola) === n);
-    const libero = pezzi.find(p => p.stato === 'IN_CASA' && !p.cliente && !(typeof macInEsposizione === 'function' && macInEsposizione(p)));
+    const libero = pezzi.find(ordPezzoLibero);
     if (libero) { await ordAggiungiPezzo(libero); return; }
     if (pezzi.length) {
         const p = pezzi[0];
@@ -1531,7 +1543,8 @@ async function ordFirmaPadConferma() {
     }
     f.immagine = document.getElementById('ord-pad-canvas').toDataURL('image/png');
     await ordFirmaChiudiPad();
-    ordFirmaRender(f);
+    if (typeof f.onFatta === 'function') f.onFatta(f);   // v8.15.0: firme fuori dall'ordine (conto esposizione)
+    else ordFirmaRender(f);
 }
 
 function ordFirmaPadCollega() {
@@ -2168,6 +2181,10 @@ async function ordSalva() {
         return;
     }
     btn.disabled = false;
+    // v8.15.0: macchine vendute dal conto esposizione: escono dall'esposizione, righe del documento VENDUTE
+    if (typeof macEdDopoOrdine === 'function') {
+        try { await macEdDopoOrdine(ordine.id); } catch (err) { console.error('Conto esposizione dopo l\'ordine:', err); }
+    }
     ordNuovoModulo();
     await ordRicarica();
     await ordEasyMacchineVendute(ordine.id, []);   // v8.9.1: macchine gia' in casa vendute con l'ordine -> EASY
@@ -2187,7 +2204,7 @@ async function ordCreaPezziRiga(r, rigaDb, ordine, cliente, numeroTesto, adesso,
         if (r.disponibilita === 'DISPONIBILE') {
             // Solo le macchine scelte dall'operatore (ancora libere in casa)
             const scelti = ordSceltiDi(r, f.art.id).map(id => macPezzi.find(p => p.id === id))
-                .filter(p => p && p.stato === 'IN_CASA' && !p.cliente && !(typeof macInEsposizione === 'function' && macInEsposizione(p)));
+                .filter(ordPezzoLibero);
             if (scelti.length < f.n) throw new Error('Una macchina scelta per ' + macNome(f.art) + ' non &egrave; pi&ugrave; disponibile (qualcuno l&#39;ha appena presa?): riapri l&#39;ordine e scegline un&#39;altra');
             for (const p of scelti) {
                 const agg = {

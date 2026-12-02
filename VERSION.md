@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.7.0 - 2026-12-02 (PRODUZIONE)
+parte uno conto esposizione
+
 ## v8.6.9 - 2026-12-02 (PRODUZIONE)
 ok popup contanti
 

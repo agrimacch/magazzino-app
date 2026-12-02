@@ -26,6 +26,7 @@ async function macEspCarica() {
     macCollaboratori = data || [];
     macEspPronto = true;
     macCollabCollegaCreati();   // v8.14.2
+    if (typeof macEdCarica === 'function') await macEdCarica();   // documenti (macchine-esposizione-doc.js)
 }
 
 function macEspCollaboratore(id) { return macCollaboratori.find(c => c.id === id) || null; }
@@ -91,6 +92,7 @@ async function macEspRientra(pezzoId) {
     if (!window.confirm('La ' + macNome(macArticolo(p.articolo_id)) + (p.matricola ? ' (matr. ' + p.matricola + ')' : '') + ' e\' rientrata da ' + nome + '?\n\nTorna disponibile in negozio.')) return;
     try {
         await macEspAggiorna(p, { esposizione_id: null, esposizione_dal: null }, { tipo: 'ESPOSIZIONE', dettaglio: 'RIENTRATA DA ' + nome + ' - TORNA DISPONIBILE' });
+        if (typeof macEdPezzoChiuso === 'function') await macEdPezzoChiuso(p.id, 'RIENTRATA');
     } catch (err) {
         await showCustomAlert('Errore:<br>' + macEsc(err.message), 'Errore', '&#10060;');
         return;
@@ -98,8 +100,21 @@ async function macEspRientra(pezzoId) {
     macEspDopo();
 }
 
-// Venduta dal collaboratore: esce dal magazzino (CONSEGNATA al collaboratore) e si propone il rimpiazzo
+// Venduta dal collaboratore: si apre il nuovo ordine cliente intestato a lui (cliente EASY) con la macchina
+// gia' dentro e il suo prezzo; esce dal conto esposizione quando si salva l'ordine (macchine-esposizione-doc.js).
+// Prima (fino alla v8.14) la macchina veniva segnata CONSEGNATA senza ordine: macEspVendutaSenzaOrdine.
 async function macEspVenduta(pezzoId) {
+    const p = macPezzi.find(x => x.id === pezzoId);
+    if (!macInEsposizione(p)) return;
+    if (typeof macEdVendi === 'function') {
+        const r = typeof macEdRigaDiPezzo === 'function' ? macEdRigaDiPezzo(p.id) : null;
+        macEdVendi([p.id], [], p.esposizione_id, r ? r.doc_id : null);
+        return;
+    }
+    return macEspVendutaSenzaOrdine(pezzoId);
+}
+
+async function macEspVendutaSenzaOrdine(pezzoId) {
     const p = macPezzi.find(x => x.id === pezzoId);
     if (!macInEsposizione(p)) return;
     const c = macEspCollaboratore(p.esposizione_id);
@@ -134,6 +149,7 @@ function macEspDopo() {
     if (typeof macChiudiPezzo === 'function' && !document.getElementById('mac-pezzo-modal').classList.contains('hidden')) macChiudiPezzo();
     if (typeof macRenderTutto === 'function') macRenderTutto();
     if (typeof listinoRidisegnaSezioniCollegate === 'function') listinoRidisegnaSezioniCollegate();
+    if (typeof macEdDopoAzione === 'function') macEdDopoAzione();
 }
 
 // ---------- Riquadro nella finestra della macchina ----------
@@ -300,23 +316,18 @@ function macEspRender() {
     }
     const inEsp = macPezzi.filter(macInEsposizione);
     const valore = inEsp.reduce((t, p) => t + macEspNetto(p), 0);
-    const libere = macEspDisponibili(null);
     let html = '<div class="card mac-esp-testa">' +
         '<div class="mac-esp-tot"><span class="mac-quadro st-esposizione"></span><div><strong>' + inEsp.length + '</strong> macchine in conto esposizione' +
             ' &middot; valore <strong>' + macEuro(valore) + '</strong> <small>(gi&agrave; compreso nel valore di magazzino)</small></div></div>' +
         '<p class="mac-aiuto">Restano nostre e contano in magazzino, ma <strong>non sono disponibili</strong> alla vendita. ' +
             'Quando il collaboratore ne vende una: <strong>Venduta</strong> (esce dal magazzino) e l\'app propone di mandargliene un\'altra uguale.</p>' +
+        // v8.15.0: si manda in esposizione con un DOCUMENTO (scadenza, rif. DDT, PDF e firma)
         '<div class="mac-esp-form">' +
-            '<select id="mac-esp-t-coll">' + macEspOpzioniCollaboratori() + '</select>' +
-            '<select id="mac-esp-t-pezzo"><option value="">- macchina disponibile da mandare -</option>' +
-                libere.map(p => ({ p: p, a: macArticolo(p.articolo_id) })).sort((x, y) => listinoConfronta(x.a ? macNome(x.a) : '', y.a ? macNome(y.a) : ''))
-                    .map(x => '<option value="' + x.p.id + '">' + macEsc(x.a ? (x.a.marchio ? x.a.marchio + ' ' : '') + macNome(x.a) : 'ARTICOLO ' + x.p.articolo_id) +
-                        (x.p.matricola ? ' - matr. ' + macEsc(x.p.matricola) : '') + '</option>').join('') + '</select>' +
-            '<input type="date" id="mac-esp-t-dal" value="' + macEspOggi() + '" max="' + macEspOggi() + '">' +
-            '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macEspMandaDaScheda()">&#128993; Manda in esposizione</button>' +
+            '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macEdNuovo()">&#128196; Nuovo documento di conto esposizione</button>' +
         '</div>' +
-        '<button type="button" class="mac-link" onclick="macEspNuovoCollaboratore(\'mac-esp-t-coll\')">&#10133; Nuovo collaboratore</button>' +
-    '</div>';
+        '<button type="button" class="mac-link" onclick="macEspNuovoCollaboratore(null)">&#10133; Nuovo collaboratore</button>' +
+    '</div>' +
+    (typeof macEdHtmlElenco === 'function' ? macEdHtmlElenco() : '');
 
     if (!macCollaboratori.length) {
         html += '<p class="mac-aiuto">Nessun collaboratore ancora: aggiungilo con <strong>&#10133; Nuovo collaboratore</strong>.</p>';
@@ -341,7 +352,12 @@ function macEspRender() {
                 return '<div class="mac-esp-riga">' +
                     '<button type="button" class="mac-esp-nome" data-pezzo="' + p.id + '"><span class="mac-quadro st-esposizione"></span>' +
                         '<span>' + (a ? macNomeHtml(a) : 'ARTICOLO ' + p.articolo_id) + (p.matricola ? ' <small>matr. ' + macEsc(p.matricola) + '</small>' : '') + '</span></button>' +
-                    '<span class="mac-esp-dal">' + (p.esposizione_dal ? 'dal ' + macDataCorta(p.esposizione_dal) : '') + (g !== null ? ' &middot; ' + g + ' gg' : '') + '</span>' +
+                    '<span class="mac-esp-dal">' + (p.esposizione_dal ? 'dal ' + macDataCorta(p.esposizione_dal) : '') + (g !== null ? ' &middot; ' + g + ' gg' : '') +
+                        (function () {   // v8.15.0: documento e scadenza
+                            const r = typeof macEdRigaDiPezzo === 'function' ? macEdRigaDiPezzo(p.id) : null;
+                            const d = r ? macEdDoc(r.doc_id) : null;
+                            return d ? ' &middot; <a href="#" class="mac-ed-link" onclick="macEdApriDettaglio(' + d.id + ');return false;">doc. ' + macEdNumero(d) + '</a> ' + macEdScadenzaHtml(d) : '';
+                        })() + '</span>' +
                     '<span class="mac-esp-azioni">' +
                         '<button type="button" class="btn-back mac-btn-piccolo" onclick="macEspRientra(' + p.id + ')" title="Rientrata in negozio">&#8617;&#65039; Rientrata</button>' +
                         '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macEspVenduta(' + p.id + ')" title="Venduta dal collaboratore">&#129534; Venduta</button>' +

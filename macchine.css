@@ -2580,3 +2580,74 @@
 .mac-pezzo-ddt {
     margin: -2px 0 8px;
 }
+
+/* ============================================ */
+/* v8.15.0: DOCUMENTI DI CONTO ESPOSIZIONE       */
+/* macchine-esposizione-doc.js                   */
+/* z-index: sotto Nuovo collaboratore (10040), EASY (10050), firma (10100), scanner (10150) */
+/* ============================================ */
+#mac-ed-modal { z-index: 10020; }
+.mac-ed-content { max-width: 760px; width: 100%; max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+.mac-ed-campi label, .mac-ed-art > label { display: block; font-size: 12px; font-weight: 700; margin: 8px 0 3px; }
+.mac-ed-campi select, .mac-ed-campi input, .mac-ed-campi textarea { width: 100%; margin: 0; }
+.mac-ed-griglia { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 10px; }
+.mac-ed-griglia label { display: block; font-size: 12px; font-weight: 700; margin: 8px 0 3px; }
+.mac-ed-griglia input { width: 100%; margin: 0; }
+.mac-ed-art { margin-top: 10px; }
+.mac-ed-art > .btn-back { width: auto; margin: 6px 0; }
+.mac-ed-riga { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid #f1f5f9; }
+.mac-ed-riga-nome { flex: 1 1 220px; font-size: 13px; }
+.mac-ed-riga select { flex: 1 1 200px; margin: 0; width: auto; min-width: 0; }
+.mac-ed-riga input[type="text"] { flex: 1 1 220px; margin: 0; }
+.mac-ed-riga input[type="number"] { flex: 0 0 80px; margin: 0; }
+.mac-ed-riga .mac-link { width: auto; margin: 0; font-weight: 700; }
+.mac-ed-firma { margin: 12px 0; }
+.mac-ed-titolo { margin: 0 0 8px; }
+.mac-ed-voce {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%; text-align: left;
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; margin: 0 0 6px; cursor: pointer; color: inherit;
+}
+.mac-ed-voce:hover { background: #fefce8; }
+.mac-ed-voce-num { font-weight: 700; color: #854d0e; white-space: nowrap; }
+.mac-ed-voce-dest { flex: 1 1 220px; display: flex; flex-direction: column; }
+.mac-ed-voce-dest small { color: #6b7280; font-size: 12px; }
+.mac-ed-scad { font-size: 12px; color: #6b7280; white-space: nowrap; }
+.mac-ed-scade-presto { color: #b45309; font-weight: 700; }
+.mac-ed-scaduto { color: #b91c1c; font-weight: 700; }
+.mac-ed-chiusi summary { cursor: pointer; font-size: 13px; color: #6b7280; margin: 6px 0; }
+.mac-ed-link { color: #854d0e; text-decoration: underline; }
+.mac-ed-testa { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+.mac-ed-testa > div:first-child { display: flex; flex-direction: column; }
+.mac-ed-testa small { color: #6b7280; font-size: 12px; }
+.mac-ed-testa-dx { text-align: right; font-size: 13px; }
+.mac-ed-modifica { margin: 6px 0 10px; }
+.mac-ed-modifica summary { cursor: pointer; font-size: 13px; }
+.mac-ed-modifica textarea { width: 100%; margin: 0 0 6px; }
+.mac-ed-modifica > label { display: block; font-size: 12px; font-weight: 700; margin: 8px 0 3px; }
+.mac-ed-modifica .btn-primary { width: auto; }
+.mac-ed-dett-riga { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid #f1f5f9; }
+.mac-ed-dett-riga input.mac-ed-sel { width: 20px; height: 20px; margin: 0; flex: 0 0 auto; }
+.mac-ed-sel-vuoto { width: 20px; flex: 0 0 auto; }
+.mac-ed-dett-testo { flex: 1 1 220px; display: flex; flex-direction: column; font-size: 13px; }
+.mac-ed-dett-testo small { color: #6b7280; }
+.mac-ed-dett-az { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mac-ed-dett-az select { margin: 0; width: auto; max-width: 220px; }
+.mac-ed-dett-az button { width: auto; margin: 0; }
+.mac-ed-st { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.mac-ed-st-esposta { background: #fef9c3; color: #854d0e; }
+.mac-ed-st-ordinare { background: #fee2e2; color: #991b1b; }
+.mac-ed-st-rientrata { background: #e5e7eb; color: #374151; }
+.mac-ed-st-venduta { background: #dcfce7; color: #166534; }
+.mac-ed-st-tolta { background: #f3f4f6; color: #9ca3af; }
+.mac-ed-dett-pulsanti { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.mac-ed-dett-pulsanti button { width: auto; margin: 0; }
+.mac-ed-annulla { color: #b91c1c; margin-left: auto !important; }
+.mac-ed-annullato { background: #fee2e2; color: #991b1b; font-weight: 700; padding: 6px 10px; border-radius: 8px; }
+@media (max-width: 600px) {
+    .mac-ed-content { max-height: 100dvh; border-radius: 0; }
+    .mac-ed-riga select, .mac-ed-riga input[type="text"] { flex-basis: 100%; font-size: 16px; }
+    .mac-ed-griglia input, .mac-ed-campi select, .mac-ed-campi input { font-size: 16px; }
+    .mac-ed-testa-dx { text-align: left; }
+    .mac-ed-dett-pulsanti button { width: 100%; }
+    .mac-ed-annulla { margin-left: 0 !important; }
+}

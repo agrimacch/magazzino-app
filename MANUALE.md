@@ -974,3 +974,20 @@ Macchine nostre messe presso collaboratori / altri negozi. **Restano nostre**: c
 - **Report del carico (Arrivo merce):** per ogni macchina compaiono la marca e la descrizione completa (es. ECHO - MOTOSEGA DCS2500T CARV. SOLO MACCHINA), sia a video sia nel PDF (colonna Marca).
 
 **Contanti, chi puo' versare:** "Versato in cassa / banca" c'e' solo per l'admin e per gli operatori FB e DZ (script `supabase/contanti-versa-fb-dz.sql`; per cambiare le persone si modifica l'elenco nello script e lo si riesegue). Gli altri operatori vedono i loro contanti e li passano con il QR (Dai / Ricevo contanti).
+
+## Conto esposizione: documenti (Fase A)
+
+**Su Supabase:** `supabase/esposizione-documenti.sql` (tabelle macchine_esposizione_doc e macchine_esposizione_righe). File nuovo: `macchine-esposizione-doc.js`.
+
+- **Nuovo documento** (Inventario Macchine > Conto esposizione > "Nuovo documento di conto esposizione"): destinatario (collaboratore o cliente, preso da EASY), data, **scadenza** (obbligatoria, la scegli tu), rif. DDT (numero e data), note, firma del destinatario (facoltativa, si puo' fare anche dopo).
+- **Righe:**
+  - articoli del listino (macchine e accessori come lo zaino): per ognuno si sceglie la macchina in casa (matricola), "+1" ne aggiunge un'altra uguale. Si puo' anche scrivere la matricola nella ricerca.
+  - se non c'e' in casa: **DA ORDINARE**. Quando arriva, dal documento si sceglie la matricola e "Manda".
+  - **riga libera** (es. un cavo) con quantita': non tocca il magazzino.
+- Le macchine vanno in esposizione come prima: restano nostre, **non sono vendute**, non contano nei report delle vendite ne' nei conteggi degli operatori, non vanno a EASY.
+- **Elenco documenti** nella scheda: aperti in ordine di scadenza (arancione = scade entro 7 giorni, rosso = scaduto), chiusi in fondo. Nelle macchine di ogni collaboratore c'e' il link al documento e la scadenza.
+- **Dal documento:** Rientrata (torna disponibile), proroga della scadenza / DDT / note, Aggiungi righe, PDF / Stampa (con condizioni e firma), Firma, Annulla documento (le macchine ancora fuori tornano disponibili).
+- **Venduta:** si spuntano le righe vendute e "Venduta -> ordine cliente": si apre il nuovo ordine cliente intestato al collaboratore (cliente EASY) con le macchine gia' dentro. Si mette il **prezzo del collaboratore** (finche' non c'e' il listino collaboratori e' proposto quello di listino), il metodo di pagamento e si salva. Solo allora le macchine escono dal conto esposizione, diventano vendute e parte il carico a EASY come per ogni ordine. Dopo il salvataggio l'app propone di mandargliene un'altra uguale (va nello stesso documento).
+- "Venduta" dalla finestra della macchina o dall'elenco dei collaboratori fa la stessa cosa (prima la macchina veniva segnata consegnata senza ordine).
+- Le **condizioni** stampate nel PDF sono in `MAC_ED_CONDIZIONI` (macchine-esposizione-doc.js): da rivedere.
+- Il PDF per ora non viene salvato sul server: si apre / scarica / stampa dall'app.

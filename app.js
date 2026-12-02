@@ -11,7 +11,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // ========================================
 // VARIABILI GLOBALI
 // ========================================
-const CURRENT_VERSION = '8.6.9';
+const CURRENT_VERSION = '8.7.0';
 const SHOW_WHATS_NEW_POPUP = false;
 
 let currentUser = null;
