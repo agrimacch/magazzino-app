@@ -1015,7 +1015,7 @@ Macchine nostre messe presso collaboratori / altri negozi. **Restano nostre**: c
 - **Sconto di un collaboratore** diverso dallo standard: matita accanto a "sconto X%" nella sua scheda. Vuoto = standard.
 - **Prezzo collaboratore** = prezzo di vendita del Listino Agrimacch meno lo sconto: PROMO se c'e' e non e' scaduta, altrimenti VENDITA NO PROMO (altrimenti LISTINO).
 - **Prezzi PROMO mantenuti fino al** (nella stessa finestra dello sconto, standard o del singolo collaboratore): fino a quella data, per le promo FINITE il collaboratore paga ancora il prezzo promo meno lo sconto. Nel listino e nell'Excel vede "promo finita il ..." sul prezzo al pubblico (che torna quello no promo) e "prezzo promo mantenuto" sul suo prezzo. Dopo la data torna da solo al prezzo di vendita no promo. Vuoto = no.
-- **"Listino collaboratori"** (pulsante in Conto esposizione): scegli il collaboratore (o lo standard), marchio, ricerca, "solo in promo". Colonne: prezzo pubblico, prezzo collaboratore IVA compresa e IVA esclusa. **"Scarica Excel"** = il file da mandare al collaboratore (senza i netti), con la colonna "prezzo collaboratore da" (promo / promo mantenuta / prezzo di vendita).
+- *(tolto)* **"Listino collaboratori"** (pulsante in Conto esposizione): scegli il collaboratore (o lo standard), marchio, ricerca, "solo in promo". Colonne: prezzo pubblico, prezzo collaboratore IVA compresa e IVA esclusa. **"Scarica Excel"** = il file da mandare al collaboratore (senza i netti), con la colonna "prezzo collaboratore da" (promo / promo mantenuta / prezzo di vendita).
 - **Venduta** dal conto esposizione: nell'ordine cliente il prezzo e' gia' quello del collaboratore (anche con la promo mantenuta); si puo' sempre correggere a mano.
 
 **Ritocchi listino collaboratori:** finestra a schermo intero, colonne a larghezza fissa e l'articolo va a capo; promo senza data scritta come "PROMO - ULTIMO PZ" (non piu' "fino al ULTIMO PZ"). Nel PDF del conto esposizione tolto il quadratino accanto a "a titolo gratuito".
@@ -1032,3 +1032,7 @@ Macchine nostre messe presso collaboratori / altri negozi. **Restano nostre**: c
 - Pallino rosso sulla scheda Conto esposizione anche per gli ordini dei collaboratori da gestire.
 - **Script Google** (google/ordini-macchine.gs): `diagnosiCollaboratori` e `collegaTelegramCollaboratori` (una volta sola, per i pulsanti). Dopo il collegamento la "diagnosi" degli Ordini Macchine non elenca piu' i gruppi visti dal bot (normale: il bot ora usa il webhook).
 - Limiti di sicurezza: max 50 righe per ordine, max 20 ordini al giorno per collaboratore, quantita' 1-99.
+
+**Tolta la finestra "Listino collaboratori" (con "Scarica Excel"):** non serve, i collaboratori vedono i loro prezzi nella loro pagina. In Conto esposizione restano "Sconto standard" (con la promo mantenuta) e, nella scheda di ogni collaboratore, il suo sconto e il link.
+
+**Articoli visibili a un collaboratore** (script `supabase/collaboratori-articoli.sql`): nella scheda del collaboratore "articoli" -> cerca nel listino e aggiungi (con il suo prezzo accanto), X per togliere. Nella sua pagina vede e puo' ordinare i modelli che ha in conto esposizione PIU' questi. Li scelgono admin, FB e DZ.

@@ -2730,3 +2730,11 @@
 .mac-co-tot { font-size: 13px; margin-top: 6px; }
 .mac-co-az { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .mac-co-az button { width: auto; margin: 0; }
+
+/* v8.18.2: articoli visibili a un collaboratore */
+#mac-cla-modal { z-index: 10030; }
+#mac-cla-search { width: 100%; box-sizing: border-box; }
+.mac-cla-voce { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #f1f5f9; font-size: 13px; }
+.mac-cla-voce > span:first-child { flex: 1; min-width: 0; }
+.mac-cla-prezzo { white-space: nowrap; font-weight: 700; }
+.mac-cla-voce .mac-link { width: auto; margin: 0; }

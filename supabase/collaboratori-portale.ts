@@ -164,8 +164,8 @@ async function disponibilita(): Promise<(id: number) => boolean> {
     return (id: number) => perSet[id] ? perSet[id].every((x) => (liberi[x.c] || 0) >= x.q) : (liberi[id] || 0) > 0;
 }
 
-// Modelli che il collaboratore ha in conto esposizione (righe aperte dei documenti + macchine presso di lui):
-// nella sua pagina vede e puo' ordinare SOLO questi (richiesta di Donny)
+// Modelli che il collaboratore ha in conto esposizione (righe aperte dei documenti + macchine presso di lui)
+// PIU' gli articoli scelti per lui in app (collab_articoli_visibili): nella sua pagina vede e ordina SOLO questi
 async function articoliInEsposizione(collId: number): Promise<Set<number>> {
     const ids = new Set<number>();
     const docs = await db('macchine_esposizione_doc?select=id&collaboratore_id=eq.' + collId + '&annullato_at=is.null&limit=500') || [];
@@ -176,6 +176,12 @@ async function articoliInEsposizione(collId: number): Promise<Set<number>> {
     }
     const pezzi = await db('macchine_pezzi?select=articolo_id&stato=eq.IN_CASA&esposizione_id=eq.' + collId + '&limit=1000') || [];
     pezzi.forEach((p: any) => { if (p.articolo_id) ids.add(Number(p.articolo_id)); });
+    try {
+        const visibili = await db('collab_articoli_visibili?select=articolo_id&collaboratore_id=eq.' + collId + '&limit=2000') || [];
+        visibili.forEach((v: any) => { if (v.articolo_id) ids.add(Number(v.articolo_id)); });
+    } catch (err) {
+        console.log('collab_articoli_visibili non letta (manca supabase/collaboratori-articoli.sql?):', String((err as Error)?.message || err));
+    }
     return ids;
 }
 

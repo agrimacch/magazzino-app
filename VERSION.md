@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.7.6 - 2026-12-02 (PRODUZIONE)
+ok articoli visibili collaboratori
+
 ## v8.7.5 - 2026-12-02 (PRODUZIONE)
 ok listino light collaboratori
 

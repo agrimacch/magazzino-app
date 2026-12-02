@@ -34,6 +34,7 @@ async function macClCarica() {
         const puo = await supabaseClient.rpc('collab_puo_sconti');
         macClPuoSconti = !puo.error && !!puo.data;
         await macClCaricaOrdini();   // Fase D
+        await macClCaricaVisibili();  // articoli visibili a un collaboratore
     } catch (err) {
         macClPronto = false;
         macClScontoBase = null;
@@ -169,7 +170,6 @@ function macClAvvisoSql() {
 function macClDopo() {
     if (typeof macEdAggiornaBadge === 'function') macEdAggiornaBadge();
     if ((macSessione('macchineTab') || '') === 'esposizione' && typeof macEspRender === 'function') macEspRender();
-    if (!document.getElementById('mac-cl-modal').classList.contains('hidden')) macClRender();
 }
 
 // Pezzetto per la scheda del collaboratore: "sconto 20%" (+ matita per admin, FB, DZ)
@@ -184,7 +184,6 @@ function macClHtmlScontoColl(c) {
 // Riga in cima alla scheda Conto esposizione
 function macClHtmlTesta() {
     return '<div class="mac-cl-testa">' +
-        '<button type="button" class="btn-back mac-btn-piccolo" onclick="macClApri()">&#128182; Listino collaboratori</button>' +
         (macClPronto
             ? '<span class="mac-cl-std">Sconto standard: <strong>' + macClPercento(macClScontoBase) + '</strong>' +
                 (macClPromoMantenuta(null) ? ' &middot; promo mantenuta fino al <strong>' + macClDataIt(macClPromoFinoBase) + '</strong>' : '') + '</span>' +
@@ -193,126 +192,7 @@ function macClHtmlTesta() {
     '</div>';
 }
 
-// ---------- Finestra "Listino collaboratori" ----------
-function macClApri() {
-    if (!macClPronto) { macClAvvisoSql(); return; }
-    const sel = document.getElementById('mac-cl-coll');
-    sel.innerHTML = '<option value="">Sconto standard (' + macClPercento(macClScontoBase) + ')</option>' +
-        macCollaboratori.map(c => '<option value="' + c.id + '">' + macEsc(c.nome) + ' (' + macClPercento(macClScontoDi(c)) + ')</option>').join('');
-    sel.value = macClCollScelto;
-    const marchi = Array.from(new Set(listinoArticoli.filter(a => a.attivo && a.marchio).map(a => a.marchio))).sort((x, y) => listinoConfronta(x, y));
-    const selM = document.getElementById('mac-cl-marchio');
-    const primaM = selM.value;
-    selM.innerHTML = '<option value="">Tutti i marchi</option>' + marchi.map(m => '<option value="' + macEsc(m) + '">' + macEsc(m) + '</option>').join('');
-    selM.value = marchi.indexOf(primaM) !== -1 ? primaM : '';
-    document.getElementById('mac-cl-modal').classList.remove('hidden');
-    macClRender();
-}
-
-function macClChiudi() {
-    document.getElementById('mac-cl-modal').classList.add('hidden');
-}
-
-function macClColl() {
-    const v = document.getElementById('mac-cl-coll').value;
-    macClCollScelto = v;
-    return v ? macEspCollaboratore(Number(v)) : null;
-}
-
-// Articoli del listino filtrati (attivi, con un prezzo)
-function macClArticoli() {
-    const ricerca = listinoPulisciTesto(document.getElementById('mac-cl-cerca').value) || '';
-    const marchio = document.getElementById('mac-cl-marchio').value;
-    const soloPromo = document.getElementById('mac-cl-promo').checked;
-    return listinoOrdina(listinoArticoli.filter(a => {
-        if (!a.attivo) return false;
-        if (marchio && a.marchio !== marchio) return false;
-        if (ricerca && !listinoCorrispondeRicerca(a, ricerca)) return false;
-        const p = macClPubblico(a);
-        if (!p) return false;
-        return !soloPromo || p.promo;
-    }));
-}
-
-function macClRender() {
-    const box = document.getElementById('mac-cl-corpo');
-    if (!box) return;
-    const coll = macClColl();
-    const sconto = macClScontoDi(coll);
-    const articoli = macClArticoli();
-    if (sconto === null) {
-        box.innerHTML = '<p class="mac-aiuto">&#9888;&#65039; Manca lo sconto' + (coll ? ' di ' + macEsc(coll.nome) + ' e quello standard' : ' standard') + '. ' +
-            (macClAdmin() ? 'Impostalo dalla scheda Conto esposizione (Sconto standard &rarr; cambia).' : 'Lo imposta l&#39;admin.') + '</p>';
-        return;
-    }
-    const righe = articoli.slice(0, MAC_CL_MAX_RIGHE).map(a => {
-        const p = macClPubblico(a);
-        const b = macClBaseColl(a, coll);
-        const prezzo = macClPrezzo(a, coll);
-        return '<tr>' +
-            '<td><span class="mac-picker-attrezzo">' + listinoVal(a.attrezzo) + '</span>' + macNomeHtml(a) + '</td>' +
-            '<td class="mac-cl-n">' + listinoFormatEuro(p.prezzo) +
-                (p.promo ? '<br><span class="mac-cl-promo">' + macClTestoPromo(p.scadenza) + '</span>' : '') +
-                (p.promoFinita ? '<br><span class="mac-cl-finita">promo finita' + (p.promoFinita !== 'SI' ? ' il ' + macEsc(p.promoFinita) : '') + '</span>' : '') + '</td>' +
-            '<td class="mac-cl-n"><strong>' + listinoFormatEuro(prezzo) + '</strong>' +
-                (b && b.mantenuta ? '<br><span class="mac-cl-promo">prezzo PROMO mantenuto</span>' : '') + '</td>' +
-            '<td class="mac-cl-n">' + listinoFormatEuro(macClTon(prezzo / MAC_CL_IVA)) + '</td>' +
-        '</tr>';
-    }).join('');
-    box.innerHTML =
-        '<p class="mac-aiuto">' + articoli.length + ' articoli &middot; sconto <strong>' + macClPercento(sconto) + '</strong>' + (coll ? ' (' + macEsc(coll.nome) + ')' : ' (standard)') +
-            ' sul prezzo di vendita: <strong>promo</strong> se attiva, altrimenti vendita no promo.' +
-            (macClPromoMantenuta(coll) ? ' <strong>Promo mantenuta fino al ' + macClDataIt(macClPromoFinoDi(coll)) + '</strong>: per le promo finite paga ancora il prezzo promo meno lo sconto.' : '') +
-            (articoli.length > MAC_CL_MAX_RIGHE ? ' A video i primi ' + MAC_CL_MAX_RIGHE + ': cerca o scegli il marchio per restringere (l&#39;Excel li ha tutti).' : '') + '</p>' +
-        (articoli.length
-            ? '<div class="mac-cl-tab-box"><table class="listino-table mac-cl-tab"><colgroup><col class="mac-cl-c-art"><col class="mac-cl-c-pr"><col class="mac-cl-c-pr"><col class="mac-cl-c-pr"></colgroup><thead><tr>' +
-                '<th>Articolo</th><th class="mac-cl-n">Prezzo al pubblico</th><th class="mac-cl-n">Collaboratore<br>IVA compresa</th><th class="mac-cl-n">Collaboratore<br>IVA esclusa</th>' +
-              '</tr></thead><tbody>' + righe + '</tbody></table></div>'
-            : '<p class="mac-aiuto">Nessun articolo.</p>');
-}
-
-// Excel da mandare al collaboratore (tutti gli articoli filtrati)
-function macClExcel() {
-    if (typeof XLSX === 'undefined') { showCustomAlert('Libreria Excel non caricata: ricarica la pagina.', 'Excel', '&#10060;'); return; }
-    const coll = macClColl();
-    const sconto = macClScontoDi(coll);
-    if (sconto === null) { showCustomAlert('Manca lo sconto.', 'Excel', '&#9888;&#65039;'); return; }
-    const articoli = macClArticoli();
-    const fino = macClPromoMantenuta(coll) ? macClDataIt(macClPromoFinoDi(coll)) : '';
-    const righe = [['MARCHIO', 'ATTREZZO', 'MODELLO', 'NOTE', 'CODICE ARTICOLO', 'PREZZO PUBBLICO', 'PROMO', 'SCONTO %',
-        'PREZZO COLLABORATORE IVA COMPRESA', 'PREZZO COLLABORATORE IVA ESCLUSA', 'PREZZO COLLABORATORE DA']];
-    articoli.forEach(a => {
-        const p = macClPubblico(a);
-        const b = macClBaseColl(a, coll);
-        const prezzo = macClPrezzo(a, coll);
-        const promo = p.promo ? 'IN PROMO' + (p.scadenza ? ' FINO AL ' + p.scadenza : '') : p.promoFinita ? 'PROMO FINITA' + (p.promoFinita !== 'SI' ? ' IL ' + p.promoFinita : '') : '';
-        const da = b && b.mantenuta ? 'PREZZO PROMO MANTENUTO FINO AL ' + fino : p.promo ? 'PREZZO PROMO' : 'PREZZO DI VENDITA';
-        righe.push([a.marchio || '', a.attrezzo || '', a.modello || '', a.note || '', a.codice_articolo || '', p.prezzo,
-            promo, sconto, prezzo, macClTon(prezzo / MAC_CL_IVA), da]);
-    });
-    const ws = XLSX.utils.aoa_to_sheet(righe);
-    ws['!cols'] = [{ wch: 14 }, { wch: 22 }, { wch: 18 }, { wch: 30 }, { wch: 16 }, { wch: 12 }, { wch: 26 }, { wch: 9 }, { wch: 16 }, { wch: 16 }, { wch: 34 }];
-    for (let r = 1; r < righe.length; r++) {
-        [5, 8, 9].forEach(col => {
-            const cella = ws[XLSX.utils.encode_cell({ r: r, c: col })];
-            if (cella && typeof cella.v === 'number') cella.z = '#,##0.00 [$\u20AC-410]';
-        });
-    }
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'LISTINO');
-    const oggi = new Date();
-    const data = oggi.getFullYear() + '-' + String(oggi.getMonth() + 1).padStart(2, '0') + '-' + String(oggi.getDate()).padStart(2, '0');
-    const nome = coll ? String(coll.nome).replace(/[^A-Z0-9 ]+/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : 'STANDARD';
-    XLSX.writeFile(wb, 'LISTINO COLLABORATORI ' + nome + ' ' + data + '.xlsx');
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    const cerca = document.getElementById('mac-cl-cerca');
-    if (!cerca) return;
-    let timer = null;
-    cerca.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(macClRender, 200); });
-    ['mac-cl-coll', 'mac-cl-marchio', 'mac-cl-promo'].forEach(id => document.getElementById(id).addEventListener('change', macClRender));
-});
+// (v8.18.1: tolta la finestra "Listino collaboratori" con l'Excel: i collaboratori vedono i loro prezzi nella loro pagina)
 
 // ========================================
 // FASE D: LINK PERSONALE DEL COLLABORATORE + ORDINI DEI COLLABORATORI
@@ -352,7 +232,82 @@ function macClUrlLink(token) {
 // Pulsantino "link" nella scheda del collaboratore
 function macClHtmlLinkColl(c) {
     if (!macClOrdiniPronto || !macClPuoSconti) return '';
-    return '<button type="button" class="mac-link" onclick="macClApriLink(' + c.id + ')" title="Pagina personale del collaboratore">&#128279; ' + (c.link_token ? 'link' : 'crea link') + '</button>';
+    const n = macClVisibili.filter(v => v.collaboratore_id === c.id).length;
+    return '<button type="button" class="mac-link" onclick="macClApriLink(' + c.id + ')" title="Pagina personale del collaboratore">&#128279; ' + (c.link_token ? 'link' : 'crea link') + '</button>' +
+        (macClVisibiliPronto ? '<button type="button" class="mac-link" onclick="macClApriVisibili(' + c.id + ')" title="Articoli che vede nella sua pagina anche senza averli in conto esposizione">&#128203; articoli' + (n ? ' (' + n + ')' : '') + '</button>' : '');
+}
+
+// ---------- Articoli visibili a un collaboratore (anche senza conto esposizione) ----------
+// Tabella collab_articoli_visibili (supabase/collaboratori-articoli.sql). Nella sua pagina vede i modelli che ha
+// in conto esposizione PIU' questi. Li scelgono admin, FB e DZ.
+let macClVisibili = [];          // [{ collaboratore_id, articolo_id }]
+let macClVisibiliPronto = false;
+let macClVisibiliPer = null;
+
+async function macClCaricaVisibili() {
+    try {
+        const { data, error } = await supabaseClient.from('collab_articoli_visibili').select('collaboratore_id,articolo_id').limit(5000);
+        if (error) throw error;
+        macClVisibili = data || [];
+        macClVisibiliPronto = true;
+    } catch (err) {
+        macClVisibili = [];
+        macClVisibiliPronto = false;
+        console.log('Articoli visibili ai collaboratori non caricati (manca supabase/collaboratori-articoli.sql?):', err.message || err);
+    }
+}
+
+function macClApriVisibili(collId) {
+    const c = macEspCollaboratore(collId);
+    if (!c) return;
+    macClVisibiliPer = c.id;
+    document.getElementById('mac-cla-titolo').innerHTML = '&#128203; Articoli visibili a ' + macEsc(c.nome);
+    document.getElementById('mac-cla-search').value = '';
+    macPickerImposta('mac-cla-search', 'mac-cla-results', a => a.attivo, macClAggiungiVisibile);
+    macClRenderVisibili();
+    document.getElementById('mac-cla-modal').classList.remove('hidden');
+}
+
+function macClChiudiVisibili() {
+    document.getElementById('mac-cla-modal').classList.add('hidden');
+    macPickerChiudi('mac-cla-search');
+    macClDopo();
+}
+
+function macClRenderVisibili() {
+    const box = document.getElementById('mac-cla-lista');
+    if (!box) return;
+    const c = macEspCollaboratore(macClVisibiliPer);
+    const voci = macClVisibili.filter(v => v.collaboratore_id === macClVisibiliPer)
+        .map(v => macArticolo(v.articolo_id)).filter(Boolean);
+    const ordinati = listinoOrdina(voci);
+    box.innerHTML = ordinati.length
+        ? ordinati.map(a => {
+            const prezzo = macClPrezzo(a, c);
+            return '<div class="mac-cla-voce"><span><span class="mac-picker-attrezzo">' + listinoVal(a.attrezzo) + '</span>' + macNomeHtml(a) +
+                (a.attivo ? '' : ' <small class="mac-cl-finita">non piu&#39; nel listino</small>') + '</span>' +
+                '<span class="mac-cla-prezzo">' + (prezzo !== null ? listinoFormatEuro(prezzo) : '-') + '</span>' +
+                '<button type="button" class="mac-link" onclick="macClTogliVisibile(' + a.id + ')" title="Togli">&#10005;</button></div>';
+        }).join('')
+        : '<p class="mac-aiuto">Nessun articolo in pi&ugrave;: vede solo i modelli che ha in conto esposizione.</p>';
+}
+
+async function macClAggiungiVisibile(a) {
+    document.getElementById('mac-cla-search').value = '';
+    if (macClVisibili.some(v => v.collaboratore_id === macClVisibiliPer && v.articolo_id === a.id)) return;
+    const riga = { collaboratore_id: macClVisibiliPer, articolo_id: a.id, created_by: macUtente() };
+    const { error } = await supabaseClient.from('collab_articoli_visibili').insert([riga]);
+    if (error) { await showCustomAlert('Errore:<br>' + macEsc(error.message), 'Errore', '&#10060;'); return; }
+    macClVisibili.push({ collaboratore_id: riga.collaboratore_id, articolo_id: riga.articolo_id });
+    macClRenderVisibili();
+}
+
+async function macClTogliVisibile(articoloId) {
+    const { error } = await supabaseClient.from('collab_articoli_visibili').delete()
+        .eq('collaboratore_id', macClVisibiliPer).eq('articolo_id', articoloId);
+    if (error) { await showCustomAlert('Errore:<br>' + macEsc(error.message), 'Errore', '&#10060;'); return; }
+    macClVisibili = macClVisibili.filter(v => !(v.collaboratore_id === macClVisibiliPer && v.articolo_id === articoloId));
+    macClRenderVisibili();
 }
 
 function macClApriLink(collId) {
@@ -488,6 +443,6 @@ function macClCreaOrdine(id) {
     openSection('ordini-clienti');
 }
 
-window.macClChiudi = macClChiudi;
 window.macClChiudiLink = macClChiudiLink;
+window.macClChiudiVisibili = macClChiudiVisibili;
 window.macClChiudiSconti = macClChiudiSconti;
