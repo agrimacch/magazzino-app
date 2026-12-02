@@ -1,8 +1,11 @@
-# &#128230; AGRIMAG - Manuale d'uso e di manutenzione
+# &#128230; AGRIDESK (ex AGRIMAG) - Manuale d'uso e di manutenzione
 
-**Versione app:** 7.1.3
-**Ultimo aggiornamento manuale:** 7 novembre 2026
+**Versione app:** 8.7.7 (+ modifiche del 3 dicembre 2026)
+**Ultimo aggiornamento manuale:** 3 dicembre 2026
+**Indirizzo:** magazzino.agrimacch.it
 **Tecnologie:** HTML + CSS + JavaScript (senza framework), Supabase (database e login), Vercel (pubblicazione), GitHub (codice)
+
+> **Nota sui numeri di versione.** Il numero vero dell'app &egrave; quello della nuvoletta in basso a destra e di `VERSION.md` (oggi 8.7.7). In alcuni capitoli di questo manuale le funzioni nuove hanno un numero "di lavoro" (v8.8.0 ... v8.14.2) scritto mentre si sviluppavano: indica l'ordine in cui sono arrivate, non la versione pubblicata. D'ora in poi le novit&agrave; sono indicate con la **data**.
 
 ---
 
@@ -18,6 +21,7 @@
 7bis. Magazzino &rarr; Magazzino esterno mezzi (ricambi nei furgoni, rapportini)
 8. Vendite
 8bis. Assistenza (ex Tecnici) &rarr; Interventi Esterni, Richieste e Organizzazione interventi robot
+8ter. Dati aziendali (solo admin)
 9. Gestione Utenti (solo admin)
 10. Funzioni automatiche dell'app
 11. Manutenzione: file e comandi da terminale
@@ -25,6 +29,7 @@
 13. Regole per chi modifica il codice
 14. Problemi comuni e soluzioni
 15. Storico modifiche principali
+16. Capitoli aggiunti dopo lo storico (in fondo al manuale): Cartellini negozio, Contanti / Incasso macchine, Ordini Fornitore con pi&ugrave; marchi, pagamenti e fatture degli ordini, Conto esposizione (documenti, scadenze, listino e pagina dei collaboratori), Anagrafiche clienti da EASY, velocit&agrave; di caricamento
 
 ---
 
@@ -54,30 +59,42 @@ Browser (PC / smartphone)
 Login
   |
 Dashboard
+  |
   |-- Magazzino
   |     |-- Inventario Consumabili
+  |     |-- Inventario Macchine     (inventario, situazione, quaderno, conto esposizione, carichi, set, report, valore)
   |     |-- Inventario Ricambi Stock
-  |     |-- Scanner (solo smartphone/tablet)
+  |     |-- Magazzino esterno mezzi (ricambi nei furgoni, rapportini)
+  |     |-- Scanner                 (solo smartphone/tablet)
   |
-  |     |-- Inventario Macchine (quaderno, carico, carico a raffica, report)
-  |
-  |-- Vendite
+  |-- Listini Vendite
   |     |-- Listino Agrimacch
-  |     |-- Cataloghi Fornitori  (PDF su Google Drive; prima si chiamava Listini Fornitori)
-  |     |-- Listini Fornitori    (prezzi per fornitore e listino, con scadenze; admin e operatori, caricamenti solo admin)
+  |     |-- Cataloghi Fornitori     (PDF su Google Drive)
+  |     |-- Listini Fornitori       (prezzi per fornitore e listino, con scadenze)
+  |     |-- Cartellini negozio
+  |
+  |-- Ordini
+  |     |-- Buoni                   (regalo e spesa)
   |     |-- Ordini Clienti
-  |     |-- Buoni Regalo
+  |     |-- Ordini Fornitore        (ex Ordini Macchine)
+  |     |-- Incasso macchine        (contanti degli ordini)
   |
   |-- Assistenza (ex Tecnici)
-  |     |-- Interventi Esterni   (planning settimanale dei tecnici)
+  |     |-- Interventi Esterni      (planning settimanale dei tecnici)
+  |     |-- Rapportini
+  |     |-- Ricambi nei furgoni
   |     |-- Richieste interventi robot
-  |     |-- Organizzazione interventi robot (solo admin, pulsante mappamondo)
+  |     |-- Organizzazione interventi robot (solo admin, pulsante mappamondo in alto)
   |
-  |-- Dati aziendali             (solo admin)
-  |-- Gestione Utenti            (solo admin)
+  |-- Dati aziendali                (solo admin)
+  |-- Gestione Utenti               (solo admin)
+
+Pagina a parte: collaboratore.html (pagina dei collaboratori del conto esposizione)
 ```
 
-In ogni sezione c'&egrave; un pulsante per tornare indietro (es. "Torna a Magazzino", "Torna alla Dashboard").
+Le card che un utente non pu&ograve; usare non compaiono (es. il tecnico vede solo Assistenza e le parti a lui aperte).
+
+In ogni sezione c'&egrave; la barra con il pulsante per tornare indietro (es. "Torna a Magazzino", "&#127968; Dashboard") e il titolo della sezione.
 
 ---
 
@@ -148,11 +165,22 @@ Ogni notte dopo le 2 tutte le tabelle del database vanno su Drive in `BACKUP AGR
 
 Dopo il login compare la Dashboard con le card:
 
-- &#127981; **Magazzino** - apre le tre sottocategorie (Consumabili, Ricambi Stock, Scanner)
-- &#128176; **Listini Vendite** - apre Cataloghi Fornitori, Listini Fornitori e Listino Agrimacch
-- &#128722; **Ordini** - apre Buoni Regalo, Ordini Clienti e Ordini Macchine (il libro degli ordini ai fornitori; admin e operatori)
-- &#128119; **Tecnici** - apre Interventi Esterni (il tecnico vede solo questa)
-- &#128101; **Gestione Utenti** - visibile solo agli admin
+- &#127981; **Magazzino** - Consumabili, Inventario Macchine, Ricambi Stock, Magazzino esterno mezzi, Scanner
+- &#128176; **Listini Vendite** - Listino Agrimacch, Cataloghi Fornitori, Listini Fornitori, Cartellini negozio
+- &#128722; **Ordini** - Buoni, Ordini Clienti, Ordini Fornitore, Incasso macchine
+- &#128736;&#65039; **Assistenza** (ex Tecnici) - Interventi Esterni, Rapportini, Ricambi nei furgoni, Richieste interventi robot (il tecnico vede solo questa)
+- &#127970; **Dati aziendali** - solo admin
+- &#128101; **Gestione Utenti** - solo admin
+
+Sopra le card possono comparire gli avvisi (es. **Listini fornitori da aggiornare**, rosso se scaduti: toccandolo si apre Listini Fornitori). Il numerino rosso su una card indica cose da guardare (es. richieste di assistenza), il pallino rosso un listino in scadenza.
+
+**Intestazione** (in alto, sempre visibile): logo, &#128276; campanella delle notifiche, &#127758; Organizzazione interventi robot (solo admin), &#128065; colori per daltonici, ruolo (ADMIN / OPERATORE / TECNICO) e **Logout**.
+
+**Layout compatto (3 dicembre 2026)** - file `layout-compatto.css` e `layout-compatto.js`:
+- **Card pi&ugrave; piccole** in Dashboard e in tutti i menu (Magazzino, Listini Vendite, Ordini, Assistenza). Da PC sono rettangoli con l'icona a sinistra e titolo + descrizione a destra (circa 4 per riga); da telefono quadratini con icona e titolo (3 per riga, 2 sugli schermi molto stretti).
+- **Intestazione e barra "Torna a..." ferme in alto**: scorrendo la pagina restano visibili logo, campanella, ruolo, Logout e i pulsanti per tornare indietro con il titolo della sezione. Da telefono la barra "Torna a..." sta su una riga sola.
+- Le barre interne che prima si fermavano in cima alla pagina (avviso del pennello e fila dei giorni nel planning) ora si fermano sotto le due barre.
+- Per tornare al vecchio aspetto basta togliere da `index.html` il `<link>` a `layout-compatto.css` e lo `<script>` di `layout-compatto.js`.
 
 Le card (anche dentro i menu) sono sempre in **ordine alfabetico** (`ordinaCardAlfabetico()` in `app.js`). Cliccando su una card si entra nella sezione. Se cambi finestra del browser o torni all'app, **l'app ricorda in quale sezione e scheda eri** (fino a refresh manuale o logout).
 
@@ -360,11 +388,13 @@ Si apre da **Magazzino &rarr; Inventario Macchine** (la sezione sta in Magazzino
 Il lettore viene riconosciuto dalla velocit&agrave; (almeno 4 caratteri, meno di 50 ms l'uno): se un lettore molto lento non viene riconosciuto, il codice scritto nel campo di ricerca funziona comunque premendo Invio.
 Nei file Excel (listino e Carico Excel) c'&egrave; la colonna **CODICE A BARRE** (l'ultima): facoltativa, la cella vuota non cancella il codice gi&agrave; salvato, un codice usato per due articoli blocca l'import del listino (e d&agrave; errore sulla riga nel Carico Excel). Nel Carico Excel il codice basta anche da solo per riconoscere l'articolo. Nei codici a barre l'apostrofo vale come trattino e viene salvato come trattino (un lettore impostato con la tastiera americana su un computer italiano scrive 800293'01 invece di 800293-01): il codice si trova con tutte e due le impostazioni del lettore. Il codice a barre non genera notifiche. Configurazione: eseguire una volta `supabase/listino-codice-barre.sql`.
 
-**Carico pi&ugrave; modelli (v8.8.0, senza lettore)**: pulsante **&#128230;&#10133; Carico pi&ugrave; modelli** in alto nell'Inventario Macchine. Si cerca ogni modello per descrizione, marchio o codice e lo si tocca: va **in cima** all'elenco (toccandolo di nuovo +1 e torna in cima). Per ogni riga quantit&agrave;, netto (proposto il netto 1) e un **campo matricola per ogni pezzo** (quantit&agrave; 2 = 2 matricole; Invio passa alla successiva, va bene anche il lettore; vuote = senza matricola; nei set vanno al componente principale). Nel campo **Codice a barre** di ogni riga si legge (o scrive) il codice del modello e con Invio si salva sull'articolo del listino (se &egrave; gi&agrave; di un altro articolo lo dice; se l'articolo ne ha gi&agrave; uno chiede se sostituirlo). Leggendo un codice nella **ricerca**: se &egrave; di un articolo lo aggiunge all'elenco, se no resta in sospeso e viene salvato sul modello che si tocca subito dopo. L'anteprima mostra a quali clienti in attesa vanno. **Carica tutto** carica i modelli uno dopo l'altro con le stesse regole del Carico macchine (clienti in attesa se spuntato, il resto disponibili, i set caricano i componenti) e alla fine c'&egrave; il report Da montare / In scatola.
+**Pulsanti in alto (dal 3 dicembre 2026)**: **&#128230;&#10133; Carico** (per tutti; prima si chiamava *Carico pi&ugrave; modelli*), **&#128230; Carico macchine** e **&#9889; Carico a raffica** (solo admin). Il pulsante **Nuova voce** in alto &egrave; stato tolto per tutti: le righe a mano si aggiungono toccando il **+** (quadratino vuoto) del modello nel Quaderno.
+
+**Carico (ex Carico pi&ugrave; modelli, v8.8.0, senza lettore)**: pulsante **&#128230;&#10133; Carico** in alto nell'Inventario Macchine. Si cerca ogni modello per descrizione, marchio o codice e lo si tocca: va **in cima** all'elenco (toccandolo di nuovo +1 e torna in cima). Per ogni riga quantit&agrave;, netto (proposto il netto 1) e un **campo matricola per ogni pezzo** (quantit&agrave; 2 = 2 matricole; Invio passa alla successiva, va bene anche il lettore; vuote = senza matricola; nei set vanno al componente principale). Nel campo **Codice a barre** di ogni riga si legge (o scrive) il codice del modello e con Invio si salva sull'articolo del listino (se &egrave; gi&agrave; di un altro articolo lo dice; se l'articolo ne ha gi&agrave; uno chiede se sostituirlo). Leggendo un codice nella **ricerca**: se &egrave; di un articolo lo aggiunge all'elenco, se no resta in sospeso e viene salvato sul modello che si tocca subito dopo. L'anteprima mostra a quali clienti in attesa vanno. **Carica tutto** carica i modelli uno dopo l'altro con le stesse regole del Carico macchine (clienti in attesa se spuntato, il resto disponibili, i set caricano i componenti) e alla fine c'&egrave; il report Da montare / In scatola.
 
 **DDT del fornitore nel Carico pi&ugrave; modelli (v8.6.0)**: in cima alla finestra ci sono **DDT n.** (facoltativo) e **del** (data, proposta oggi). Ogni modello aggiunto prende il DDT scritto in quel momento; ogni riga ha i suoi campi DDT, correggibili. Pi&ugrave; bolle nello stesso carico: si cambia il numero in alto e si continua; lo stesso modello su due DDT diventa due righe (toccandolo di nuovo aumenta la quantit&agrave; solo se il DDT &egrave; lo stesso). Il DDT resta su ogni macchina (`macchine_pezzi.ddt_numero` / `ddt_data`, script `supabase/macchine-ddt.sql`), si vede nella riga del quaderno (&quot;Arrivata con DDT ...&quot;), nel tooltip, nelle Correzioni e nei movimenti; nella ricerca del quaderno si trova scrivendo il numero del DDT. Il report di fine carico ha la colonna **DDT** e il **Riepilogo per DDT** (macchine accorpate per bolla, con matricole e cliente; nel PDF una sezione per DDT).
 
-**Solo admin (v8.6.0)**: **Carico macchine** (anche il &#10133; sulle righe dell'Inventario) e **Carico a raffica** si vedono solo per l'admin. Gli operatori caricano con **Carico pi&ugrave; modelli**.
+**Solo admin (v8.6.0)**: **Carico macchine** (anche il &#10133; sulle righe dell'Inventario) e **Carico a raffica** si vedono solo per l'admin. Gli operatori caricano con **Carico** (ex Carico pi&ugrave; modelli).
 
 **Carico a raffica (lettore di codici a barre, pi&ugrave; modelli insieme)**: pulsante **&#9889; Carico a raffica** in alto nell'Inventario Macchine (file `macchine-raffica.js`). Si leggono tutte le scatole arrivate una dopo l'altra, anche di modelli diversi, senza scegliere niente: codice del modello (il codice a barre salvato sull'articolo del listino) e matricola, nell'ordine che si vuole.
 - **Ordine di lettura**: Automatico (prova sia "prima il modello, poi la matricola" sia "prima la matricola, poi il modello" e tiene quello che lascia meno scatole incomplete) oppure fissato a mano.
@@ -381,7 +411,7 @@ Nei file Excel (listino e Carico Excel) c'&egrave; la colonna **CODICE A BARRE**
 
 **Correzione inventario (v6.4.3, solo admin)**: scheda **Correzioni** dell'Inventario Macchine. Serve a togliere una macchina caricata per errore **come se non fosse mai entrata**: sparisce dal quaderno, dai movimenti e dal valore del magazzino. Si legge col lettore la **matricola** (QR) o il **codice a barre** della scatola (Invio = cerca), oppure si scrive il modello; con il codice del modello compaiono le macchine in casa di quel modello (in cima l'ultima caricata). Si possono togliere solo macchine **in casa, senza cliente e senza ordine**. Prima di togliere c'&egrave; il riepilogo con la conferma (motivo facoltativo). Ogni correzione resta nel **Registro correzioni** (solo admin: quando, chi, macchina, matricola, data di carico, netto, motivo; nel database anche la copia completa della riga e dei movimenti tolti, tabella `macchine_correzioni`). Configurazione: eseguire una volta `supabase/macchine-correzioni.sql`.
 
-**Nuova voce**: serve per riportare il quadernone (e per i casi senza carico): articolo, stato, cliente, quantit&agrave;, matricola. Se l'articolo &egrave; un set crea una riga per ogni componente con lo stesso cliente.
+**Nuova voce (dal + del Quaderno)**: serve per riportare il quadernone (e per i casi senza carico): articolo, stato, cliente, quantit&agrave;, matricola. Se l'articolo &egrave; un set crea una riga per ogni componente con lo stesso cliente. Dal 3 dicembre 2026 non c'&egrave; pi&ugrave; il pulsante in alto: si apre toccando il **+** del modello nel Quaderno.
 
 **Nel Listino Agrimacch** (admin e operatori) accanto al modello compare in piccolo &#127968; N (disponibili in casa, pi&ugrave; quelle gi&agrave; assegnate) oppure &#129513; N set componibili.
 
@@ -647,7 +677,19 @@ Percorso: Dashboard &rarr; Gestione Utenti.
 | `ricambi-functions.js` | Tutta la logica dei ricambi stock |
 | `listino-functions.js`, `listino.css` | Listino Agrimacch e notifiche (campanella) |
 | `fornitori-functions.js`, `fornitori.css` | Cataloghi Fornitori (cartelle Google Drive; ex Listini Fornitori) |
-| `daltonici.css` | Colori per daltonici (body.daltonici), caricato per ultimo |
+| `daltonici.css` | Colori per daltonici (body.daltonici) |
+| `layout-compatto.css`, `layout-compatto.js` | Card compatte e intestazione + barra "Torna a..." ferme in alto (dic 2026). Il CSS deve restare l'**ultimo** caricato in `index.html` |
+| `contanti-functions.js`, `contanti.css` | Ordini &rarr; Incasso macchine (contanti, versamenti, situazione, movimenti) |
+| `cartellini-functions.js`, `cartellini.css` | Listini Vendite &rarr; Cartellini negozio |
+| `azienda-functions.js`, `azienda.css` | Dati aziendali e report incassi per e-mail |
+| `anagrafiche-functions.js` | Ricerca clienti EASY (`anaCollega`) usata da ordini, richieste e collaboratori |
+| `comuni-cap.json` | Elenco ISTAT dei comuni con CAP (Nuovo cliente in EASY) |
+| `macchine-esposizione.js`, `macchine-esposizione-doc.js` | Conto esposizione dei collaboratori (macchine, documenti, scadenze) |
+| `macchine-collab-listino.js` | Listino collaboratori |
+| `collaboratore.html` | Pagina dei collaboratori (ordini dei collaboratori) |
+| `server-functions.js`, `server/` | Archivio sul server aziendale (Prova server, Apri dal server; servizio AGRIDESK Ponte) |
+| `NOTE_PROGRAMMATORE_EASY.md` | Cose da chiedere al programmatore di EASY |
+| `GUIDA_ORGANIZZAZIONE_INTERVENTI.md` | Guida dell'Organizzazione interventi robot |
 | `listini-fornitori-functions.js`, `listini-fornitori.css` | Listini Vendite &rarr; Listini Fornitori (pi&ugrave; fornitori e listini con scadenza, EAN, Collega/Crea) |
 | `supabase/listini-fornitori-setup.sql` | Tabelle lf_*, permessi, lf_collega, lf_carica_listino, copia dal vecchio Listino STIHL |
 | `supabase/pulizia-vecchio-listino-stihl.sql` | Ricopia gli ultimi collegamenti/EAN e cancella le tabelle e funzioni del vecchio Listino STIHL |
@@ -733,7 +775,9 @@ git rm --cached localhost.pem localhost-key.pem
 
 - **Niente emoji diretti**: usare i codici HTML (es. `&#128230;`).
 - **Accenti italiani con codici HTML** (`&agrave; &egrave; &ograve; &ugrave;`) per evitare caratteri corrotti.
-- Controllare sempre lo **z-index** quando si aggiungono finestre sovrapposte.
+- Controllare sempre lo **z-index** quando si aggiungono finestre sovrapposte. Valori in uso: intestazione 100, barra "Torna a..." 99, badge versione 999, finestre 10000; le barre interne alle sezioni restano a 50 o meno.
+- Un elemento nuovo che deve restare fermo in alto dentro una sezione (`position: sticky`) va messo con `top: var(--agd-barre-h)`, non `top: 0`, altrimenti finisce sotto l'intestazione.
+- `layout-compatto.css` deve restare l'ultimo CSS caricato in `index.html`.
 - Fornire e sostituire **file completi**, non frammenti.
 - Il deploy &egrave; su **Vercel**; il database &egrave; **Supabase**.
 - Dopo una modifica: provare in locale, poi `./push-all.sh`.
@@ -764,6 +808,9 @@ git rm --cached localhost.pem localhost-key.pem
 ---
 
 ## 15. STORICO MODIFICHE PRINCIPALI
+
+- **3 dicembre 2026 (dopo la v8.7.7)** - **Layout compatto**: card pi&ugrave; piccole in Dashboard e in tutti i menu (pi&ugrave; card per riga), intestazione e barra "Torna a..." ferme in alto mentre si scorre (`layout-compatto.css`, `layout-compatto.js`). Inventario Macchine: tolto per tutti il pulsante **Nuova voce** in alto (resta il + nel Quaderno), **Carico pi&ugrave; modelli** si chiama **Carico**; Carico macchine e Carico a raffica restano solo per l'admin. Manuale aggiornato (intestazione, indice, struttura, dashboard, file).
+- **v8.6.x - v8.7.7 (fine novembre / 2 dicembre 2026)** - Conto esposizione e collaboratori (fasi A-D, vedi capitoli in fondo), anagrafiche clienti da EASY, velocit&agrave; di caricamento.
 
 - **v7.8.0 (nov 2026)** - Listini Fornitori: **Carica file anche da PDF** di testo; colonna **EAN** facoltativa nel caricamento; prezzo cliente **pubblico consigliato** in alternativa al ricarico; **Esiste gi&agrave;?** su Crea e proposta di collegamento per gli articoli creati a mano; colonna **Modello**. Ordini Clienti: articoli **dai listini fornitori** (creati e collegati al volo). Ordini Fornitore: **ordina come set**. Ordini Clienti: **consegnato subito** e **data di consegna** sul PDF. Richieste robot: &quot;Nascondi OK e NO&quot;.
 - **v7.9.0 (nov 2026)** - Sicurezza: verifica in due passaggi per gli admin, uscita automatica da PC dopo 60 minuti, intestazioni di sicurezza (`vercel.json`), backup giornaliero su Drive (14 giorni).

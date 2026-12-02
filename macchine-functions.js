@@ -870,7 +870,7 @@ function macPopolaFiltri(base, ricerca, valori) {
     });
 }
 
-// v8.6.0: Carico macchine (singolo) e Carico a raffica solo per l'admin; gli operatori usano Carico piu' modelli
+// v8.6.0: Carico macchine (singolo) e Carico a raffica solo per l'admin; gli operatori usano Carico (ex Carico piu' modelli)
 function macPuoCaricoSingolo() {
     return typeof currentUserRole !== 'undefined' && currentUserRole === 'admin';
 }
@@ -936,7 +936,7 @@ function macRenderInventario() {
     if (filtrati.length === 0) {
         container.innerHTML = '<div class="card"><p style="text-align:center">' +
             (macPezzi.length === 0 && soloPezzi
-                ? '&#128230; L\'inventario &egrave; vuoto. Usa <strong>Carico macchine</strong> per caricare le prime macchine, oppure <strong>Nuova voce</strong> per riportare il quadernone (anche le macchine da ordinare o ordinate per i clienti).'
+                ? '&#128230; L\'inventario &egrave; vuoto. Usa <strong>Carico</strong> per caricare le prime macchine.'
                 : 'Nessun articolo trovato con questi filtri') +
             '</p></div>';
         return;
@@ -1093,7 +1093,7 @@ function macRenderQuaderno() {
     ).join('');
 
     if (visibili.length === 0) {
-        pagina.innerHTML = '<p class="mac-q-vuoto">Il quaderno &egrave; ancora vuoto.<br>Usa <strong>Nuova voce</strong> per riportare le righe del quadernone, oppure <strong>Carico macchine</strong> quando arriva la merce.</p>';
+        pagina.innerHTML = '<p class="mac-q-vuoto">Il quaderno &egrave; ancora vuoto.<br>Usa <strong>Carico</strong> quando arriva la merce.</p>';
         return;
     }
 
@@ -3392,7 +3392,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Pulsanti in alto
     document.getElementById('mac-btn-carico').addEventListener('click', () => macApriCarico(null));
-    document.getElementById('mac-btn-nuova-voce').addEventListener('click', () => macApriNuovaVoce(null));
+    // dic 2026: pulsante "Nuova voce" in alto tolto per tutti (le righe vuote del quaderno restano)
 
     // Inventario: ricerca e filtri
     const invSearch = document.getElementById('mac-inv-search');

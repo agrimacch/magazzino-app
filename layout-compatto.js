@@ -1,5 +1,5 @@
 // ============================================================
-// LAYOUT COMPATTO (v8.8.0)
+// LAYOUT COMPATTO (dic 2026, dopo la v8.7.7)
 // Misura l'altezza dell'intestazione e della barra "Torna a..."
 // visibile e la passa al CSS (layout-compatto.css), cosi' le due
 // barre restano ferme in alto una sotto l'altra mentre si scorre.
