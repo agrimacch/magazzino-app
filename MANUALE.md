@@ -972,3 +972,5 @@ Macchine nostre messe presso collaboratori / altri negozi. **Restano nostre**: c
 - **Timbro PAGATO:** ora e' dritto, in basso a sinistra accanto a "Firma per accettazione", e non copre piu' le righe dell'ordine.
 - **Ordini su due o piu' pagine:** l'ultima pagina contiene sempre almeno l'ultima riga dell'ordine (mai solo totali, condizioni e firma). In basso a destra c'e' "Pagina 1 di 2".
 - **Report del carico (Arrivo merce):** per ogni macchina compaiono la marca e la descrizione completa (es. ECHO - MOTOSEGA DCS2500T CARV. SOLO MACCHINA), sia a video sia nel PDF (colonna Marca).
+
+**Contanti, chi puo' versare:** "Versato in cassa / banca" c'e' solo per l'admin e per gli operatori FB e DZ (script `supabase/contanti-versa-fb-dz.sql`; per cambiare le persone si modifica l'elenco nello script e lo si riesegue). Gli altri operatori vedono i loro contanti e li passano con il QR (Dai / Ricevo contanti).

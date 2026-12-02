@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.6.8 - 2026-12-02 (PRODUZIONE)
+ok fb dz contanti
+
 ## v8.6.7 - 2026-12-02 (PRODUZIONE)
 migliorire report e pagato
 

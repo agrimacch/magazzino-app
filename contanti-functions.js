@@ -12,6 +12,9 @@
 // ========================================
 
 const CONT_RUOLI = ['admin', 'operatore'];
+// v8.9.x: "Versato in cassa / banca" solo per admin e per gli operatori FB e DZ
+// (controllo vero su Supabase: contanti_puo_versare() in supabase/contanti-versa-fb-dz.sql)
+let contPuoVersa = false;
 const CONT_PREFISSO_QR = 'AGRICASH:';
 const CONT_LIB_QR = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
 
@@ -110,6 +113,12 @@ async function openContanti() {
     if (box && !contCaricato) box.innerHTML = '<p class="cont-vuoto">&#8987; Caricamento...</p>';
     try {
         await contCarica();
+        try {
+            const { data, error } = await supabaseClient.rpc('contanti_puo_versare');
+            contPuoVersa = error ? contAdmin() : !!data;
+        } catch (e) {
+            contPuoVersa = contAdmin();
+        }
     } catch (err) {
         if (box) box.innerHTML = '<p class="cont-vuoto">&#10060; Incassi non caricati. Hai eseguito su Supabase <strong>supabase/ordini-incasso.sql</strong> e <strong>supabase/contanti-setup.sql</strong>?</p>';
         console.error('Contanti - caricamento:', err);
@@ -149,7 +158,7 @@ function contRender() {
             '<div class="cont-pulsanti">' +
                 '<button type="button" class="btn-primary cont-btn-dai"' + (scelti.length ? '' : ' disabled') + ' onclick="contDai()">&#128228; Dai contanti ' + contEuro(totScelti) + '</button>' +
                 '<button type="button" class="btn-primary cont-btn-ricevi" onclick="contApriLettore()">&#128229; Ricevo contanti</button>' +
-                '<button type="button" class="btn-back cont-btn-versa"' + (scelti.length ? '' : ' disabled') + ' onclick="contVersa()">&#127974; Versato in cassa / banca</button>' +
+                (contPuoVersa ? '<button type="button" class="btn-back cont-btn-versa"' + (scelti.length ? '' : ' disabled') + ' onclick="contVersa()">&#127974; Versato in cassa / banca</button>' : '') +
             '</div>' +
         '</div>' +
         (miei.length
@@ -380,6 +389,7 @@ function contChiudiRicevi() {
 
 // ---------- Versato in cassa / banca (v8.4.0: admin e operatori, solo i soldi che ha in mano chi preme) ----------
 async function contVersa() {
+    if (!contPuoVersa) return;
     const scelti = contMiei().filter(i => contSel.has(i.id));
     if (!scelti.length) return;
     if (!window.confirm('Segnare come VERSATI in cassa / banca ' + contEuroTesto(contSomma(scelti)) + ' (' + scelti.length + ' incassi)?')) return;
