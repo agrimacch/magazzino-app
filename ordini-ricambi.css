@@ -395,3 +395,43 @@
     .or-prop-azioni { width: 100%; }
     .or-prop-azioni button { flex: 1; }
 }
+
+/* fase 3: arrivo merce */
+.or-arr-content { max-width: 760px; }
+.or-arr-tutto { display: flex; gap: 8px; margin: 8px 0; }
+.or-arr-righe {
+    max-height: 48vh;
+    overflow-y: auto;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: 8px;
+    margin-bottom: 12px;
+}
+.or-arr-ordine {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #F1F4EE;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+.or-arr-riga {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 8px 10px;
+    border-top: 1px solid var(--agd-bordo, #E3E7DF);
+    font-size: 13px;
+}
+.or-arr-si { background: #F0F7EE; }
+.or-arr-troppi { background: #FFF7ED; }
+.or-arr-testo { flex: 1; min-width: 0; }
+.or-arr-testo small { display: block; color: var(--gray, #6B7280); margin-top: 2px; }
+.or-arr-qta { display: flex; gap: 6px; align-items: center; flex: 0 0 auto; }
+.or-arr-qta input { width: 72px !important; margin: 0 !important; padding: 6px !important; text-align: center; font-weight: 800; }
+@media (max-width: 768px) {
+    .or-arr-riga { flex-direction: column; align-items: stretch; }
+    .or-arr-qta input { flex: 1; width: auto !important; }
+}

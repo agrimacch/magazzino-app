@@ -11,6 +11,7 @@
 // - "Gia' in ordine": se lo stesso codice e' in un ordine non ancora arrivato si vede subito.
 // Tabelle: ricambi_of_sezioni, ricambi_of_ordini, ricambi_of_righe
 // (script supabase/ordini-ricambi-2-ordini.sql). Usa ordini-ricambi-functions.js.
+// Fase 3 (in fondo): ARRIVO MERCE con carico automatico in Consumabili e Ricambi o Scorte.
 // Fase 4 (in fondo): proposte sotto soglia da confermare (ricambi_of_righe.proposta).
 // Fase 2b (in fondo): PDF ed Excel dell'ordine con le colonne del fornitore (ricambi_of_fornitori,
 // script supabase/ordini-ricambi-3-fornitori.sql).
@@ -232,7 +233,10 @@ function orHtmlFornitore(fornitore) {
     const sezId = sezScelta ? sezScelta.id : null;
 
     let html = '<div class="om-testa"><h3 class="mac-evidenziatore">&#127970; ' + orEsc(fornitore) + '</h3>' +
-        (orLibroPronto ? '<div class="om-forn-marchi"><button type="button" class="mac-link" data-or-azione="colonne" title="Colonne dell\'Excel dell\'ordine come le vuole questo fornitore">&#9881;&#65039; Colonne Excel</button></div>' : '') +
+        (orLibroPronto ? '<div class="om-forn-marchi">' +
+            (orOrdini.some(o => o.fornitore === fornitore && !orOrdineArrivato(o) && orRigheOrdine(o).length)
+                ? '<button type="button" class="btn-primary mac-btn-piccolo" data-or-azione="arrivo">&#128230; Arrivo merce</button> ' : '') +
+            '<button type="button" class="mac-link" data-or-azione="colonne" title="Colonne dell\'Excel dell\'ordine come le vuole questo fornitore">&#9881;&#65039; Colonne Excel</button></div>' : '') +
         '</div>';
     html += '<div class="om-pagine">' +
         '<button type="button" class="om-pagina-btn' + (sezione === OR_NORMALE ? ' active' : '') + '" data-or-sezione="' + OR_NORMALE + '">ORDINI NORMALE' +
@@ -311,7 +315,8 @@ function orHtmlOrdiniFatti(fornitore, sezioneId) {
         html += '<div class="om-firma"><span class="om-firma-data">' + orDataCorta(of.data) + ' ' + orEsc(of.operatore || '') + '</span>' +
             (of.consegna ? ' <span class="om-consegna">&#128666; ' + orEsc(of.consegna) + '</span>' : '') +
             (of.note ? ' <span class="om-of-note">' + orEsc(of.note) + '</span>' : '') +
-            '<span class="or-of-doc"><button type="button" class="mac-link" data-or-pdf="' + of.id + '">&#128196; PDF</button>' +
+            '<span class="or-of-doc">' + (!arrivato ? '<button type="button" class="mac-link" data-or-arrivo="' + of.id + '">&#128230; Arrivo</button>' : '') +
+            '<button type="button" class="mac-link" data-or-pdf="' + of.id + '">&#128196; PDF</button>' +
             '<button type="button" class="mac-link" data-or-xls="' + of.id + '">&#128202; Excel</button></span>' +
             '<button type="button" class="mac-link om-of-modifica" data-or-of="' + of.id + '">&#9997;&#65039; modifica</button></div>';
         html += '</div>';
@@ -1316,3 +1321,216 @@ async function orProvaTelegram() {
 window.orProponiSottoSoglia = orProponiSottoSoglia;
 window.orContaProposte = orContaProposte;
 window.orApriProposte = orApriProposte;
+
+// ============================================================
+// FASE 3: ARRIVO MERCE (carico automatico)
+// "Arrivo merce" nella pagina del fornitore (tutti i suoi ordini aperti) o
+// sotto un ordine (solo quello). Per ogni riga si scrive quanti ne sono
+// arrivati (anche in parte), oppure si leggono i codici a barre: ogni lettura
+// = +1 sulla prima riga che lo aspetta (dall'ordine piu' vecchio).
+// "Carica in magazzino": i pezzi vanno in Consumabili e Ricambi o nelle Scorte
+// (destinazione della riga), con il movimento di carico
+// "CARICO - ORDINE RICAMBI DEL gg/mm/aa (FORNITORE) DDT ...". Se l'articolo nel
+// magazzino di destinazione non c'e' ancora, viene creato con i dati dell'altro
+// posto (o della riga). La riga tiene il conto degli arrivati: quando e' tutta
+// arrivata ha la spunta verde, quando lo e' tutto l'ordine si nasconde.
+// ============================================================
+let orArrRighe = [];            // [{ r, of, ora }]
+
+function orApriArrivo(ordineId) {
+    const f = orSessione('orFornitore');
+    const ordini = orOrdini.filter(o => ordineId ? o.id === ordineId : o.fornitore === f)
+        .sort((a, b) => String(a.data).localeCompare(String(b.data)) || a.id - b.id);
+    orArrRighe = [];
+    ordini.forEach(of => orRigheOrdine(of).filter(r => !orRigaArrivata(r)).forEach(r => orArrRighe.push({ r: r, of: of, ora: 0 })));
+    if (!orArrRighe.length) {
+        showCustomAlert('Non c\'&egrave; niente in arrivo ' + (ordineId ? 'in questo ordine' : 'da questo fornitore') + '.', 'Arrivo merce', '&#8505;&#65039;');
+        return;
+    }
+    document.getElementById('or-arr-titolo').textContent = 'Arrivo merce - ' + (ordini[0] ? ordini[0].fornitore : f) +
+        (ordineId && ordini[0] ? ' (ordine del ' + orDataCorta(ordini[0].data) + ')' : '');
+    document.getElementById('or-arr-ddt').value = '';
+    document.getElementById('or-arr-leggi').value = '';
+    document.getElementById('or-arr-esito').innerHTML = '';
+    orRenderArrivo();
+    document.getElementById('or-arr-modal').classList.remove('hidden');
+    setTimeout(() => document.getElementById('or-arr-leggi').focus(), 50);
+}
+
+function orChiudiArrivo() {
+    document.getElementById('or-arr-modal').classList.add('hidden');
+    orArrRighe = [];
+}
+
+function orRenderArrivo() {
+    const box = document.getElementById('or-arr-righe');
+    let html = '';
+    let ultimo = null;
+    orArrRighe.forEach((x, i) => {
+        if (!ultimo || ultimo !== x.of.id) {
+            ultimo = x.of.id;
+            html += '<div class="or-arr-ordine">Ordine del ' + orDataCorta(x.of.data) + ' ' + orEsc(x.of.operatore || '') +
+                (x.of.consegna ? ' &middot; ' + orEsc(x.of.consegna) : '') + '</div>';
+        }
+        const manca = (x.r.quantita || 0) - (x.r.arrivati || 0);
+        html += '<div class="or-arr-riga' + (x.ora ? ' or-arr-si' : '') + (x.ora > manca ? ' or-arr-troppi' : '') + '">' +
+            '<div class="or-arr-testo">' + orDescrizioneHtml(x.r) + ' ' + orDestTag(x.r) +
+                '<small>ordinati ' + x.r.quantita + (x.r.arrivati ? ', gi&agrave; arrivati ' + x.r.arrivati : '') + ' &middot; mancano <strong>' + manca + '</strong>' +
+                (x.ora > manca ? ' &middot; <span class="or-xls-errore">pi&ugrave; di quelli ordinati</span>' : '') + '</small></div>' +
+            '<div class="or-arr-qta">' +
+                '<input type="number" min="0" max="99999" inputmode="numeric" value="' + x.ora + '" onchange="orArrCambia(' + i + ', this.value)" aria-label="Arrivati ora">' +
+                '<button type="button" class="btn-back mac-btn-piccolo" onclick="orArrCambia(' + i + ', ' + manca + ')" title="Arrivati tutti">tutti ' + manca + '</button>' +
+            '</div>' +
+        '</div>';
+    });
+    box.innerHTML = html;
+    const pezzi = orArrRighe.reduce((t, x) => t + (x.ora || 0), 0);
+    const btn = document.getElementById('or-arr-salva');
+    btn.disabled = !pezzi;
+    btn.textContent = pezzi ? 'Carica in magazzino (' + pezzi + (pezzi === 1 ? ' pezzo)' : ' pezzi)') : 'Carica in magazzino';
+}
+
+function orArrCambia(i, valore) {
+    const x = orArrRighe[i];
+    if (!x) return;
+    const n = parseInt(valore, 10);
+    x.ora = n > 0 ? n : 0;
+    orRenderArrivo();
+}
+
+function orArrTutto(si) {
+    orArrRighe.forEach(x => { x.ora = si ? Math.max(0, (x.r.quantita || 0) - (x.r.arrivati || 0)) : 0; });
+    orRenderArrivo();
+}
+
+// Lettore di codici a barre (o codice scritto + Invio): +1 sulla prima riga che lo aspetta
+function orArrLeggi() {
+    const campo = document.getElementById('or-arr-leggi');
+    const letto = orCodice(campo.value);
+    campo.value = '';
+    const esito = document.getElementById('or-arr-esito');
+    if (!letto) return;
+    const corrisponde = x => {
+        if (orCodice(x.r.codice) === letto) return true;
+        const a = orArticoloDi(x.r), s = orScortaDi(x.r);
+        return (a && orCodice(a.codice_barre) === letto) || (s && orCodice(s.codice_barre) === letto);
+    };
+    const tutte = orArrRighe.filter(corrisponde);
+    if (!tutte.length) {
+        esito.innerHTML = '<div class="or-xls-errore">&#10060; ' + orEsc(letto) + ' non &egrave; in questo arrivo.</div>';
+        return;
+    }
+    const x = tutte.find(y => y.ora < (y.r.quantita || 0) - (y.r.arrivati || 0)) || tutte[tutte.length - 1];
+    x.ora = (x.ora || 0) + 1;
+    esito.innerHTML = '<div class="or-ok">&#10004; ' + orEsc(x.r.codice || '') + ' ' + orEsc(x.r.descrizione || '') + ': ' + x.ora + ' arrivati ora</div>';
+    orRenderArrivo();
+}
+
+// Carica n pezzi di una riga nel magazzino di destinazione. Ritorna un testo (ok) o lancia un errore.
+async function orCaricaRiga(r, n, nota) {
+    const scorte = r.destinazione === 'SCORTE';
+    const tab = scorte ? 'ricambi_stock' : 'articoli';
+    const altra = scorte ? 'articoli' : 'ricambi_stock';
+    const cod = orCodice(r.codice);
+    const idNoto = scorte ? r.scorta_id : r.articolo_id;
+    // l'articolo nel magazzino di destinazione (dal database, non dalla copia in memoria)
+    let art = null;
+    if (idNoto) {
+        const q = await supabaseClient.from(tab).select('*').eq('id', idNoto);
+        if (q.error) throw q.error;
+        art = (q.data || [])[0] || null;
+    }
+    if (!art && cod) {
+        const q = await supabaseClient.from(tab).select('*').eq('codice_articolo', cod);
+        if (q.error) throw q.error;
+        art = (q.data || [])[0] || null;
+    }
+    let creato = false;
+    if (!art) {
+        // non c'e': si crea con i dati dell'altro posto (o della riga)
+        let base = null;
+        if (cod) {
+            const q = await supabaseClient.from(altra).select('*').eq('codice_articolo', cod);
+            if (!q.error) base = (q.data || [])[0] || null;
+        }
+        base = base || {};
+        const nuovo = {
+            codice_articolo: cod || null,
+            nome: base.nome || r.descrizione || cod || 'ARTICOLO',
+            codice_barre: base.codice_barre || null,
+            marca_fornitore: base.marca_fornitore || r.marca || null,
+            fornitore: base.fornitore || r.fornitore || null,
+            quantita: 0,
+            soglia_minima: 1,
+            riordino: null,
+            confezione: base.confezione ?? null,
+            prezzo_acquisto: base.prezzo_acquisto ?? r.prezzo ?? null,
+            iva_percentuale: base.iva_percentuale ?? 22,
+            prezzo_vendita: base.prezzo_vendita ?? null
+        };
+        if (nuovo.fornitore === OR_SENZA_FORNITORE) nuovo.fornitore = null;
+        const ins = await supabaseClient.from(tab).insert([nuovo]).select('*').single();
+        if (ins.error) throw ins.error;
+        art = ins.data;
+        creato = true;
+    }
+    const nuovaQ = (Number(art.quantita) || 0) + n;
+    const up = await supabaseClient.from(tab).update({ quantita: nuovaQ }).eq('id', art.id);
+    if (up.error) throw up.error;
+    const mov = scorte
+        ? { ricambio_id: art.id, tipo: 'carico', quantita: n, utente: orUtente(), note: nota }
+        : { articolo_id: art.id, tipo: 'carico', quantita: n, utente: orUtente(), note: nota };
+    const m = await supabaseClient.from(scorte ? 'movimenti_ricambi' : 'movimenti').insert([mov]);
+    if (m.error) console.error('Movimento non registrato:', m.error);
+    const campiRiga = { arrivati: (r.arrivati || 0) + n };
+    if (scorte) campiRiga.scorta_id = art.id; else campiRiga.articolo_id = art.id;
+    if (!(await orAggiornaRiga(r.id, campiRiga))) throw new Error('riga dell\'ordine non aggiornata');
+    return { creato: creato, dove: scorte ? 'Scorte' : 'Consumabili e Ricambi', q: nuovaQ };
+}
+
+async function orSalvaArrivo() {
+    const daFare = orArrRighe.filter(x => x.ora > 0);
+    if (!daFare.length) return;
+    const troppi = daFare.filter(x => x.ora > (x.r.quantita || 0) - (x.r.arrivati || 0));
+    if (troppi.length && !window.confirm('Per ' + troppi.length + (troppi.length === 1 ? ' riga' : ' righe') +
+        ' sono arrivati pi\u00F9 pezzi di quelli ordinati.\n\nCaricare lo stesso?')) return;
+    const ddt = orCodice(document.getElementById('or-arr-ddt').value);
+    const btn = document.getElementById('or-arr-salva');
+    btn.disabled = true;
+    const fatti = [], errori = [], creati = [];
+    for (const x of daFare) {
+        const nota = 'CARICO - ORDINE RICAMBI DEL ' + orDataCorta(x.of.data) + ' (' + x.of.fornitore + ')' + (ddt ? (/^DDT/.test(ddt) ? ' ' : ' DDT ') + ddt : '');
+        try {
+            const esito = await orCaricaRiga(x.r, x.ora, nota);
+            fatti.push(x.ora + ' ' + orEsc(x.r.codice || x.r.descrizione || '') + ' &rarr; ' + esito.dove + ' (ora ' + esito.q + ')');
+            if (esito.creato) creati.push(orEsc(x.r.codice || x.r.descrizione || '') + ' in ' + esito.dove);
+        } catch (e) {
+            errori.push(orEsc(x.r.codice || x.r.descrizione || '') + ': ' + orEsc(e.message || e));
+        }
+    }
+    btn.disabled = false;
+    orChiudiArrivo();
+    if (typeof loadInventory === 'function') await loadInventory();
+    if (typeof loadRicambi === 'function') await loadRicambi();
+    await orLibroCarica();
+    let msg = '<strong>Caricati:</strong><br><small>' + (fatti.join('<br>') || 'niente') + '</small>';
+    if (creati.length) msg += '<br><br><strong>Articoli creati</strong> (controlla soglia e prezzi):<br><small>' + creati.join('<br>') + '</small>';
+    if (errori.length) msg += '<br><br><strong>Non caricati:</strong><br><small>' + errori.join('<br>') + '</small>';
+    await showCustomAlert(msg, errori.length ? 'Arrivo caricato in parte' : 'Arrivo caricato', errori.length ? '&#9888;&#65039;' : '&#10004;');
+}
+
+document.addEventListener('click', function (e) {
+    const sez = document.getElementById('section-ordini-ricambi');
+    if (!sez || !sez.contains(e.target)) return;
+    const t = e.target.closest('[data-or-arrivo],[data-or-azione="arrivo"]');
+    if (!t) return;
+    if (t.dataset.orArrivo) orApriArrivo(Number(t.dataset.orArrivo));
+    else orApriArrivo(null);
+});
+
+window.orApriArrivo = orApriArrivo;
+window.orChiudiArrivo = orChiudiArrivo;
+window.orArrCambia = orArrCambia;
+window.orArrTutto = orArrTutto;
+window.orArrLeggi = orArrLeggi;
+window.orSalvaArrivo = orSalvaArrivo;

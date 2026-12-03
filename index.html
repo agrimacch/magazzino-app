@@ -2855,6 +2855,39 @@
         </div>
     </div>
 
+    <!-- ORDINI RICAMBI (fase 3): Arrivo merce con carico automatico -->
+    <div id="or-arr-modal" class="modal hidden">
+        <div class="modal-content mac-modal-content or-arr-content">
+            <div class="modal-header">
+                <h3 id="or-arr-titolo">Arrivo merce</h3>
+                <button type="button" class="modal-close" onclick="orChiudiArrivo()">&times;</button>
+            </div>
+            <p class="mac-aiuto">Scrivi quanti pezzi sono arrivati per ogni riga (anche in parte), oppure leggi i codici a barre: ogni lettura conta un pezzo.
+                Con <strong>Carica in magazzino</strong> vanno in Consumabili e Ricambi o nelle Scorte, con il movimento di carico.</p>
+            <div class="form-row">
+                <div class="form-col">
+                    <label>Lettore / codice <small>(+1 a ogni lettura)</small></label>
+                    <input type="text" id="or-arr-leggi" placeholder="&#128247; Leggi il codice a barre..." autocomplete="off"
+                        onkeydown="if (event.key === 'Enter') { event.preventDefault(); orArrLeggi(); }">
+                </div>
+                <div class="form-col">
+                    <label>DDT <small>(facoltativo, va nel movimento)</small></label>
+                    <input type="text" id="or-arr-ddt" placeholder="es. DDT 1234 DEL 03/12" autocomplete="off">
+                </div>
+            </div>
+            <div id="or-arr-esito"></div>
+            <div class="or-arr-tutto">
+                <button type="button" class="btn-back mac-btn-piccolo" onclick="orArrTutto(true)">&#10004; Arrivato tutto</button>
+                <button type="button" class="btn-back mac-btn-piccolo" onclick="orArrTutto(false)">Azzera</button>
+            </div>
+            <div id="or-arr-righe" class="or-arr-righe"></div>
+            <div class="modal-buttons">
+                <button type="button" id="or-arr-salva" class="btn-primary" onclick="orSalvaArrivo()">Carica in magazzino</button>
+                <button type="button" class="btn-secondary" onclick="orChiudiArrivo()">Annulla</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ORDINI RICAMBI (fase 2b): colonne dell'Excel dell'ordine per fornitore -->
     <div id="or-col-modal" class="modal hidden">
         <div class="modal-content mac-modal-content">
