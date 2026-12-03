@@ -20,7 +20,7 @@ const CONT_LIB_QR = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.
 
 let contIncassi = [];        // contanti_incassi non versati e non spariti
 let contPassaggi = [];       // ultimi passaggi (blocco Movimenti)
-const contBlocchiAperti = { situazione: false, movimenti: false };   // v8.4.1: Situazione e Movimenti chiusi di default
+const contBlocchiAperti = { situazione: false, movimenti: false, report: false };   // v8.4.1: Situazione e Movimenti chiusi di default
 
 function contBlocco(nome, aperto) { contBlocchiAperti[nome] = !!aperto; }
 let contOrdini = {};         // ordine_id -> { numero, anno, cliente }
@@ -37,8 +37,9 @@ function contSuTelefono() {
     return /iPhone|iPad|iPod|Android/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
+// dic 2026: si vede anche dal PC, ma li' c'e' solo il report versamenti (dare / ricevere / versare restano dal telefono)
 function contPuoVedere() {
-    return typeof currentUserRole !== 'undefined' && CONT_RUOLI.includes(currentUserRole) && contSuTelefono();
+    return typeof currentUserRole !== 'undefined' && CONT_RUOLI.includes(currentUserRole);
 }
 function contAdmin() { return typeof currentUserRole !== 'undefined' && currentUserRole === 'admin'; }
 function contMe() { return String((typeof currentUser !== 'undefined' && currentUser && currentUser.email) || '').toLowerCase(); }
@@ -138,6 +139,10 @@ function contTestoIncasso(i) {
 function contRender() {
     const box = document.getElementById('cont-contenuto');
     if (!box) return;
+    if (!contSuTelefono()) {
+        box.innerHTML = '<p class="cont-vuoto">Da PC c&#39;&egrave; solo il report. Per dare, ricevere e versare i contanti usa il telefono.</p>' + contRepHtml();
+        return;
+    }
     const miei = contMiei();
     const scelti = miei.filter(i => contSel.has(i.id));
     const totScelti = contSomma(scelti);
@@ -194,7 +199,8 @@ function contRender() {
                     '<strong>' + contEuro(p.importo) + '</strong>' +
                 '</div>').join('') + '</div>'
             : '<p class="cont-vuoto">Nessun passaggio.</p>') +
-        '</details>';
+        '</details>' +
+        contRepHtml();
 }
 
 function contScegli(id, si) {
@@ -409,3 +415,209 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 });
+
+// ========================================
+// REPORT VERSAMENTI DI CASSA (Excel) - dic 2026
+// ----------------------------------------
+// Una riga per ogni pagamento degli ordini clienti (acconto o saldo) nel periodo, con la SUA data:
+// DATA | CLIENTE | DOCUMENTO (scontrino / fattura n. ...) | CONTANTI | CARTA DI CREDITO |
+// BONIFICO / BONIFICO ANTICIPATO | ASSEGNO | FINANZIAMENTO | VERSAMENTO CONTANTI (versato il ... da ... / da versare).
+// In fondo i totali delle colonne e i contanti ancora da versare in mano a FB, DZ
+// (sempre) e agli altri (DP...) solo se ne hanno. Gli ordini annullati non contano.
+// Stesse regole del report incassi per e-mail (supabase/report-incassi.ts, battuteOrdine).
+// Si scarica anche dal PC (la sezione da PC mostra solo il report).
+// ========================================
+const CONT_REP_COLONNE = [
+    { k: 'CONTANTI', t: 'CONTANTI' },
+    { k: 'CARTA DI CREDITO', t: 'CARTA DI CREDITO' },
+    { k: 'BONIFICO', t: 'BONIFICO / BONIFICO ANTICIPATO' },
+    { k: 'ASSEGNO', t: 'ASSEGNO' },
+    { k: 'FINANZIAMENTO', t: 'FINANZIAMENTO' }
+];
+const CONT_REP_SEMPRE = ['FB', 'DZ'];   // nei totali dei contanti in mano si vedono sempre; gli altri solo se ne hanno
+const CONT_EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+
+function contRepOggi() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function contRepHtml() {
+    const oggi = contRepOggi();
+    const inizio = oggi.slice(0, 8) + '01';
+    return '<details class="cont-blocco cont-report"' + (contBlocchiAperti.report || !contSuTelefono() ? ' open' : '') + ' ontoggle="contBlocco(\'report\', this.open)">' +
+        '<summary class="cont-tit">&#128202; Report versamenti di cassa (Excel)</summary>' +
+        '<p class="cont-rep-aiuto">Tutti i pagamenti degli ordini clienti nel periodo, ognuno con la sua data e sotto il suo metodo, ' +
+            'con il versamento dei contanti. In fondo i totali e i contanti ancora in mano a ciascuno.</p>' +
+        '<div class="cont-rep-campi">' +
+            '<label>Dal <input type="date" id="cont-rep-dal" value="' + inizio + '"></label>' +
+            '<label>Al <input type="date" id="cont-rep-al" value="' + oggi + '"></label>' +
+        '</div>' +
+        '<button type="button" class="btn-primary cont-rep-btn" id="cont-rep-btn" onclick="contRepScarica()">&#128229; Scarica Excel</button>' +
+    '</details>';
+}
+
+function contRepMetodo(m) {
+    const t = String(m || '').trim().toUpperCase();
+    if (t === 'BONIFICO ANTICIPATO') return 'BONIFICO';
+    return t || 'NON INDICATO';
+}
+
+// Pagamenti di un ordine (come battuteOrdine del report per e-mail), con la chiave dei contanti
+function contRepBattute(o) {
+    const out = [];
+    const acconti = Array.isArray(o.acconti) ? o.acconti : [];
+    acconti.forEach(a => {
+        const data = a && a.data ? String(a.data).slice(0, 10) : null;
+        const imp = Math.round((Number(a && a.importo) || 0) * 100) / 100;
+        if (data && imp > 0) out.push({ o: o, data: data, metodo: contRepMetodo(a.metodo), importo: imp, chiave: a.at ? 'A:' + a.at : null });
+    });
+    if (o.pagato && o.saldo_data) {
+        const resto = Math.round(((Number(o.totale) || 0) - (Number(o.acconto) || 0)) * 100) / 100;
+        if (resto > 0) {
+            const metodo = Number(o.acconto) > 0 ? (o.metodo_saldo || o.metodo_pagamento) : o.metodo_pagamento;
+            out.push({ o: o, data: String(o.saldo_data).slice(0, 10), metodo: contRepMetodo(metodo), importo: resto, chiave: 'S' });
+        }
+    }
+    return out;
+}
+
+function contRepDocumento(o) {
+    if (o.documento === 'FATTURA') {
+        const lista = Array.isArray(o.fatture) ? o.fatture : [];
+        return lista.length ? 'FATTURA ' + lista.map(f => 'N. ' + f.numero + (f.data ? ' DEL ' + contData(f.data) : '')).join(', ') : 'FATTURA';
+    }
+    if (o.documento === 'SCONTRINO') return 'SCONTRINO';
+    return '';
+}
+
+function contRepDataExcel(iso) {
+    const p = String(iso).split('-').map(Number);
+    return new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+}
+
+function contRepCaricaExcelJS() {
+    return new Promise((resolve, reject) => {
+        if (window.ExcelJS) return resolve(window.ExcelJS);
+        const s = document.createElement('script');
+        s.src = CONT_EXCELJS_URL;
+        s.onload = () => window.ExcelJS ? resolve(window.ExcelJS) : reject(new Error('ExcelJS non disponibile'));
+        s.onerror = () => reject(new Error('Impossibile caricare ExcelJS'));
+        document.head.appendChild(s);
+    });
+}
+
+async function contRepScarica() {
+    const dal = document.getElementById('cont-rep-dal').value;
+    const al = document.getElementById('cont-rep-al').value;
+    if (!dal || !al || al < dal) { await showCustomAlert('Scegli il periodo (dal ... al ...).', 'Report', '&#9888;&#65039;'); return; }
+    const btn = document.getElementById('cont-rep-btn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '&#8987; Preparo il file...'; }
+    try {
+        if ((typeof userInitials === 'undefined' || !Object.keys(userInitials).length) && typeof loadAllUsers === 'function') await loadAllUsers();
+        // ordini (tutti tranne gli annullati): i pagamenti si filtrano per data qui sotto
+        const ordini = [];
+        for (let da = 0; ; da += 1000) {
+            const q = await supabaseClient.from('macchine_ordini')
+                .select('id, numero, anno, cliente, totale, acconto, acconti, metodo_pagamento, metodo_saldo, pagato, saldo_data, annullato_at, documento, fatture')
+                .is('annullato_at', null).order('id').range(da, da + 999);
+            if (q.error) throw q.error;
+            ordini.push(...(q.data || []));
+            if (!q.data || q.data.length < 1000) break;
+        }
+        const righe = ordini.flatMap(contRepBattute).filter(b => b.data >= dal && b.data <= al)
+            .sort((x, y) => x.data.localeCompare(y.data) || String(x.o.cliente || '').localeCompare(String(y.o.cliente || '')));
+        // contanti: versati / da versare (per i pagamenti del periodo) e in mano a chi (adesso)
+        const incassi = [];
+        for (let da = 0; ; da += 1000) {
+            const q = await supabaseClient.from('contanti_incassi').select('*').eq('sparito', false).order('id').range(da, da + 999);
+            if (q.error) break;   // tabella dei contanti non c'e': il report si fa lo stesso
+            incassi.push(...(q.data || []));
+            if (!q.data || q.data.length < 1000) break;
+        }
+        const perChiave = {};
+        incassi.forEach(i => { perChiave[i.ordine_id + '|' + i.chiave] = i; });
+
+        const titoli = ['DATA', 'CLIENTE', 'SCONTRINO / FATTURA'].concat(CONT_REP_COLONNE.map(c => c.t)).concat(['VERSAMENTO CONTANTI']);
+        const altri = righe.some(b => !CONT_REP_COLONNE.some(c => c.k === b.metodo));
+        if (altri) titoli.splice(3 + CONT_REP_COLONNE.length, 0, 'ALTRO / NON INDICATO');
+        const nCol = titoli.length;
+        const totali = {};
+        const dati = righe.map(b => {
+            const r = [contRepDataExcel(b.data), String(b.o.cliente || '').toUpperCase() + (b.o.numero ? ' (ORD. ' + b.o.numero + '/' + b.o.anno + ')' : ''), contRepDocumento(b.o)];
+            CONT_REP_COLONNE.forEach(c => r.push(c.k === b.metodo ? b.importo : null));
+            if (altri) r.push(CONT_REP_COLONNE.some(c => c.k === b.metodo) ? null : b.importo);
+            let vers = '';
+            if (b.metodo === 'CONTANTI') {
+                const inc = b.chiave ? perChiave[b.o.id + '|' + b.chiave] : null;
+                if (inc && inc.versato_at) vers = 'VERSATO IL ' + contData(String(inc.versato_at).slice(0, 10)) + ' (' + contChi(inc.versato_da) + ')';
+                else if (inc) vers = 'DA VERSARE - CE L\'HA ' + contChi(inc.detentore);
+            }
+            r.push(vers);
+            const k = CONT_REP_COLONNE.some(c => c.k === b.metodo) ? b.metodo : 'ALTRO';
+            totali[k] = Math.round(((totali[k] || 0) + b.importo) * 100) / 100;
+            return r;
+        });
+        // contanti in mano adesso (non versati), per persona
+        const inMano = {};
+        incassi.filter(i => !i.versato_at).forEach(i => {
+            const chi = contChi(i.detentore);
+            inMano[chi] = Math.round(((inMano[chi] || 0) + Number(i.importo || 0)) * 100) / 100;
+        });
+        const persone = CONT_REP_SEMPRE.concat(Object.keys(inMano).filter(k => CONT_REP_SEMPRE.indexOf(k) === -1 && inMano[k] > 0).sort());
+
+        const ExcelJS = await contRepCaricaExcelJS();
+        const wb = new ExcelJS.Workbook();
+        const ws = wb.addWorksheet('VERSAMENTI', { views: [{ state: 'frozen', ySplit: 3 }] });
+        ws.addRow(['VERSAMENTI DI CASSA - INCASSI MACCHINE dal ' + contData(dal) + ' al ' + contData(al)]).font = { bold: true, size: 13 };
+        ws.addRow(['Creato il ' + contData(contRepOggi()) + ' - un pagamento per riga, con la sua data']).font = { italic: true, size: 9, color: { argb: 'FF6B7280' } };
+        const testa = ws.addRow(titoli);
+        testa.height = 30;
+        testa.eachCell(c => {
+            c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2F5D2B' } };
+            c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        });
+        dati.forEach(r => ws.addRow(r));
+        const larghezze = [12, 38, 26].concat(CONT_REP_COLONNE.map(() => 15));
+        if (altri) larghezze.push(15);
+        larghezze.push(34);
+        larghezze.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+        ws.getColumn(1).numFmt = 'dd/mm/yyyy';
+        for (let c = 4; c < nCol; c++) ws.getColumn(c).numFmt = '#,##0.00 [$\u20AC-410]';
+        // totali delle colonne
+        ws.addRow([]);
+        const tot = ['TOTALI', '', ''].concat(CONT_REP_COLONNE.map(c => totali[c.k] || 0));
+        if (altri) tot.push(totali.ALTRO || 0);
+        tot.push('');
+        const rTot = ws.addRow(tot);
+        rTot.font = { bold: true };
+        rTot.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF6EC' } }; c.border = { top: { style: 'thin' } }; });
+        const totPeriodo = Object.keys(totali).reduce((t, k) => t + totali[k], 0);
+        const rTp = ws.addRow(['TOTALE INCASSATO NEL PERIODO', '', '', Math.round(totPeriodo * 100) / 100]);
+        rTp.font = { bold: true };
+        // contanti in mano (da versare), ad oggi
+        ws.addRow([]);
+        ws.addRow(['CONTANTI DA VERSARE IN MANO A (ad oggi)']).font = { bold: true };
+        persone.forEach(p => {
+            const r = ws.addRow(['', p, '', inMano[p] || 0]);
+            r.getCell(2).font = { bold: true };
+        });
+        ws.addRow(['', 'TOTALE DA VERSARE', '', Math.round(persone.reduce((t, p) => t + (inMano[p] || 0), 0) * 100) / 100]).font = { bold: true };
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'VERSAMENTI CASSA ' + dal + ' ' + al + '.xlsx';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 1500);
+    } catch (err) {
+        console.error('Report versamenti:', err);
+        await showCustomAlert('Report non creato:<br>' + contEsc(err.message || err), 'Errore', '&#10060;');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '&#128229; Scarica Excel'; }
+    }
+}
+
+window.contRepScarica = contRepScarica;

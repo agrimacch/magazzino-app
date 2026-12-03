@@ -109,3 +109,11 @@
 .cont-blocco > summary.cont-tit::after { content: "\25B8"; margin-left: auto; color: #9ca3af; font-size: 14px; }
 .cont-blocco[open] > summary.cont-tit::after { content: "\25BE"; }
 .cont-blocco > summary.cont-tit small { color: #6b7280; font-size: 13px; font-weight: 600; }
+
+/* dic 2026: report versamenti di cassa (Excel) */
+.cont-report { margin-top: 14px; }
+.cont-rep-aiuto { font-size: 13px; color: var(--gray, #6B7280); margin: 6px 0 10px; }
+.cont-rep-campi { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.cont-rep-campi label { display: flex; flex-direction: column; font-size: 12px; font-weight: 700; flex: 1 1 140px; }
+.cont-rep-campi input { margin-top: 4px; }
+.cont-rep-btn { width: 100%; }
