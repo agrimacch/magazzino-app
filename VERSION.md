@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.10.2 - 2026-12-03 (PRODUZIONE)
+MIORIA ORDINI RIC
+
 ## v8.10.1 - 2026-12-03 (PRODUZIONE)
 OK CONTO EXPO
 
