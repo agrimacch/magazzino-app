@@ -2855,6 +2855,22 @@
         </div>
     </div>
 
+    <!-- ORDINI RICAMBI (fase 5): Programma annuale da Excel (anteprima) -->
+    <input type="file" id="or-prg-file" accept=".xlsx,.xls" style="display: none;" onchange="orPrgLeggiFile(this)">
+    <div id="or-prg-modal" class="modal hidden">
+        <div class="modal-content mac-modal-content">
+            <div class="modal-header">
+                <h3>Carica Excel programma</h3>
+                <button type="button" class="modal-close" onclick="orPrgChiudi()">&times;</button>
+            </div>
+            <div id="or-prg-anteprima"></div>
+            <div class="modal-buttons">
+                <button type="button" id="or-prg-salva" class="btn-primary" onclick="orPrgSalva()">Crea gli ordini</button>
+                <button type="button" class="btn-secondary" onclick="orPrgChiudi()">Annulla</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ORDINI RICAMBI (fase 3): Arrivo merce con carico automatico -->
     <div id="or-arr-modal" class="modal hidden">
         <div class="modal-content mac-modal-content or-arr-content">

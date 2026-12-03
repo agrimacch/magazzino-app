@@ -435,3 +435,7 @@
     .or-arr-riga { flex-direction: column; align-items: stretch; }
     .or-arr-qta input { flex: 1; width: auto !important; }
 }
+
+/* fase 5: programma da Excel */
+.or-prg-mese { border: 1px solid var(--agd-bordo, #E3E7DF); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; font-size: 13px; }
+.or-prg-mese summary { cursor: pointer; }

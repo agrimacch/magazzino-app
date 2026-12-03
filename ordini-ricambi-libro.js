@@ -11,6 +11,7 @@
 // - "Gia' in ordine": se lo stesso codice e' in un ordine non ancora arrivato si vede subito.
 // Tabelle: ricambi_of_sezioni, ricambi_of_ordini, ricambi_of_righe
 // (script supabase/ordini-ricambi-2-ordini.sql). Usa ordini-ricambi-functions.js.
+// Fase 5 (in fondo): PROGRAMMA ANNUALE DA EXCEL (un ordine per mese di consegna).
 // Fase 3 (in fondo): ARRIVO MERCE con carico automatico in Consumabili e Ricambi o Scorte.
 // Fase 4 (in fondo): proposte sotto soglia da confermare (ricambi_of_righe.proposta).
 // Fase 2b (in fondo): PDF ed Excel dell'ordine con le colonne del fornitore (ricambi_of_fornitori,
@@ -256,7 +257,10 @@ function orHtmlFornitore(fornitore) {
         html += '<div class="om-sez-testa">' +
             '<div><strong>' + orEsc(sezScelta.nome) + '</strong>' + (sezScelta.chiusa ? ' <span class="om-tag-chiusa">chiuso</span>' : '') +
                 (sezScelta.note ? '<div class="om-sez-note">' + orEsc(sezScelta.note) + '</div>' : '') + '</div>' +
-            '<div class="om-sez-azioni"><button type="button" class="btn-back mac-btn-piccolo" data-or-azione="modifica-programma">&#9997;&#65039; Programma</button></div>' +
+            '<div class="om-sez-azioni">' +
+                (!sezScelta.chiusa ? '<button type="button" class="btn-back mac-btn-piccolo" data-or-azione="prg-modello" title="Excel con gli articoli del fornitore e una colonna per mese">&#128228; Modello Excel</button>' +
+                    '<button type="button" class="btn-back mac-btn-piccolo" data-or-azione="prg-carica" title="Un ordine per ogni mese di consegna">&#128229; Carica Excel programma</button>' : '') +
+                '<button type="button" class="btn-back mac-btn-piccolo" data-or-azione="modifica-programma">&#9997;&#65039; Programma</button></div>' +
         '</div>' +
         '<p class="mac-aiuto">Programma con consegne programmate: aggiungi gli articoli, spunta quelli di una consegna e <strong>Segna come ordinate</strong> ' +
             'scrivendo la consegna (es. CONSEGNA DICEMBRE 2026). Gli ordini sono in ordine di consegna.</p>';
@@ -1534,3 +1538,237 @@ window.orArrCambia = orArrCambia;
 window.orArrTutto = orArrTutto;
 window.orArrLeggi = orArrLeggi;
 window.orSalvaArrivo = orSalvaArrivo;
+
+// ============================================================
+// FASE 5: PROGRAMMA ANNUALE DA EXCEL
+// Nella pagina di un PROGRAMMA: "Scarica modello" (gli articoli del fornitore con
+// una colonna per ogni mese dei prossimi 12) e "Carica Excel programma".
+// Nel file: CODICE ARTICOLO, DESCRIZIONE, DOVE (MAGAZZINO o SCORTE) e le quantita'
+// sotto i mesi (titoli come "DICEMBRE 2026"; vanno bene anche le date tipo dic-26).
+// Per ogni mese con almeno una quantita' nasce un ORDINE nel programma: data = oggi,
+// iniziali di chi carica, consegna = "CONSEGNA DICEMBRE 2026". Anteprima prima di salvare.
+// ============================================================
+const OR_MESI = ['GENNAIO', 'FEBBRAIO', 'MARZO', 'APRILE', 'MAGGIO', 'GIUGNO', 'LUGLIO', 'AGOSTO', 'SETTEMBRE', 'OTTOBRE', 'NOVEMBRE', 'DICEMBRE'];
+const OR_MESI_BREVI = { GEN: 0, JAN: 0, FEB: 1, MAR: 2, APR: 3, MAG: 4, MAY: 4, GIU: 5, JUN: 5, LUG: 6, JUL: 6, AGO: 7, AUG: 7,
+    SET: 8, SEP: 8, OTT: 9, OCT: 9, NOV: 10, DIC: 11, DEC: 11 };
+let orPrgPiano = null;          // { mesi: [{ m, anno, righe: [...] }], errori: [], nomeFile }
+
+// Mese di un titolo di colonna: Date, "DICEMBRE 2026", "DIC-26", "dic 2026" -> { m, anno } o null
+function orPrgMese(v) {
+    if (v === null || v === undefined || v === '') return null;
+    if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) {
+        const d = new Date(v.getTime() + 12 * 3600 * 1000);
+        return { m: d.getUTCMonth(), anno: d.getUTCFullYear() };
+    }
+    if (typeof v !== 'string') return null;
+    const t = v.toUpperCase().replace(/[.()]/g, ' ').replace(/\s+/g, ' ').trim();
+    const annoM = t.match(/(20\d\d)|[-\/ ]'?(\d\d)$/);
+    const anno = annoM ? (annoM[1] ? Number(annoM[1]) : 2000 + Number(annoM[2])) : null;
+    for (let i = 0; i < 12; i++) if (t.indexOf(OR_MESI[i]) === 0) return { m: i, anno: anno };
+    const b = t.match(/^([A-Z]{3})[A-Z]*[\s\-\/']*\d{0,4}$/);
+    if (b && b[1] in OR_MESI_BREVI) return { m: OR_MESI_BREVI[b[1]], anno: anno };
+    return null;
+}
+
+function orPrgMeseTesto(x) {
+    // senza anno: il prossimo mese con quel nome
+    let anno = x.anno;
+    if (!anno) {
+        const oggi = new Date();
+        anno = oggi.getFullYear() + (x.m < oggi.getMonth() ? 1 : 0);
+    }
+    return OR_MESI[x.m] + ' ' + anno;
+}
+
+async function orPrgScaricaModello() {
+    const f = orSessione('orFornitore');
+    const sez = orSezione(orSessione('orSezione'));
+    if (!f || !sez) return;
+    const oggi = new Date();
+    const mesi = [];
+    for (let i = 0; i < 12; i++) {
+        const d = new Date(oggi.getFullYear(), oggi.getMonth() + i, 1);
+        mesi.push(OR_MESI[d.getMonth()] + ' ' + d.getFullYear());
+    }
+    const titoli = ['CODICE ARTICOLO', 'DESCRIZIONE', 'DOVE (MAGAZZINO o SCORTE)'].concat(mesi);
+    const righe = [];
+    orRaggruppa().forEach(g => {
+        const b = g.a[0] || g.s[0];
+        if (!g.a.concat(g.s).some(x => x.fornitore === f)) return;
+        righe.push([g.cod, b.nome || '', g.a.length ? 'MAGAZZINO' : 'SCORTE'].concat(mesi.map(() => '')));
+    });
+    righe.sort((x, y) => String(x[1]).localeCompare(String(y[1]), 'it'));
+    const nome = 'PROGRAMMA_' + String(f).replace(/[^A-Z0-9]+/gi, '_') + '_' + String(sez.nome).replace(/[^A-Z0-9]+/gi, '_') + '.xlsx';
+    try {
+        const ExcelJS = await orCaricaExcelJS();
+        const wb = new ExcelJS.Workbook();
+        const ws = wb.addWorksheet('PROGRAMMA', { views: [{ state: 'frozen', ySplit: 1, xSplit: 3 }] });
+        ws.addRow(titoli);
+        righe.forEach(r => ws.addRow(r));
+        ws.getRow(1).eachCell(c => {
+            c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2F5D2B' } };
+            c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        });
+        ws.getRow(1).height = 32;
+        ws.getColumn(1).width = 18; ws.getColumn(1).numFmt = '@';
+        ws.getColumn(2).width = 40;
+        ws.getColumn(3).width = 14;
+        for (let i = 4; i <= titoli.length; i++) ws.getColumn(i).width = 11;
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = nome;
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 1500);
+    } catch (e) {
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([titoli].concat(righe)), 'PROGRAMMA');
+        XLSX.writeFile(wb, nome);
+    }
+}
+
+function orPrgScegliFile() {
+    const f = document.getElementById('or-prg-file');
+    if (f) { f.value = ''; f.click(); }
+}
+
+function orPrgLeggiFile(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const lettore = new FileReader();
+    lettore.onload = async function (ev) {
+        try {
+            const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', cellDates: true });
+            const ws = wb.Sheets[wb.SheetNames.find(n => n.toUpperCase() === 'PROGRAMMA') || wb.SheetNames[0]];
+            const righe = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+            let iTesta = -1, cCod = -1, cDes = -1, cDove = -1;
+            for (let i = 0; i < Math.min(15, righe.length) && iTesta < 0; i++) {
+                (righe[i] || []).forEach((t, j) => {
+                    const n = String(t || '').toUpperCase().replace(/[^A-Z]/g, '');
+                    if (cCod < 0 && (n.indexOf('CODICEARTICOLO') === 0 || n === 'CODICE')) { cCod = j; iTesta = i; }
+                });
+            }
+            if (iTesta < 0) { await showCustomAlert('Nel file non trovo la colonna <strong>CODICE ARTICOLO</strong>.', 'Programma', '&#9888;&#65039;'); return; }
+            const mesi = [];
+            (righe[iTesta] || []).forEach((t, j) => {
+                const n = String(t || '').toUpperCase().replace(/[^A-Z]/g, '');
+                if (n.indexOf('DESCRIZIONE') === 0) cDes = j;
+                else if (n.indexOf('DOVE') === 0 || n.indexOf('DESTINAZIONE') === 0) cDove = j;
+                else { const m = orPrgMese(t); if (m) mesi.push({ col: j, m: m.m, anno: m.anno }); }
+            });
+            if (!mesi.length) { await showCustomAlert('Nel file non trovo le colonne dei <strong>mesi</strong> (es. DICEMBRE 2026).', 'Programma', '&#9888;&#65039;'); return; }
+            const gruppi = orRaggruppa();
+            const perMese = {};
+            const errori = [];
+            for (let i = iTesta + 1; i < righe.length; i++) {
+                const r = righe[i] || [];
+                const cod = orCellaTesto(r[cCod]) || '';
+                const descr = cDes >= 0 ? (orCellaTesto(r[cDes]) || '') : '';
+                const quante = mesi.map(x => ({ x: x, n: r[x.col] }));
+                if (quante.every(q => orVuoto(q.n))) continue;
+                if (!cod && !descr) { errori.push('Riga ' + (i + 1) + ': manca il codice'); continue; }
+                const g = cod ? gruppi.get(cod) : null;
+                if (!g && !descr) { errori.push('Riga ' + (i + 1) + ' (' + orEsc(cod) + '): articolo non trovato e senza descrizione'); continue; }
+                const doveTesto = cDove >= 0 ? orCodice(r[cDove]) : '';
+                const dest = doveTesto.indexOf('SCORT') === 0 ? 'SCORTE' : doveTesto.indexOf('MAGAZ') === 0 ? 'MAGAZZINO' : (g && !g.a.length && g.s.length ? 'SCORTE' : 'MAGAZZINO');
+                const b = g ? (g.a[0] || g.s[0]) : null;
+                quante.forEach(q => {
+                    if (orVuoto(q.n)) return;
+                    const n = orCellaNumero(q.n, 'intero');
+                    if (n.errore || !n.v) { if (n.errore) errori.push('Riga ' + (i + 1) + ' (' + orEsc(cod) + '), ' + orPrgMeseTesto(q.x) + ': ' + n.errore); return; }
+                    const k = q.x.m + '-' + (q.x.anno || '');
+                    if (!perMese[k]) perMese[k] = { m: q.x.m, anno: q.x.anno, righe: [] };
+                    perMese[k].righe.push({
+                        codice: cod || null, descrizione: (b && b.nome) || descr || null, marca: (b && b.marca_fornitore) || null,
+                        articolo_id: g && g.a[0] ? g.a[0].id : null, scorta_id: g && g.s[0] ? g.s[0].id : null,
+                        destinazione: dest, quantita: n.v,
+                        prezzo: b && b.prezzo_acquisto !== null && b.prezzo_acquisto !== undefined ? b.prezzo_acquisto : null,
+                        trovato: !!g
+                    });
+                });
+            }
+            const lista = Object.keys(perMese).map(k => perMese[k]).sort((a, b) => ((a.anno || 0) * 12 + a.m) - ((b.anno || 0) * 12 + b.m));
+            orPrgPiano = { mesi: lista, errori: errori, nomeFile: file.name };
+            orPrgAnteprima();
+        } catch (e) {
+            await showCustomAlert('Non riesco a leggere il file:<br>' + orEsc(e.message || e), 'Errore', '&#10060;');
+        }
+    };
+    lettore.readAsArrayBuffer(file);
+}
+
+function orPrgAnteprima() {
+    const p = orPrgPiano;
+    if (!p) return;
+    const sez = orSezione(orSessione('orSezione'));
+    let html = '<p><strong>' + orEsc(p.nomeFile) + '</strong> &rarr; programma <strong>' + orEsc(sez ? sez.nome : '') + '</strong></p>';
+    if (!p.mesi.length) html += '<p class="or-xls-errore">Nel file non ci sono quantit&agrave;.</p>';
+    else {
+        html += '<p class="mac-aiuto">Nasce un ordine per ogni mese, con la data di oggi e le tue iniziali. Gli articoli non trovati entrano con codice e descrizione del file.</p>';
+        p.mesi.forEach(x => {
+            const pezzi = x.righe.reduce((t, r) => t + r.quantita, 0);
+            const nuovi = x.righe.filter(r => !r.trovato).length;
+            html += '<details class="or-prg-mese"><summary><strong>CONSEGNA ' + orPrgMeseTesto(x) + '</strong> &middot; ' + x.righe.length + ' righe, ' + pezzi + ' pezzi' +
+                (nuovi ? ' &middot; <span class="or-xls-errore">' + nuovi + ' non in magazzino</span>' : '') + '</summary>' +
+                x.righe.map(r => '<div class="or-of-riga"><strong>' + r.quantita + '</strong> ' + orEsc(r.codice || '') + ' ' + orEsc(r.descrizione || '') +
+                    ' <small>&rarr; ' + (r.destinazione === 'SCORTE' ? 'Scorte' : 'Consumabili e Ricambi') + '</small></div>').join('') + '</details>';
+        });
+    }
+    if (p.errori.length) html += '<div class="or-xls-avviso"><strong>Righe saltate:</strong><br>' + p.errori.join('<br>') + '</div>';
+    document.getElementById('or-prg-anteprima').innerHTML = html;
+    document.getElementById('or-prg-salva').disabled = !p.mesi.length;
+    document.getElementById('or-prg-modal').classList.remove('hidden');
+}
+
+function orPrgChiudi() {
+    document.getElementById('or-prg-modal').classList.add('hidden');
+    orPrgPiano = null;
+}
+
+async function orPrgSalva() {
+    const p = orPrgPiano;
+    const f = orSessione('orFornitore');
+    const sez = orSezione(orSessione('orSezione'));
+    if (!p || !f || !sez) return;
+    const btn = document.getElementById('or-prg-salva');
+    btn.disabled = true;
+    let ordini = 0, righe = 0;
+    try {
+        for (const x of p.mesi) {
+            const nuovo = { fornitore: f, sezione_id: sez.id, data: orOggiISO(), operatore: orInizialiUtente() || '-',
+                consegna: 'CONSEGNA ' + orPrgMeseTesto(x), note: 'DA EXCEL PROGRAMMA', created_by: orUtente(), updated_by: orUtente() };
+            const o = await supabaseClient.from('ricambi_of_ordini').insert([nuovo]).select('*').single();
+            if (o.error) throw o.error;
+            const lista = x.righe.map(r => ({
+                fornitore: f, ordine_id: o.data.id, sezione_id: sez.id, articolo_id: r.articolo_id, scorta_id: r.scorta_id,
+                codice: r.codice, descrizione: r.descrizione, marca: r.marca, destinazione: r.destinazione, quantita: r.quantita,
+                prezzo: r.prezzo, origine: 'EXCEL', created_by: orUtente(), updated_by: orUtente()
+            }));
+            const ins = await supabaseClient.from('ricambi_of_righe').insert(lista);
+            if (ins.error) throw ins.error;
+            ordini++; righe += lista.length;
+        }
+    } catch (e) {
+        await showCustomAlert('Errore dopo ' + ordini + ' ordini:<br>' + orEsc(e.message || e), 'Programma', '&#10060;');
+    }
+    btn.disabled = false;
+    orPrgChiudi();
+    await orLibroCarica();
+    if (ordini) await showCustomAlert('Creati <strong>' + ordini + '</strong> ordini (' + righe + ' righe) nel programma ' + orEsc(sez.nome) + '.', 'Programma', '&#10004;');
+}
+
+document.addEventListener('click', function (e) {
+    const sez = document.getElementById('section-ordini-ricambi');
+    if (!sez || !sez.contains(e.target)) return;
+    const t = e.target.closest('[data-or-azione="prg-modello"],[data-or-azione="prg-carica"]');
+    if (!t) return;
+    if (t.dataset.orAzione === 'prg-modello') orPrgScaricaModello();
+    else orPrgScegliFile();
+});
+
+window.orPrgLeggiFile = orPrgLeggiFile;
+window.orPrgChiudi = orPrgChiudi;
+window.orPrgSalva = orPrgSalva;

@@ -859,6 +859,7 @@ Per lavorare a modifiche grandi senza toccare il sito si usa una copia separata 
 
 - **3 dicembre 2026 (dopo la v8.9.1)** - `icone.js` esteso a **tutti i testi**: emoji anche in etichette, badge, messaggi e guide diventano icone a linea; emoji tolte dai suggerimenti dei campi.
 - **3 dicembre 2026 (dopo la v8.9.0)** - Nome degli utenti in Gestione Utenti (saluto &quot;Buongiorno, Mario&quot;, script `supabase/utenti-nome.sql`); `icone.js` (icone al posto delle emoji anche in titoli e pulsanti scritti dal codice); campanella e mappamondo con icone a linea, ruolo senza emoji; barre a tutta larghezza; Richieste interventi robot a schede da telefono; pulsanti di scelta senza testo tagliato.
+- **v8.10.0 (dic 2026)** - **Ordini Ricambi** (Ordini &rarr; Ordini Ricambi): libro ordini per fornitore, programmi, PDF/Excel con colonne e precodice per fornitore, arrivo merce con carico automatico, proposte sotto soglia da confermare, programma da Excel, Excel per fornitore. Consumabili &rarr; *Consumabili e Ricambi*, Ricambi Stock &rarr; *Scorte*. Telegram dei magazzini e dei furgoni sul gruppo ricambi. Dettagli nel capitolo *Ordini Ricambi* in fondo.
 - **v8.9.0 (3 dicembre 2026)** - Pubblicata la grafica nuova (dettagli nella voce seguente e nel capitolo 4.1).
 - **3 dicembre 2026 - Grafica nuova (copia &quot;grafica-nuova&quot;)** - Tema da gestionale (Manrope, verde scuro, tabelle dentro lo schermo e allineate a sinistra), menu laterale con menu ridotto per utente (e automatico nei listini sotto 1300 px), menu utente (vista, menu ridotto, daltonici, esci), Dashboard Classica con icone a linea e vista **Scrivania** (Da fare, Sezioni, Azioni rapide), icone al posto delle emoji in titoli, schede e pulsanti, telefono con intestazione verde e barra in basso, &quot;Torna a Ordini Clienti&quot;, disponibilit&agrave; del listino sotto il modello. Dettagli nel capitolo 4.1.
 
@@ -1143,3 +1144,29 @@ Inventario Macchine, Ordini clienti e Ordini Macchine: listino, macchine del qua
 File: macchine-functions.js, macchine-esposizione.js, macchine-collab-listino.js, ordini-functions.js, ordini-macchine-functions.js.
 
 **Aggiornamento dell'app (come funziona):** dopo un push l'app controlla la versione ogni 2 minuti e ogni volta che si torna sull'app. Se stai lavorando (finestra aperta, campo in scrittura, scanner) compare la barra "Aggiorna ora"; se torni sull'app (telefono sbloccato, scheda riaperta) si aggiorna da sola senza barra e (v8.19.1) compare l'avviso "App aggiornata alla V x". v8.19.1: se appena tornati la rete non e' pronta riprova dopo 5 secondi; controllo anche quando iPhone/iPad riprendono la pagina "congelata".
+
+## Ordini Ricambi (dic 2026, copia di lavoro ordini-ricambi)
+
+Libro degli ordini ai fornitori per **Consumabili e Ricambi** e **Scorte**, separato dagli Ordini Fornitore delle macchine. Card in **Ordini &rarr; Ordini Ricambi** (admin e operatori, `OR_RUOLI`).
+
+**Nomi:** "Inventario Consumabili" ora si chiama **Consumabili e Ricambi** (magazzino principale, tabella `articoli`); "Ricambi Stock" si chiama **Scorte** (tabella `ricambi_stock`). Cambiano solo i testi.
+
+**Campi degli articoli (fase 1a):** Fornitore (a chi si ordina, diverso dalla Marca), Quantit&agrave; di riordino, Confezione (multipli). Nelle Scorte anche soglia vera e prezzi: acquisto **NETTO IVA ESCLUSA**, vendita/listino **IVA INCLUSA**. Lo stesso codice nei due posti &egrave; lo stesso articolo: modificando descrizione, marca, fornitore, codice a barre, prezzi o confezione in un posto si aggiorna anche l'altro; soglia, riordino, note e giacenza restano di ogni posto.
+
+**Excel per fornitore (fase 1b, scheda Excel per fornitore):** si scaricano gli articoli di un fornitore (o senza fornitore, o tutti, o un file vuoto), si correggono e si ricaricano con anteprima NUOVO / AGGIORNA / UGUALE / ERRORE. Cella vuota = non cambia niente. Colonne SOGLIA/RIORDINO per Consumabili e Ricambi, SOGLIA SCORTE/RIORDINO SCORTE per le Scorte; le giacenze sono solo da leggere. Istruzioni nel pulsante **i** e nel foglio ISTRUZIONI.
+
+**Libro ordini (fase 2):** divisori = fornitori; pagine ORDINI NORMALE e **Programmi** (prestagionali). *Aggiungi articolo* (ricerca o lettore; quantit&agrave; proposta = riordino a multipli della confezione; destinazione Consumabili e Ricambi o Scorte), *Segna come ordinate* (data, iniziali, programma, consegna, note: il prezzo netto del momento resta sulla riga), *Sposta in* un'altra pagina, avviso **Gi&agrave; in ordine**. *Elimina ordine* rimette le righe in Da ordinare.
+
+**PDF ed Excel dell'ordine (fase 2b):** pulsanti sotto ogni ordine. **Colonne Excel** per fornitore: quali colonne, ordine e titoli, intestazione sopra la tabella, **precodice** (colonna CODICE FORNITORE = precodice + codice). Il PDF usa le stesse colonne.
+
+**Arrivo merce (fase 3):** dalla pagina del fornitore (tutti gli ordini aperti) o sotto un ordine. Quantit&agrave; arrivate anche parziali, oppure lettore di codici a barre (+1 a lettura), DDT facoltativo. *Carica in magazzino* aggiorna la giacenza nel posto giusto con il movimento "CARICO - ORDINE RICAMBI DEL ... (FORNITORE) DDT ..."; se l'articolo non c'&egrave; ancora in quel posto viene creato (poi controllare soglia e prezzi).
+
+**Proposte sotto soglia (fase 4):** uno scarico che porta un articolo sotto soglia o a zero crea una **proposta d'ordine** nel libro del suo fornitore (o in SENZA FORNITORE), una sola per codice e destinazione. Si **conferma** (va in Da ordinare) o si **scarta**. Il messaggio Telegram dice se &egrave; gi&agrave; in ordine. Nella Scrivania compare "proposte d'ordine ricambi da confermare".
+
+**Programma annuale da Excel (fase 5):** nella pagina di un programma, *Modello Excel* (articoli del fornitore e una colonna per mese) e *Carica Excel programma*: un ordine per ogni mese con quantit&agrave; (consegna = CONSEGNA MESE ANNO), con anteprima.
+
+**Telegram:** sotto soglia / esauriti di Consumabili e Ricambi e Scorte e i furgoni da ricaricare vanno nel gruppo dei ricambi (secret `TELEGRAM_CHAT_ID_RICAMBI` nella funzione `notifica-telegram`; se manca, gruppo di `TELEGRAM_CHAT_ID`). Il listino resta nel gruppo di sempre. Prova: pulsante *Prova Telegram ricambi* (admin) nel libro.
+
+**Su Supabase, in ordine:** `supabase/ordini-ricambi-1-campi.sql`, `-2-ordini.sql`, `-3-fornitori.sql`, `-4-proposte.sql`; funzione `notifica-telegram` aggiornata. Pulizia dei dati di prova: `supabase/pulizia-prove-ordini-ricambi.sql`.
+
+**File:** `ordini-ricambi-functions.js` (campi, allineamento, Excel per fornitore), `ordini-ricambi-libro.js` (libro, PDF/Excel, arrivi, proposte, programma), `ordini-ricambi.css`.
