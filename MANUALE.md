@@ -1,11 +1,11 @@
 # &#128230; AGRIDESK (ex AGRIMAG) - Manuale d'uso e di manutenzione
 
-**Versione app:** 8.7.7 (+ modifiche del 3 dicembre 2026)
+**Versione app:** 8.8.0 + **grafica nuova** (dicembre 2026, vedi capitolo 4)
 **Ultimo aggiornamento manuale:** 3 dicembre 2026
 **Indirizzo:** magazzino.agrimacch.it
 **Tecnologie:** HTML + CSS + JavaScript (senza framework), Supabase (database e login), Vercel (pubblicazione), GitHub (codice)
 
-> **Nota sui numeri di versione.** Il numero vero dell'app &egrave; quello della nuvoletta in basso a destra e di `VERSION.md` (oggi 8.7.7). In alcuni capitoli di questo manuale le funzioni nuove hanno un numero "di lavoro" (v8.8.0 ... v8.14.2) scritto mentre si sviluppavano: indica l'ordine in cui sono arrivate, non la versione pubblicata. D'ora in poi le novit&agrave; sono indicate con la **data**.
+> **Nota sui numeri di versione.** Il numero vero dell'app &egrave; quello della nuvoletta in basso a destra e di `VERSION.md` (oggi 8.8.0). In alcuni capitoli di questo manuale le funzioni nuove hanno un numero "di lavoro" (v8.8.0 ... v8.14.2) scritto mentre si sviluppavano: indica l'ordine in cui sono arrivate, non la versione pubblicata. D'ora in poi le novit&agrave; sono indicate con la **data**.
 
 ---
 
@@ -113,7 +113,7 @@ In ogni sezione c'&egrave; la barra con il pulsante per tornare indietro (es. "T
 - **Sessione che non cade** (v7.4.1): all'apertura e quando si torna sull'app (telefono sbloccato, PC risvegliato) se la rete non &egrave; ancora pronta l'app riprova per qualche secondo prima di mandare al login (`authRecuperaSessione()` in app.js). Al login si va solo se la sessione non c'&egrave; pi&ugrave; davvero; se la chiude Supabase compare &quot;La sessione &egrave; scaduta&quot;. Tornando sulla scheda l'app non ricarica pi&ugrave; tutto. Le finestre di navigazione **privata** cancellano la sessione quando si chiudono: l&igrave; bisogna rientrare ogni volta.
 
 ### 3.2bis Colori per daltonici (v7.4.1)
-Pulsante con l'**occhio** in alto (accanto al ruolo). Per chi confonde rosso e verde: il verde con un significato (disponibile, in casa, valido, ok) diventa **blu**, il rosso (scaduto, da ordinare, errore) **arancio scuro**, l'arancione (in scadenza, attenzione) **giallo**; in pi&ugrave; alcuni simboli (&#10004; &#9203; &#9888;&#65039;) accanto ai colori. Il verde dell'app (pulsanti, intestazioni) resta. Cambiano anche le parole delle legende e delle guide. Si ricorda per ogni utente (profilo Supabase `user_metadata.daltonici`, vale su tutti i dispositivi); al logout si torna ai colori normali. File `daltonici.css` (caricato per ultimo) e funzioni `dalt*` in app.js; nelle legende le parole dei colori si scrivono `<span class="cw-n">verde</span><span class="cw-d">blu</span>`.
+Voce **Colori per daltonici** nel **menu utente** in alto a destra (con la grafica nuova; prima era l'occhio accanto al ruolo). Per chi confonde rosso e verde: il verde con un significato (disponibile, in casa, valido, ok) diventa **blu**, il rosso (scaduto, da ordinare, errore) **arancio scuro**, l'arancione (in scadenza, attenzione) **giallo**; in pi&ugrave; alcuni simboli (&#10004; &#9203; &#9888;&#65039;) accanto ai colori. Il verde dell'app (pulsanti, intestazioni) resta. Cambiano anche le parole delle legende e delle guide. Si ricorda per ogni utente (profilo Supabase `user_metadata.daltonici`, vale su tutti i dispositivi); al logout si torna ai colori normali. File `daltonici.css` (caricato per ultimo) e funzioni `dalt*` in app.js; nelle legende le parole dei colori si scrivono `<span class="cw-n">verde</span><span class="cw-d">blu</span>`.
 
 ### 3.3 Ruoli
 | Ruolo | Cosa pu&ograve; fare |
@@ -174,13 +174,37 @@ Dopo il login compare la Dashboard con le card:
 
 Sopra le card possono comparire gli avvisi (es. **Listini fornitori da aggiornare**, rosso se scaduti: toccandolo si apre Listini Fornitori). Il numerino rosso su una card indica cose da guardare (es. richieste di assistenza), il pallino rosso un listino in scadenza.
 
-**Intestazione** (in alto, sempre visibile): logo, &#128276; campanella delle notifiche, &#127758; Organizzazione interventi robot (solo admin), &#128065; colori per daltonici, ruolo (ADMIN / OPERATORE / TECNICO) e **Logout**.
+### 4.1 Grafica nuova (dicembre 2026)
 
-**Layout compatto (3 dicembre 2026)** - file `layout-compatto.css` e `layout-compatto.js`:
-- **Card pi&ugrave; piccole** in Dashboard e in tutti i menu (Magazzino, Listini Vendite, Ordini, Assistenza). Da PC sono rettangoli con l'icona a sinistra e titolo + descrizione a destra (circa 4 per riga); da telefono quadratini con icona e titolo (3 per riga, 2 sugli schermi molto stretti).
-- **Intestazione e barra "Torna a..." ferme in alto**: scorrendo la pagina restano visibili logo, campanella, ruolo, Logout e i pulsanti per tornare indietro con il titolo della sezione. Da telefono la barra "Torna a..." sta su una riga sola.
-- Le barre interne che prima si fermavano in cima alla pagina (avviso del pennello e fila dei giorni nel planning) ora si fermano sotto le due barre.
-- Per tornare al vecchio aspetto basta togliere da `index.html` il `<link>` a `layout-compatto.css` e lo `<script>` di `layout-compatto.js`.
+**Menu laterale** (file `menu.css`, `menu.js`, logo `logo-bianco.png`)
+- **PC (da 1024 pixel):** menu verde scuro fisso a sinistra con il logo bianco: Dashboard, Magazzino, Listini Vendite, Ordini, Assistenza e, sotto *Amministrazione*, Dati aziendali e Gestione Utenti. &Egrave; evidenziata la voce della sezione aperta e il suo nome compare in alto a sinistra.
+- Ogni voce si vede **solo se l'utente vede la card corrispondente** in Dashboard (stessi permessi di `app.js`) e usa le stesse funzioni delle card (`openSection`, `backToDashboard`). Il numerino rosso di Assistenza e il pallino dei listini scaduti compaiono anche nel menu.
+- **Menu ridotto a icone:** pulsante in cima al menu (o voce *Menu laterale ridotto* nel menu utente). Si ricorda **per utente** (profilo Supabase `user_metadata.menuRidotto`, vale su tutti i dispositivi), come i colori per daltonici.
+- **Listini su schermi piccoli:** aprendo Listino Agrimacch o Listini Fornitori su uno schermo sotto i 1300 pixel il menu si riduce **da solo** (la tabella sta nello schermo) e si riapre uscendo; la scelta salvata non cambia.
+- **Tablet e telefono:** il menu si apre dal pulsante con le tre righe in alto a sinistra e si chiude toccando fuori o la X.
+
+**Intestazione** (sempre visibile in alto): titolo della sezione (PC) o logo bianco su verde scuro (telefono), &#128276; campanella delle notifiche, &#127758; Organizzazione interventi robot (solo admin) e il **menu utente**.
+
+**Menu utente** (iniziali + nome in alto a destra): nome, e-mail e ruolo (ADMIN / OPERATORE / TECNICO); **Vista della Dashboard: Classica / Scrivania**; **Menu laterale ridotto** (solo PC); **Colori per daltonici**; **Esci**; versione dell'app. Ruolo, colori per daltonici ed Esci sono gli stessi elementi di prima (`#user-role`, `#daltonici-btn`, `#logout-btn`), solo spostati nella tendina.
+
+**Dashboard: due viste** (scelta nel menu utente, ricordata per utente in `user_metadata.vistaDashboard`)
+- **Classica:** saluto con la data, avviso dei listini fornitori (barra sottile), etichetta *Sezioni* e le card.
+- **Scrivania** (file `scrivania.css`, `scrivania.js`): **Da fare** + **Sezioni** (alti uguali) + **Azioni rapide**. *Da fare* non calcola dati nuovi, raccoglie gli avvisi che l'app mostra gi&agrave;: listini fornitori scaduti o in scadenza (*Aggiorna*), richieste di intervento robot scadute o in scadenza oggi (*Apri*, lo stesso numerino di Assistenza), modifiche al listino non ancora viste (*Vedi*, apre la campanella). Se non c'&egrave; niente: &quot;Niente da fare: tutto in ordine&quot;. *Azioni rapide*: Nuovo ordine cliente, Carico macchine, Rapportini, Nuovo buono, Listino Agrimacch, Planning interventi; ognuna si vede solo a chi ha accesso a quella sezione.
+- **Saluto:** Buongiorno / Buon pomeriggio / Buonasera con la data. Se nel profilo dell'utente c'&egrave; il nome (`user_metadata.nome`) diventa &quot;Buongiorno, Mario&quot; (campo Nome in Gestione Utenti: da fare).
+
+**Card** (file `dashboard.css`; la forma in `layout-compatto.css`): da PC rettangoli con l'icona a linea in un quadratino verde chiaro (grigio per Dati aziendali e Gestione Utenti), titolo, descrizione e freccina; da telefono icone in un cerchio con il nome centrato sotto, senza riquadro bianco.
+
+**Icone a linea al posto delle emoji** nelle card, nei titoli delle sezioni, nelle schede, nei pulsanti &quot;Torna a...&quot; e principali e nei titoli delle finestre (circa 210, classe `agd-i`; l'emoji originale &egrave; scritta in `data-emoji`). Restano per ora le emoji scritte dal JavaScript (tabelle, messaggi, interruttori) e quelle dei 22 titoli/pulsanti che il JavaScript riscrive mentre si usano.
+
+**Telefono** (fino a 768 pixel): intestazione verde scuro con il logo bianco, barra in basso **Home, Magazzino, Scanner, Ordini, Menu** (secondo i permessi: chi non vede Ordini, es. i tecnici, vede Assistenza). Le barre attaccate al fondo (rapportino in corso, inventario furgoni) e i messaggi a comparsa salgono sopra la barra; la versione dell'app sta nel menu utente.
+
+**Tema** (file `tema.css`): carattere **Manrope** (buoni e cartellini restano in Roboto Mono perch&eacute; si stampano), verde Agrimacch pi&ugrave; scuro (`--primary: #4D6A3B`), sfondo grigio caldo, pulsanti, campi, schede e finestre con bordi sottili. **Tabelle:** da PC stanno nella larghezza dello schermo (i testi lunghi vanno a capo, prezzi e pulsanti no), testi tutti allineati a sinistra (esclusi il planning interventi e quello dei furgoni), pulsanti delle righe piccoli e affiancati. Nel Listino Agrimacch la disponibilit&agrave; (&#127968; N / set) sta sempre sotto il modello.
+
+**Ordini Clienti:** dentro un ordine (nuovo o in modifica) il pulsante indietro diventa **Torna a Ordini Clienti** e riporta all'elenco; dall'elenco resta &quot;Torna a Ordini&quot;.
+
+**Barre ferme in alto** (`layout-compatto.css` / `.js`): intestazione e barra &quot;Torna a...&quot; restano visibili mentre si scorre; le barre interne che si fermano in alto (planning) usano `top: var(--agd-barre-h)`.
+
+**Come tornare alla grafica di prima:** con git (capitolo 11.6) si torna al punto `prima-della-grafica-nuova`. Per togliere solo un pezzo: in `index.html` togliere il `<link>` del relativo file CSS (e lo `<script>` del JS): `tema.css` (colori e carattere), `menu.css`/`menu.js` (+ il blocco `<aside id="agd-menu">`), `dashboard.css` (icone e card), `scrivania.css`/`scrivania.js`.
 
 Le card (anche dentro i menu) sono sempre in **ordine alfabetico** (`ordinaCardAlfabetico()` in `app.js`). Cliccando su una card si entra nella sezione. Se cambi finestra del browser o torni all'app, **l'app ricorda in quale sezione e scheda eri** (fino a refresh manuale o logout).
 
@@ -678,6 +702,11 @@ Percorso: Dashboard &rarr; Gestione Utenti.
 | `listino-functions.js`, `listino.css` | Listino Agrimacch e notifiche (campanella) |
 | `fornitori-functions.js`, `fornitori.css` | Cataloghi Fornitori (cartelle Google Drive; ex Listini Fornitori) |
 | `daltonici.css` | Colori per daltonici (body.daltonici) |
+| `tema.css` | Grafica nuova: colori, carattere Manrope, pulsanti, campi, schede, tabelle (dentro lo schermo, testi a sinistra), finestre |
+| `menu.css`, `menu.js`, `logo-bianco.png` | Menu laterale (anche ridotto a icone, per utente), intestazione, menu utente, barra in basso del telefono, &quot;Torna a Ordini Clienti&quot; |
+| `dashboard.css` | Card con le icone a linea (Dashboard e menu interni), icone `agd-i` al posto delle emoji |
+| `scrivania.css`, `scrivania.js` | Dashboard vista Scrivania (Da fare, Sezioni, Azioni rapide), saluto, scelta della vista per utente |
+| `vai-app.sh`, `vai-grafica.sh` | Solo sul Mac (mai pubblicati): passano tra l'app pubblicata e la copia &quot;grafica-nuova&quot; (capitolo 11.6) |
 | `layout-compatto.css`, `layout-compatto.js` | Card compatte e intestazione + barra "Torna a..." ferme in alto (dic 2026). Il CSS deve restare l'**ultimo** caricato in `index.html` |
 | `contanti-functions.js`, `contanti.css` | Ordini &rarr; Incasso macchine (contanti, versamenti, situazione, movimenti) |
 | `cartellini-functions.js`, `cartellini.css` | Listini Vendite &rarr; Cartellini negozio |
@@ -761,6 +790,17 @@ git rm --cached localhost.pem localhost-key.pem
 
 ---
 
+### 11.6 Copia di lavoro &quot;grafica-nuova&quot; (git)
+Per lavorare a modifiche grandi senza toccare il sito si usa una copia separata del codice (un &quot;ramo&quot; git).
+- `git branch --show-current` dice su quale copia sei: `main` = app pubblicata, `grafica-nuova` = copia di lavoro.
+- `./vai-app.sh` torna all'app pubblicata (per una correzione urgente: sistemi, `./push-all.sh`, poi `./vai-grafica.sh`). Le modifiche lasciate a met&agrave; vengono salvate sul Mac prima di cambiare.
+- `./vai-grafica.sh` torna alla copia di lavoro.
+- Sulla copia di lavoro `./push-all.sh` **salva solo sul Mac** e non pubblica (lo scrive chiaramente).
+- Punto di ritorno: `prima-della-grafica-nuova` (stato v8.8.0 prima della grafica). Per vedere com'era: `git log --oneline prima-della-grafica-nuova -1`.
+- Quando la copia di lavoro &egrave; pronta: si unisce a `main`, `./update-version.sh`, `./push-all.sh`.
+
+---
+
 ## 12. SUPABASE: CHIAVI E SICUREZZA
 
 - L'app usa la nuova **chiave pubblicabile** (`sb_publishable_...`) al posto della vecchia chiave `anon`. &Egrave; pensata per stare nel codice del sito; la sicurezza dei dati dipende dalle regole **RLS** del database.
@@ -775,9 +815,11 @@ git rm --cached localhost.pem localhost-key.pem
 
 - **Niente emoji diretti**: usare i codici HTML (es. `&#128230;`).
 - **Accenti italiani con codici HTML** (`&agrave; &egrave; &ograve; &ugrave;`) per evitare caratteri corrotti.
-- Controllare sempre lo **z-index** quando si aggiungono finestre sovrapposte. Valori in uso: intestazione 100, barra "Torna a..." 99, badge versione 999, finestre 10000; le barre interne alle sezioni restano a 50 o meno.
+- Controllare sempre lo **z-index** quando si aggiungono finestre sovrapposte. Valori in uso: barre interne alle sezioni 50 o meno, barra &quot;Torna a...&quot; 99, intestazione (con il menu utente) 100, barra in basso del telefono 150, menu laterale 200, badge versione 999, menu a scomparsa 1090/1100, finestre 10000.
+- **Icone nuove:** nell'interfaccia statica usare le icone a linea (`<span class="agd-i">` con l'SVG, come gli esempi in `index.html`) invece delle emoji. Se un titolo o un pulsante viene riscritto dal JavaScript, l'icona va messa anche nel JavaScript (altrimenti torna l'emoji).
+- **Ordine dei CSS** in `index.html`: ... `contanti.css`, `tema.css`, `menu.css`, `dashboard.css`, `scrivania.css`, `daltonici.css`, `layout-compatto.css` (ultimo).
+- Una voce nuova in Dashboard va aggiunta anche al menu laterale (`<aside id="agd-menu">`, con `data-card` = id della card) e, se serve, a `AGD_GRUPPI` in `menu.js` (quale voce evidenziare).
 - Un elemento nuovo che deve restare fermo in alto dentro una sezione (`position: sticky`) va messo con `top: var(--agd-barre-h)`, non `top: 0`, altrimenti finisce sotto l'intestazione.
-- `layout-compatto.css` deve restare l'ultimo CSS caricato in `index.html`.
 - Fornire e sostituire **file completi**, non frammenti.
 - Il deploy &egrave; su **Vercel**; il database &egrave; **Supabase**.
 - Dopo una modifica: provare in locale, poi `./push-all.sh`.
@@ -803,11 +845,16 @@ git rm --cached localhost.pem localhost-key.pem
 | Inventario Macchine: &quot;Errore caricamento&quot; | Eseguire `supabase/inventario-macchine-setup.sql` su Supabase |
 | Ordini Clienti: &quot;Errore caricamento ordini&quot; | Eseguire `supabase/ordini-clienti-setup.sql` su Supabase |
 | PDF ordine non salvato su Drive | Pulsante *Prova Drive* (admin): il messaggio dice cosa manca. Vedi `GUIDA_ORDINI_DRIVE.md` |
+| Un utente non vede una voce nel menu laterale | Il menu mostra solo le voci delle card che l'utente vede in Dashboard: controlla il ruolo in Gestione Utenti |
+| Il menu laterale &egrave; ridotto e non lo volevo | Menu utente &rarr; *Menu laterale ridotto* (o il pulsante in cima al menu). Nei listini, sotto i 1300 pixel, si riduce da solo |
+| Voglio tornare alla grafica di prima | Capitolo 4.1, ultimo punto, o capitolo 11.6 (punto di ritorno git) |
 | La campanella non si aggiorna da sola | Controlla di aver eseguito `listino-notifiche-setup.sql` (attiva il tempo reale); riaprendo l'app il conteggio si aggiorna comunque |
 
 ---
 
 ## 15. STORICO MODIFICHE PRINCIPALI
+
+- **3 dicembre 2026 - Grafica nuova (copia &quot;grafica-nuova&quot;)** - Tema da gestionale (Manrope, verde scuro, tabelle dentro lo schermo e allineate a sinistra), menu laterale con menu ridotto per utente (e automatico nei listini sotto 1300 px), menu utente (vista, menu ridotto, daltonici, esci), Dashboard Classica con icone a linea e vista **Scrivania** (Da fare, Sezioni, Azioni rapide), icone al posto delle emoji in titoli, schede e pulsanti, telefono con intestazione verde e barra in basso, &quot;Torna a Ordini Clienti&quot;, disponibilit&agrave; del listino sotto il modello. Dettagli nel capitolo 4.1.
 
 - **3 dicembre 2026 (dopo la v8.7.7)** - **Layout compatto**: card pi&ugrave; piccole in Dashboard e in tutti i menu (pi&ugrave; card per riga), intestazione e barra "Torna a..." ferme in alto mentre si scorre (`layout-compatto.css`, `layout-compatto.js`). Inventario Macchine: tolto per tutti il pulsante **Nuova voce** in alto (resta il + nel Quaderno), **Carico pi&ugrave; modelli** si chiama **Carico**; Carico macchine e Carico a raffica restano solo per l'admin. Manuale aggiornato (intestazione, indice, struttura, dashboard, file).
 - **v8.6.x - v8.7.7 (fine novembre / 2 dicembre 2026)** - Conto esposizione e collaboratori (fasi A-D, vedi capitoli in fondo), anagrafiche clienti da EASY, velocit&agrave; di caricamento.
