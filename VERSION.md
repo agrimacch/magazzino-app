@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.10.4 - 2026-12-03 (PRODUZIONE)
+OK MOD ORDINE RIC
+
 ## v8.10.3 - 2026-12-03 (PRODUZIONE)
 OK FORNITORE RIC
 
