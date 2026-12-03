@@ -5,7 +5,7 @@
 // - Catalogo unico: marca, modelli compatibili (separati da virgola; "TUTTI HONDA" / "TUTTE" = tutti i
 //   modelli della marca), codice, descrizione, prezzo IVA esclusa e IVA compresa, codice a barre, note.
 // - Per ogni furgone: quantita' e soglia di avviso. Quando un ricambio arriva alla soglia (o finisce)
-//   parte la notifica (campanella + Telegram, stesso gruppo dei consumabili: tipo SOTTOSOGLIA_FURGONE).
+//   parte la notifica (campanella + Telegram, gruppo dei ricambi: tipo SOTTOSOGLIA_FURGONE).
 // - CERCA: si scrive il modello del robot / della macchina (es. HRM1500) e compaiono i ricambi compatibili,
 //   prima quelli presenti nel furgone scelto (il furgone si sceglie in alto: l'app lo ricorda su quel dispositivo).
 //   Funziona anche col lettore di codici a barre (codice del ricambio o codice a barre).

@@ -13,7 +13,8 @@
 //   TELEGRAM_BOT_TOKEN  = token del bot (da @BotFather)
 //   TELEGRAM_CHAT_ID    = id del gruppo (numero negativo, es. -1001234567890)
 //   TELEGRAM_CHAT_ID_RICAMBI = id del gruppo dei RICAMBI (facoltativo): li' vanno gli articoli
-//                         sotto soglia / esauriti di Consumabili e Ricambi e Scorte (proposte d'ordine).
+//                         sotto soglia / esauriti di Consumabili e Ricambi e Scorte (proposte d'ordine)
+//                         e i ricambi dei furgoni da ricaricare.
 //                         Se manca, vanno nel gruppo di TELEGRAM_CHAT_ID come prima.
 //
 // Impostazione da fare nella funzione: "Verify JWT" SPENTO
@@ -49,8 +50,8 @@ const TIPI_MAGAZZINO: Record<string, string> = {
     SOTTOSOGLIA_SCORTE: 'SCORTE SOTTO SOGLIA - da ordinare',
     SOTTOSOGLIA_FURGONE: 'FURGONE - ricambio da ricaricare',
 };
-// Questi tipi vanno sul gruppo dei ricambi (se TELEGRAM_CHAT_ID_RICAMBI c'e')
-const TIPI_RICAMBI = ['SOTTOSOGLIA_CONSUMABILI', 'ESAURITO_CONSUMABILI', 'ESAURITO_RICAMBI', 'SOTTOSOGLIA_SCORTE'];
+// Questi tipi vanno sul gruppo dei ricambi (se TELEGRAM_CHAT_ID_RICAMBI c'e'), anche i furgoni da ricaricare
+const TIPI_RICAMBI = ['SOTTOSOGLIA_CONSUMABILI', 'ESAURITO_CONSUMABILI', 'ESAURITO_RICAMBI', 'SOTTOSOGLIA_SCORTE', 'SOTTOSOGLIA_FURGONE'];
 const PACCO = '\uD83D\uDCE6';
 const CAMPANELLA = '\uD83D\uDD14';
 const OMINO = '\uD83D\uDC64';
