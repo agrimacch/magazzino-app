@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.9.1 - 2026-12-03 (PRODUZIONE)
+nome utente
+
 ## v8.9.0 - 2026-12-03 (PRODUZIONE)
 nuova grafica
 
