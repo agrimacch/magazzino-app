@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.10.0 - 2026-12-03 (PRODUZIONE)
+ordinini ricambi e mmagazzino ricambi
+
 ## v8.9.2 - 2026-12-03 (PRODUZIONE)
 modifica icone
 
