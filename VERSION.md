@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.9.2 - 2026-12-03 (PRODUZIONE)
+modifica icone
+
 ## v8.9.1 - 2026-12-03 (PRODUZIONE)
 nome utente
 
