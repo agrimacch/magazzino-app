@@ -310,14 +310,20 @@ function orHtmlOrdiniFatti(fornitore, sezioneId) {
             const tutto = orRigaArrivata(r);
             html += '<div class="om-riga om-riga-of">' +
                 '<span class="om-riga-check">' + (tutto ? '<span class="mac-quadro om-quadro-ok">&#10003;</span>' : '<span class="mac-quadro st-ordinata"></span>') + '</span>' +
-                '<span class="om-riga-testo"><strong class="om-qta">' + r.quantita + '</strong> ' + orDescrizioneHtml(r) +
+                '<span class="om-riga-testo">' +
+                    // dic 2026: quantita' modificabile anche negli ordini fatti (non sotto gli arrivati)
+                    (tutto ? '<strong class="om-qta">' + r.quantita + '</strong> '
+                        : '<input type="number" class="or-qta" min="' + Math.max(1, r.arrivati || 0) + '" max="99999" inputmode="numeric" value="' + r.quantita +
+                          '" data-or-qta="' + r.id + '" aria-label="Quantit&agrave; ordinata" title="Quantit&agrave; ordinata: si pu&ograve; correggere"> ') +
+                    orDescrizioneHtml(r) +
                     (r.arrivati && !tutto ? ' <span class="om-arrivate">(arrivati ' + r.arrivati + ' su ' + r.quantita + ')</span>' : '') +
                     (r.prezzo !== null && r.prezzo !== undefined ? ' <span class="om-prezzo-riga">' + orEuro(r.prezzo) + ' cad.</span>' : '') +
                     ' ' + orDestTag(r) +
                     (r.note ? '<span class="om-clienti">' + orEsc(r.note) + '</span>' : '') +
+                    (!r.arrivati ? ' <button type="button" class="mac-link" data-or-riporta="' + r.id + '" title="Toglie la riga dall\'ordine e la rimette in Da ordinare">togli dall\'ordine</button>' : '') +
                 '</span></div>';
         });
-        if (!righe.length) html += '<p class="mac-aiuto">Nessuna riga.</p>';
+        if (!righe.length) html += '<p class="mac-aiuto">Nessuna riga: se non serve pi&ugrave;, elimina l\'ordine da <strong>modifica</strong>.</p>';
         html += '<div class="om-firma"><span class="om-firma-data">' + orDataCorta(of.data) + ' ' + orEsc(of.operatore || '') + '</span>' +
             (of.consegna ? ' <span class="om-consegna">&#128666; ' + orEsc(of.consegna) + '</span>' : '') +
             (of.note ? ' <span class="om-of-note">' + orEsc(of.note) + '</span>' : '') +
@@ -398,7 +404,7 @@ function orHtmlDaOrdinare(fornitore, sezione) {
 document.addEventListener('click', function (e) {
     const sez = document.getElementById('section-ordini-ricambi');
     if (!sez || !sez.contains(e.target)) return;
-    const t = e.target.closest('[data-or-fornitore],[data-or-sezione],[data-or-azione],[data-or-of],[data-or-togli],[data-or-dest],[data-or-tab],[data-or-pdf],[data-or-xls]');
+    const t = e.target.closest('[data-or-fornitore],[data-or-sezione],[data-or-azione],[data-or-of],[data-or-togli],[data-or-dest],[data-or-tab],[data-or-pdf],[data-or-xls],[data-or-riporta]');
     if (!t) return;
     if (t.dataset.orTab) { orTab(t.dataset.orTab); return; }
     if (t.dataset.orFornitore !== undefined) {
@@ -413,6 +419,7 @@ document.addEventListener('click', function (e) {
     if (t.dataset.orPdf) { orOrdinePdf(Number(t.dataset.orPdf)); return; }
     if (t.dataset.orXls) { orOrdineExcel(Number(t.dataset.orXls)); return; }
     if (t.dataset.orTogli) { orTogliRiga(Number(t.dataset.orTogli)); return; }
+    if (t.dataset.orRiporta) { orRiportaDaOrdinare(Number(t.dataset.orRiporta)); return; }
     if (t.dataset.orDest) { orCambiaDestinazione(Number(t.dataset.orDest)); return; }
     const az = t.dataset.orAzione;
     if (az === 'aggiungi') orApriAggiungi();
@@ -463,6 +470,11 @@ async function orCambiaQuantita(id, valore) {
     if (!r) return;
     let q = parseInt(valore, 10);
     if (!q || q < 1) { orLibroRender(); return; }
+    if (r.ordine_id && q < (r.arrivati || 0)) {
+        await showCustomAlert('Ne sono gi&agrave; arrivati ' + r.arrivati + ': la quantit&agrave; non pu&ograve; essere minore.', 'Quantit&agrave;', '&#9888;&#65039;');
+        orLibroRender();
+        return;
+    }
     const a = r.destinazione === 'SCORTE' ? orScortaDi(r) : orArticoloDi(r);
     const conf = a ? a.confezione : null;
     const arr = orArrotondaConfezione(q, conf);
@@ -471,6 +483,14 @@ async function orCambiaQuantita(id, valore) {
     }
     await orAggiornaRiga(id, { quantita: q });
     orLibroRender();
+}
+
+// Toglie una riga (non ancora arrivata) da un ordine fatto: torna in Da ordinare nella stessa pagina
+async function orRiportaDaOrdinare(id) {
+    const r = orRighe.find(x => x.id === id);
+    if (!r || r.arrivati) return;
+    if (!window.confirm('Togliere ' + r.quantita + ' ' + (r.codice || '') + ' ' + (r.descrizione || '') + ' dall\'ordine?\n\nTorna in Da ordinare (non si perde).')) return;
+    if (await orAggiornaRiga(id, { ordine_id: null, prezzo: null })) orLibroRender();
 }
 
 async function orCambiaDestinazione(id) {
