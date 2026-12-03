@@ -28,6 +28,7 @@ let orSel = {};                 // id riga da ordinare spuntata -> true
 let orOfInModifica = null;      // ordine aperto nella finestra (null = segna come ordinate)
 let orSezInModifica = null;     // programma aperto nella finestra (null = nuovo)
 let orAddScelta = null;         // articolo scelto nella finestra Aggiungi articolo
+let orFornitoreScelto = null;   // scelto da "Vai al fornitore..." (vuoto: si vede finche' non si ricarica)
 
 function orSessione(nome, valore) {
     if (valore === undefined) return sessionStorage.getItem(nome);
@@ -149,8 +150,9 @@ function orPagine() {
     });
     orOrdini.forEach(o => tutti.add(o.fornitore));
     orSezioni.forEach(s => tutti.add(s.fornitore));
-    const aperto = orSessione('orFornitore');
-    if (aperto) tutti.add(aperto);
+    // il fornitore scelto da "Vai al fornitore..." si vede anche se e' ancora vuoto,
+    // ma solo finche' non si ricarica: un fornitore senza righe, ordini e programmi sparisce
+    if (orFornitoreScelto) tutti.add(orFornitoreScelto);
     return { lista: Array.from(tutti).filter(Boolean).sort((a, b) => a.localeCompare(b, 'it')), conta: conta, proposte: proposte };
 }
 
@@ -436,6 +438,7 @@ document.addEventListener('change', function (e) {
     } else if (t.dataset.orQta) {
         orCambiaQuantita(Number(t.dataset.orQta), t.value);
     } else if (t.id === 'or-vai-fornitore' && t.value) {
+        orFornitoreScelto = t.value;
         orSessione('orFornitore', t.value);
         orSessione('orSezione', OR_NORMALE);
         orSel = {};
