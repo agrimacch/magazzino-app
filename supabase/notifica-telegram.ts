@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIMAG - Edge Function "notifica-telegram" (v5.0.0, v8.1.0: + furgoni del magazzino esterno mezzi,
+// AGRIDESK - Edge Function "notifica-telegram" (v5.0.0, v8.1.0: + furgoni del magazzino esterno mezzi,
 //          dic 2026: Ordini Ricambi fase 4 - sotto soglia / esauriti sul GRUPPO DEI RICAMBI)
 // ------------------------------------------------------------
 // Manda su Telegram la notifica di una modifica al listino
@@ -92,8 +92,8 @@ function testoMessaggio(n: {
     const righe = Array.isArray(n.righe) ? n.righe : [];
     const magazzino = TIPI_MAGAZZINO[n.tipo];
     let msg = magazzino
-        ? PACCO + ' <b>AGRIMAG - Magazzino</b>\n' + icona + ' <b>' + esc(magazzino) + '</b>\n'
-        : CAMPANELLA + ' <b>AGRIMAG - Listino vendite</b>\n';
+        ? PACCO + ' <b>AGRIDESK - Magazzino</b>\n' + icona + ' <b>' + esc(magazzino) + '</b>\n'
+        : CAMPANELLA + ' <b>AGRIDESK - Listino vendite</b>\n';
     msg += (magazzino ? '' : icona + ' ') + '<b>' + esc(n.titolo) + '</b>\n';
 
     righe.slice(0, MAX_RIGHE).forEach((r) => {
