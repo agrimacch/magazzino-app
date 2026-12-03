@@ -39,6 +39,8 @@
     <link rel="stylesheet" href="menu.css?v=8.8.0">
     <!-- grafica nuova fase 3: Dashboard e menu interni (card con icone a linea) -->
     <link rel="stylesheet" href="dashboard.css?v=8.8.0">
+    <!-- grafica nuova fase 5: Scrivania (vista operativa della Dashboard) -->
+    <link rel="stylesheet" href="scrivania.css?v=8.8.0">
     <link rel="stylesheet" href="daltonici.css?v=8.8.0">
     <!-- dic 2026: card compatte + intestazione e barra "Torna a" fisse. Deve restare l'ULTIMO css -->
     <link rel="stylesheet" href="layout-compatto.css?v=8.8.0">
@@ -204,8 +206,37 @@
                 <h2>&#127968; Dashboard</h2>
                 <p>Seleziona una sezione per iniziare</p>
             </div>
+            <!-- grafica nuova fase 5: saluto + scelta della vista (Classica / Scrivania), scrivania.js -->
+            <div class="agd-dash-barra">
+                <div class="agd-saluto">
+                    <h2 id="agd-saluto-titolo">Buongiorno</h2>
+                    <p id="agd-saluto-data"></p>
+                </div>
+                <div class="agd-vista" role="group" aria-label="Vista della Dashboard">
+                    <button type="button" data-vista="classica" onclick="agdVista('classica')">Classica</button>
+                    <button type="button" data-vista="operativa" onclick="agdVista('operativa')">Scrivania</button>
+                </div>
+            </div>
             <!-- Avviso listini fornitori scaduti / in scadenza (listini-fornitori-functions.js) -->
             <div class="lf-avviso-box hidden" role="button" tabindex="0"></div>
+            <!-- SCRIVANIA (vista operativa): Da fare + Sezioni + Azioni rapide, riempita da scrivania.js
+                 con gli avvisi che l'app calcola gia' (nessun dato nuovo) -->
+            <div id="agd-scrivania" class="agd-scrivania">
+                <div class="agd-scr-riga">
+                    <section class="agd-scr-box agd-scr-dafare" aria-labelledby="agd-dafare-titolo">
+                        <h3 id="agd-dafare-titolo">Da fare</h3>
+                        <ul id="agd-dafare"></ul>
+                    </section>
+                    <section class="agd-scr-box agd-scr-sezioni" aria-labelledby="agd-sezioni-titolo">
+                        <h3 id="agd-sezioni-titolo">Sezioni</h3>
+                        <ul id="agd-sezioni"></ul>
+                    </section>
+                </div>
+                <section class="agd-scr-azioni" aria-labelledby="agd-azioni-titolo">
+                    <h3 id="agd-azioni-titolo">Azioni rapide</h3>
+                    <div id="agd-azioni"></div>
+                </section>
+            </div>
             <div class="agd-etichetta">Sezioni</div>
             <div class="dashboard-grid">
                 <!-- Card Magazzino (contiene: Consumabili, Ricambi Stock, Scanner) -->
@@ -4364,6 +4395,7 @@
     <script src="contanti-functions.js?v=8.8.0"></script>
     <script src="server-functions.js?v=8.8.0"></script>
     <script src="menu.js?v=8.8.0"></script>
+    <script src="scrivania.js?v=8.8.0"></script>
     <script src="layout-compatto.js?v=8.8.0"></script>
     <script src="app.js?v=8.8.0"></script>
 </body>

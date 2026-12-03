@@ -204,7 +204,8 @@
 }
 
 /* ---------- PC: menu RIDOTTO a sole icone (pulsante in cima al menu) ---------- */
-/* Piu' spazio per listini e tabelle. La scelta resta salvata nel browser. */
+/* Piu' spazio per listini e tabelle. La scelta resta salvata per l'utente.
+   agd-menu-auto: ridotto da solo nei listini su schermi sotto 1300px (menu.js). */
 .agd-menu-riduci { display: none; }
 
 @media (min-width: 1024px) {
@@ -223,18 +224,18 @@
     }
     .agd-menu-riduci:hover { background: #2F4626; color: #FFFFFF; }
 
-    body.agd-menu-stretto #agd-menu {
+    body:is(.agd-menu-stretto, .agd-menu-auto) #agd-menu {
         width: 72px;
         padding: 16px 14px;
         align-items: center;
     }
-    body.agd-menu-stretto #main-screen.active { padding-left: 72px; }
+    body:is(.agd-menu-stretto, .agd-menu-auto) #main-screen.active { padding-left: 72px; }
 
-    body.agd-menu-stretto .agd-menu-testa { padding: 4px 0 18px; justify-content: center; }
-    body.agd-menu-stretto .agd-menu-logo { display: none; }
-    body.agd-menu-stretto .agd-menu-riduci svg { transform: scaleX(-1); }   /* freccia verso destra = allarga */
+    body:is(.agd-menu-stretto, .agd-menu-auto) .agd-menu-testa { padding: 4px 0 18px; justify-content: center; }
+    body:is(.agd-menu-stretto, .agd-menu-auto) .agd-menu-logo { display: none; }
+    body:is(.agd-menu-stretto, .agd-menu-auto) .agd-menu-riduci svg { transform: scaleX(-1); }   /* freccia verso destra = allarga */
 
-    body.agd-menu-stretto .agd-menu-titolo {
+    body:is(.agd-menu-stretto, .agd-menu-auto) .agd-menu-titolo {
         font-size: 0;
         padding: 0;
         margin: 10px 8px;
@@ -242,15 +243,15 @@
         border-top: 1px solid #3B5530;
     }
 
-    body.agd-menu-stretto .agd-voce {
+    body:is(.agd-menu-stretto, .agd-menu-auto) .agd-voce {
         position: relative;
         width: 44px;
         padding: 0;
         justify-content: center;
     }
-    body.agd-menu-stretto .agd-voce-nome { display: none; }
+    body:is(.agd-menu-stretto, .agd-menu-auto) .agd-voce-nome { display: none; }
 
-    body.agd-menu-stretto .agd-badge {
+    body:is(.agd-menu-stretto, .agd-menu-auto) .agd-badge {
         position: absolute;
         top: 2px;
         right: 0;
@@ -258,7 +259,7 @@
         padding: 0 4px;
         font-size: 10px;
     }
-    body.agd-menu-stretto .agd-pallino {
+    body:is(.agd-menu-stretto, .agd-menu-auto) .agd-pallino {
         position: absolute;
         top: 8px;
         right: 8px;

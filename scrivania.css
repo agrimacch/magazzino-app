@@ -1,0 +1,228 @@
+/* ============================================================ */
+/* SCRIVANIA - vista operativa della Dashboard (fase 5, dic 2026) */
+/* Barra con saluto e scelta Classica / Scrivania (sempre).       */
+/* Con body.agd-vista-operativa: Da fare + Sezioni + Azioni       */
+/* rapide al posto delle card (da telefono le card restano, come  */
+/* cerchi, al posto dell'elenco Sezioni).                         */
+/* Per tornare indietro: togliere il <link> a scrivania.css, lo   */
+/* <script> di scrivania.js e i blocchi agd-dash-barra e          */
+/* agd-scrivania in index.html.                                   */
+/* ============================================================ */
+
+/* ---------- Barra: saluto + scelta della vista ---------- */
+.agd-dash-barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin: 0 0 18px;
+}
+
+.agd-saluto h2 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--dark);
+}
+
+.agd-saluto p {
+    margin: 2px 0 0;
+    font-size: 14px;
+    color: #5B6457;
+}
+
+.agd-vista {
+    display: inline-flex;
+    padding: 3px;
+    gap: 2px;
+    border: 1px solid var(--agd-bordo-forte, #D3D9CE);
+    border-radius: 9px;
+    background: #FFFFFF;
+}
+
+.agd-vista button {
+    min-height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #4A5346;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.agd-vista button:hover { background: var(--light); }
+.agd-vista button.attivo { background: var(--primary); color: #FFFFFF; }
+
+/* il vecchio titolo "Dashboard / Seleziona una sezione" lo sostituisce la barra */
+#dashboard-view .dashboard-header { display: none; }
+
+/* ---------- Scrivania nascosta nella vista Classica ---------- */
+#agd-scrivania { display: none; }
+
+body.agd-vista-operativa #agd-scrivania {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* nella Scrivania gli avvisi stanno in "Da fare" */
+body.agd-vista-operativa #dashboard-view .lf-avviso-box { display: none !important; }
+
+@media (min-width: 769px) {
+    body.agd-vista-operativa #dashboard-view .agd-etichetta,
+    body.agd-vista-operativa #dashboard-view .dashboard-grid { display: none !important; }
+}
+
+/* ---------- Riquadri ---------- */
+.agd-scr-riga {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: stretch;           /* Da fare e Sezioni sempre alti uguali */
+}
+
+.agd-scr-box {
+    background: #FFFFFF;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.agd-scr-dafare { flex: 2 1 480px; }
+.agd-scr-sezioni { flex: 1 1 280px; }
+
+.agd-scr-box h3,
+.agd-scr-azioni h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--dark);
+}
+.agd-scr-box h3 { padding: 14px 18px; }
+.agd-scr-azioni h3 { margin-bottom: 10px; }
+
+.agd-scr-box ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------- Da fare ---------- */
+.agd-df-voce,
+.agd-df-vuoto {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 18px;
+    border-top: 1px solid #ECEEEA;
+}
+
+.agd-df-vuoto { color: #3A4436; font-weight: 600; }
+
+.agd-df-ico {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.agd-tono-rosso   { background: #FEF3F2; color: #B42318; }
+.agd-tono-giallo  { background: #FFFAEB; color: #B54708; }
+.agd-tono-arancio { background: #FFF6ED; color: #C4320A; }
+.agd-tono-verde   { background: #EEF3EA; color: #3B5530; }
+
+.agd-df-testo { flex: 1 1 220px; min-width: 0; }
+.agd-df-testo strong { display: block; color: var(--dark); }
+.agd-df-testo span { display: block; font-size: 13px; color: #5B6457; }
+
+.agd-df-btn {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--agd-bordo-forte, #D3D9CE);
+    border-radius: 6px;
+    background: #FFFFFF;
+    color: var(--dark);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.agd-df-btn:hover { background: var(--agd-tenue, #EEF3EA); border-color: var(--primary); }
+
+/* ---------- Sezioni ---------- */
+.agd-scr-sezioni li { flex: 1; display: flex; }
+
+.agd-sz-voce {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 10px 18px;
+    border: none;
+    border-top: 1px solid #ECEEEA;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    color: var(--dark);
+}
+.agd-sz-voce:hover { background: #F8FAF6; }
+.agd-sz-voce strong { font-weight: 700; }
+.agd-sz-voce span { font-size: 12px; color: #5B6457; }
+
+/* ---------- Azioni rapide ---------- */
+#agd-azioni {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+}
+
+.agd-az {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: 8px;
+    background: #FFFFFF;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--dark);
+    text-align: left;
+    cursor: pointer;
+}
+.agd-az:hover { border-color: var(--primary); }
+.agd-az-ico { color: var(--primary); line-height: 0; }
+
+.agd-scr-azioni[hidden] { display: none; }
+
+/* ---------- Telefono ---------- */
+@media (max-width: 768px) {
+    .agd-dash-barra { flex-direction: column; text-align: center; margin-bottom: 14px; }
+    .agd-saluto h2 { font-size: 20px; }
+
+    /* da telefono le sezioni restano i cerchi (sotto), l'elenco non serve */
+    .agd-scr-sezioni { display: none; }
+
+    .agd-df-voce { padding: 12px 14px; }
+    .agd-df-btn { margin-left: 50px; }
+
+    #agd-azioni { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .agd-az { align-items: center; text-align: center; padding: 12px 6px; font-size: 12px; }
+
+    body.agd-vista-operativa #dashboard-view .agd-etichetta { margin-top: 6px; }
+}

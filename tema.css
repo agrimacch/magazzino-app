@@ -260,3 +260,30 @@ td .btn-delete,
     vertical-align: middle;
     margin: 1px;
 }
+
+/* Listino Agrimacch: la disponibilita' (casa N / set) sempre SOTTO il modello,
+   su tutte le righe (prima a volte accanto e a volte sotto, secondo la larghezza) */
+.listino-table td .mac-badge {
+    display: table;          /* va a capo e resta larga quanto il suo testo */
+    margin: 4px 0 0;
+    white-space: nowrap;
+}
+
+/* Listino Agrimacch da PC: tabella piu' compatta (13 colonne) cosi' sta nello
+   schermo anche con il menu laterale aperto */
+@media (min-width: 769px) {
+    :is(#main-screen, .modal) table.listino-table:not(.int-tabella) :is(th, td) {
+        padding: 7px 5px;
+        font-size: 12px;
+    }
+    :is(#main-screen, .modal) table.listino-table:not(.int-tabella) th {
+        font-size: 10.5px;
+        letter-spacing: 0.02em;
+    }
+    .listino-table td.listino-col-azioni button:not(.btn-back) {
+        width: 30px;
+        height: 30px;
+        font-size: 14px;
+        margin: 0;
+    }
+}

@@ -78,7 +78,18 @@
         });
         const titolo = document.getElementById('agd-titolo-pagina');
         if (titolo) titolo.textContent = nome;
+
+        // Listini (tabelle con tante colonne) su schermi sotto 1300px: menu ridotto da solo,
+        // cosi' la tabella sta nello schermo. Uscendo torna com'era (la scelta salvata non cambia).
+        const nomeSez = sez ? sez.id.replace('section-', '') : '';
+        const auto = AGD_SEZIONI_LARGHE.indexOf(nomeSez) !== -1 && window.innerWidth < 1300;
+        if (document.body.classList.contains('agd-menu-auto') !== auto) {
+            document.body.classList.toggle('agd-menu-auto', auto);
+            if (window.agdMisuraBarre) setTimeout(window.agdMisuraBarre, 50);
+        }
     }
+
+    const AGD_SEZIONI_LARGHE = ['listino-vendite', 'listini-prezzi'];
 
     // Raggruppa piu' cambi ravvicinati in un solo aggiornamento
     function agdMenuProgramma() {
@@ -184,6 +195,8 @@
             osserva.observe(c, { attributes: true, attributeFilter: ['style'], childList: true, subtree: true, characterData: true });
         });
         agdMenuAggiorna();
+
+        window.addEventListener('resize', agdMenuProgramma);
 
         // Esc chiude il menu a scomparsa (solo se aperto)
         document.addEventListener('keydown', function (e) {
