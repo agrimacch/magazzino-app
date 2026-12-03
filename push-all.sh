@@ -5,6 +5,23 @@
 # USO: ./push-all.sh
 # ========================================
 
+# Protezione grafica nuova: sulla copia di prova si salva solo sul Mac, niente pubblicazione
+RAMO=$(git branch --show-current)
+if [ "$RAMO" != "main" ]; then
+    echo ""
+    echo "ATTENZIONE: sei sulla copia \"$RAMO\" (GRAFICA NUOVA), non sull'app pubblicata."
+    echo "Le modifiche vengono SALVATE SUL MAC ma NON pubblicate sul sito."
+    echo "(Per una correzione urgente sul sito: ./vai-app.sh)"
+    echo ""
+    git status -s
+    read -p "Salvo queste modifiche sul Mac? (s/n): " CONFERMA
+    if [ "$CONFERMA" = "s" ] || [ "$CONFERMA" = "S" ]; then
+        read -p "Messaggio: " MESSAGGIO
+        git add . && git commit -m "$MESSAGGIO" && echo "Salvato sul Mac (non pubblicato)."
+    fi
+    exit 0
+fi
+
 echo ""
 echo "📦 CARICAMENTO MODIFICHE SU GITHUB"
 echo "===================================="

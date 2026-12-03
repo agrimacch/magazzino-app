@@ -1,0 +1,210 @@
+/* ============================================================ */
+/* MENU LATERALE E INTESTAZIONE - GRAFICA NUOVA FASE 2 (dic 2026) */
+/* PC (da 1024px): menu verde fisso a sinistra, logo bianco.     */
+/* Tablet e telefono: menu a scomparsa dal pulsante con le tre   */
+/* righe in alto a sinistra. Telefono: intestazione verde scuro  */
+/* con il logo bianco.                                            */
+/* z-index: menu 200 (sopra al contenuto e alle barre fisse 100, */
+/* sotto agli avvisi e alle finestre 10000); menu a scomparsa    */
+/* 1100 con velo 1090.                                            */
+/* Per tornare indietro: togliere il <link> a menu.css, lo       */
+/* <script> di menu.js e il blocco <aside id="agd-menu">.        */
+/* ============================================================ */
+
+#agd-menu {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 240px;
+    box-sizing: border-box;
+    padding: 16px 12px;
+    background: #24371B;
+    color: #DCE5D4;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    z-index: 200;
+}
+
+.agd-menu-testa {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 4px 22px 10px;
+}
+
+.agd-menu-logo {
+    width: 170px;
+    max-width: 100%;
+    height: auto;
+    display: block;
+}
+
+.agd-menu-chiudi { display: none; }
+
+.agd-menu-titolo {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #A7B99B;
+    padding: 16px 10px 6px;
+}
+
+.agd-voce {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #DCE5D4;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.agd-voce:hover { background: #2F4626; color: #FFFFFF; }
+.agd-voce:focus-visible { outline: 2px solid #A7C98F; outline-offset: 1px; }
+
+.agd-voce.attivo {
+    background: #3B5530;
+    color: #FFFFFF;
+    font-weight: 800;
+}
+
+.agd-voce-nome { flex: 1; }
+
+.agd-badge {
+    min-width: 20px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: #D92D20;
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 800;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.agd-pallino {
+    width: 9px;
+    height: 9px;
+    border-radius: 5px;
+    background: #F97066;
+}
+.agd-pallino.agd-presto { background: #FDB022; }
+
+#agd-menu [hidden] { display: none !important; }
+
+#agd-menu-velo { display: none; }
+
+#agd-menu-btn {
+    display: none;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+}
+
+.logo-header-bianco { display: none; }
+.agd-titolo-pagina { display: none; }
+
+/* ---------- PC: menu sempre visibile ---------- */
+@media (min-width: 1024px) {
+    #main-screen.active { padding-left: 240px; }
+
+    #main-screen > header .logo-container-header { display: none; }
+
+    #main-screen > header {
+        justify-content: space-between;
+        padding-left: 24px;
+        padding-right: 20px;
+    }
+
+    .agd-titolo-pagina {
+        display: block;
+        font-size: 18px;
+        font-weight: 800;
+        color: var(--dark);
+    }
+}
+
+/* ---------- Tablet e telefono: menu a scomparsa ---------- */
+@media (max-width: 1023px) {
+    #agd-menu {
+        width: 270px;
+        max-width: 85vw;
+        transform: translateX(-105%);
+        transition: transform 0.2s ease;
+        z-index: 1100;
+        box-shadow: 0 0 40px rgba(0, 0, 0, 0.3);
+    }
+
+    body.agd-menu-aperto #agd-menu { transform: none; }
+
+    body.agd-menu-aperto #agd-menu-velo {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(20, 30, 15, 0.45);
+        z-index: 1090;
+    }
+
+    .agd-menu-chiudi {
+        display: inline-flex;
+        width: 44px;
+        height: 44px;
+        border: none;
+        background: none;
+        color: #DCE5D4;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    #agd-menu-btn { display: inline-flex; }
+}
+
+/* ---------- Telefono: intestazione verde scuro con logo bianco ---------- */
+@media (max-width: 768px) {
+    #main-screen > header {
+        background: #24371B;
+        color: #FFFFFF;
+        border-bottom: none;
+    }
+
+    #main-screen > header .logo-header { display: none; }
+
+    #main-screen > header .logo-header-bianco {
+        display: block;
+        width: 150px;
+        max-width: 100%;
+        height: auto;
+    }
+
+    #main-screen > header .role-badge {
+        color: #FFFFFF !important;
+        border-color: rgba(255, 255, 255, 0.6) !important;
+        background: transparent !important;
+    }
+}
+
+/* ---------- Stampa: niente menu ---------- */
+@media print {
+    #agd-menu, #agd-menu-velo, #agd-menu-btn { display: none !important; }
+    #main-screen.active { padding-left: 0 !important; }
+}

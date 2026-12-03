@@ -104,8 +104,13 @@ html {
         gap: 14px;
     }
 
+    /* app.js mostra le card con style="display: flex": qui serve !important per avere
+       la forma "a riga" su tutte. Le card nascoste (display: none) restano nascoste. */
+    #main-screen .dashboard-card:not([style*="display: none"]):not([style*="display:none"]):not(#dashboard-scanner-card) {
+        display: grid !important;
+    }
+
     #main-screen .dashboard-card {
-        display: grid;
         grid-template-columns: 44px 1fr;
         grid-template-rows: auto auto;
         align-content: center;

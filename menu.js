@@ -1,0 +1,137 @@
+// ============================================================
+// MENU LATERALE - GRAFICA NUOVA FASE 2 (dic 2026)
+// Non cambia la logica dell'app: ogni voce chiama le stesse funzioni
+// delle card (openSection / backToDashboard, in app.js).
+// - Una voce si vede solo se la sua card in Dashboard e' visibile
+//   (cosi' i permessi per ruolo restano quelli di app.js).
+// - Evidenzia la voce della sezione aperta e scrive il titolo in alto.
+// - Copia il numerino di Assistenza e il pallino dei listini scaduti.
+// - Da tablet/telefono il menu si apre e chiude dal pulsante in alto.
+// ============================================================
+(function () {
+    'use strict';
+
+    // Sezione aperta -> voce del menu (ricavato dai pulsanti "Torna a...")
+    const AGD_GRUPPI = {
+        'magazzino': 'magazzino', 'consumabili': 'magazzino', 'ricambi': 'magazzino',
+        'inventario-macchine': 'magazzino', 'mezzi': 'magazzino', 'scanner': 'magazzino',
+        'vendite': 'vendite', 'listino-vendite': 'vendite', 'listini-fornitori': 'vendite',
+        'listini-prezzi': 'vendite', 'cartellini': 'vendite',
+        'ordini': 'ordini', 'ordini-clienti': 'ordini', 'ordini-macchine': 'ordini',
+        'buoni-regalo': 'ordini', 'contanti': 'ordini',
+        'assistenza': 'assistenza', 'interventi-esterni': 'assistenza', 'richieste-robot': 'assistenza',
+        'organizzazione-robot': 'assistenza', 'richieste-interventi': 'assistenza', 'richieste-tagliandi': 'assistenza',
+        'azienda': 'azienda', 'utenti': 'utenti'
+    };
+
+    function cardVisibile(id) {
+        const c = document.getElementById(id);
+        return !!c && c.style.display !== 'none';
+    }
+
+    let agdInAttesa = false;
+
+    function agdMenuAggiorna() {
+        agdInAttesa = false;
+        const menu = document.getElementById('agd-menu');
+        if (!menu) return;
+
+        // Voci visibili come le card
+        menu.querySelectorAll('[data-card]').forEach(function (v) {
+            v.hidden = !cardVisibile(v.dataset.card);
+        });
+        menu.querySelectorAll('[data-titolo-di]').forEach(function (t) {
+            t.hidden = !t.dataset.titoloDi.split(',').some(cardVisibile);
+        });
+
+        // Numerino Assistenza (stesso della card)
+        const src = document.getElementById('ass-badge-dashboard');
+        const dst = document.getElementById('agd-badge-assistenza');
+        if (dst) {
+            const testo = src ? src.textContent.trim() : '';
+            dst.textContent = testo;
+            dst.hidden = !src || src.classList.contains('hidden') || !testo;
+        }
+
+        // Pallino listini fornitori scaduti / in scadenza
+        const pal = document.querySelector('#dashboard-vendite-card .lf-card-pallino');
+        const dot = document.getElementById('agd-pallino-vendite');
+        if (dot) {
+            dot.className = 'agd-pallino' + (pal && pal.classList.contains('lf-presto') ? ' agd-presto' : '');
+            dot.title = pal ? pal.title : '';
+            dot.hidden = !pal;
+        }
+
+        // Voce attiva e titolo in alto
+        const sez = document.querySelector('#main-screen .section-container:not(.hidden)');
+        const gruppo = sez ? (AGD_GRUPPI[sez.id.replace('section-', '')] || '') : 'dashboard';
+        let nome = '';
+        menu.querySelectorAll('.agd-voce').forEach(function (v) {
+            const attiva = v.dataset.gruppo === gruppo;
+            v.classList.toggle('attivo', attiva);
+            if (attiva) {
+                v.setAttribute('aria-current', 'page');
+                nome = v.querySelector('.agd-voce-nome').textContent;
+            } else {
+                v.removeAttribute('aria-current');
+            }
+        });
+        const titolo = document.getElementById('agd-titolo-pagina');
+        if (titolo) titolo.textContent = nome;
+    }
+
+    // Raggruppa piu' cambi ravvicinati in un solo aggiornamento
+    function agdMenuProgramma() {
+        if (agdInAttesa) return;
+        agdInAttesa = true;
+        requestAnimationFrame(agdMenuAggiorna);
+    }
+
+    function agdMenuApri() {
+        document.body.classList.add('agd-menu-aperto');
+        const btn = document.getElementById('agd-menu-btn');
+        if (btn) btn.setAttribute('aria-expanded', 'true');
+    }
+
+    function agdMenuChiudi() {
+        document.body.classList.remove('agd-menu-aperto');
+        const btn = document.getElementById('agd-menu-btn');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    // Clic su una voce: chiude il menu a scomparsa e apre la sezione
+    function agdMenuVai(azione) {
+        agdMenuChiudi();
+        try { azione(); } catch (e) { console.error('Menu:', e); }
+        agdMenuProgramma();
+    }
+
+    function agdMenuAvvia() {
+        const osserva = new MutationObserver(agdMenuProgramma);
+        // sezioni aperte/chiuse
+        document.querySelectorAll('#main-screen .section-container').forEach(function (s) {
+            osserva.observe(s, { attributes: true, attributeFilter: ['class'] });
+        });
+        // card visibili per ruolo (+ pallino dei listini aggiunto/tolto dentro la card)
+        document.querySelectorAll('#dashboard-view .dashboard-card').forEach(function (c) {
+            osserva.observe(c, { attributes: true, attributeFilter: ['style'], childList: true, subtree: true, characterData: true });
+        });
+        agdMenuAggiorna();
+
+        // Esc chiude il menu a scomparsa (solo se aperto)
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && document.body.classList.contains('agd-menu-aperto')) agdMenuChiudi();
+        });
+    }
+
+    window.agdMenuApri = agdMenuApri;
+    window.agdMenuChiudi = agdMenuChiudi;
+    window.agdMenuVai = agdMenuVai;
+    window.agdMenuAggiorna = agdMenuAggiorna;
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', agdMenuAvvia);
+    } else {
+        agdMenuAvvia();
+    }
+})();
