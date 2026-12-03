@@ -75,6 +75,8 @@ function sezioneConsentita(sectionName) {
     if (sectionName === 'cartellini') return typeof cartPuoVedere === 'function' && cartPuoVedere();
     // Contanti (v8.3.0): CONT_RUOLI in contanti-functions.js (admin e operatori)
     if (sectionName === 'contanti') return typeof contPuoVedere === 'function' && contPuoVedere();
+    // Ordini Ricambi (dic 2026): OR_RUOLI in ordini-ricambi-functions.js (admin e operatori)
+    if (sectionName === 'ordini-ricambi') return typeof orPuoVedere === 'function' && orPuoVedere();
     if (SEZIONI_ASSISTENZA_RUOLI[sectionName]) return SEZIONI_ASSISTENZA_RUOLI[sectionName].includes(currentUserRole);
     if (sectionName === 'buoni-regalo') return BUONI_RUOLI.includes(currentUserRole);
     // Listini Vendite > Listini Fornitori (prezzi): LF_RUOLI_VEDERE in listini-fornitori-functions.js (admin e operatori)
@@ -907,6 +909,12 @@ function applyRolePermissions() {
         macchineCard.style.display = sezioneConsentita('inventario-macchine') ? 'flex' : 'none';
     }
 
+    // Card Ordini Ricambi (dentro Magazzino): OR_RUOLI
+    const ordiniRicambiCard = document.getElementById('magazzino-ordini-ricambi-card');
+    if (ordiniRicambiCard) {
+        ordiniRicambiCard.style.display = sezioneConsentita('ordini-ricambi') ? 'flex' : 'none';
+    }
+
     // Card Magazzino esterno mezzi (dentro Magazzino e scorciatoie in Assistenza: Ricambi nei furgoni e Rapportini): MZ_RUOLI
     ['magazzino-mezzi-card', 'ass-card-mezzi', 'ass-card-rapportini'].forEach(idCard => {
         const card = document.getElementById(idCard);
@@ -1156,6 +1164,10 @@ function openSection(sectionName) {
     } else if (sectionName === 'cartellini') {
         if (typeof openCartellini === 'function') {
             openCartellini();
+        }
+    } else if (sectionName === 'ordini-ricambi') {
+        if (typeof openOrdiniRicambi === 'function') {
+            openOrdiniRicambi();
         }
     } else if (sectionName === 'mezzi') {
         if (typeof openMagazzinoMezzi === 'function') {
@@ -1848,8 +1860,17 @@ async function handleEditArticle(e) {
             quantita: quantity, soglia_minima: threshold
         }));
     }
+
+    // Ordini Ricambi (dic 2026): stesso codice nelle Scorte = stessi dati comuni
+    let allineati = 0;
+    if (typeof orAllinea === 'function') {
+        allineati = await orAllinea('articoli', articoloPrima ? articoloPrima.codice_articolo : code, code, {
+            nome: name, marca_fornitore: brand, fornitore: orTesto('edit-fornitore'), codice_barre: barcode,
+            prezzo_acquisto: priceBuy, iva_percentuale: iva, prezzo_vendita: price, confezione: orNum('edit-confezione')
+        });
+    }
     
-    await showCustomAlert('Articolo modificato con successo!', 'Successo', '&#10004;');
+    await showCustomAlert('Articolo modificato con successo!' + (typeof orTestoAllineati === 'function' ? orTestoAllineati(allineati, 'Scorte') : ''), 'Successo', '&#10004;');
     closeEditModal();
     loadInventory();
 }

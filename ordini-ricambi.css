@@ -33,3 +33,220 @@
         gap: 0 14px;
     }
 }
+
+/* ============================================================ */
+/* FASE 1b: sezione Ordini Ricambi - Excel per fornitore         */
+/* (z-index: niente di nuovo; la finestra "i" usa .modal 10000)  */
+/* ============================================================ */
+.or-xls-card h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.or-info-btn {
+    margin-left: auto;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    border-radius: 50%;
+    border: 1.5px solid var(--primary, #2F5D2B);
+    background: #fff;
+    color: var(--primary, #2F5D2B);
+    font: 700 16px/1 Georgia, 'Times New Roman', serif;
+    font-style: italic;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.or-info-btn:hover { background: var(--primary, #2F5D2B); color: #fff; }
+
+.or-xls-passo {
+    margin: 0 0 18px;
+    padding: 14px;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: var(--border-radius-sm, 8px);
+    background: #F8FAF6;
+}
+.or-xls-passo h3 {
+    margin: 0 0 6px;
+    font-size: 14px;
+}
+.or-xls-passo p {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: var(--gray, #5B6457);
+}
+.or-xls-riga {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.or-xls-riga select {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+.or-xls-riga .btn-primary { flex: 0 0 auto; width: auto; }
+
+/* anteprima */
+#or-xls-anteprima {
+    margin-top: 6px;
+    padding: 14px;
+    border: 2px solid var(--primary, #2F5D2B);
+    border-radius: var(--border-radius-sm, 8px);
+    background: #fff;
+}
+.or-xls-testa {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+.or-xls-file { flex: 1; min-width: 0; }
+.or-xls-file strong { display: block; word-break: break-all; }
+.or-xls-file span { font-size: 12px; color: var(--gray, #5B6457); }
+.or-xls-chiudi {
+    border: none;
+    background: var(--danger, #DC2626);
+    color: #fff;
+    border-radius: 8px;
+    padding: 6px 10px;
+    cursor: pointer;
+}
+.or-xls-conti {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.or-esito {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+}
+.or-esito-nuovo    { background: #DBEAFE; color: #1E40AF; }
+.or-esito-aggiorna { background: #FEF3C7; color: #92400E; }
+.or-esito-uguale   { background: #E5E7EB; color: #4B5563; }
+.or-esito-errore   { background: #FEE2E2; color: #B91C1C; }
+
+.or-xls-avviso {
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    border-left: 4px solid var(--danger, #DC2626);
+    background: #FEF2F2;
+    font-size: 13px;
+}
+.or-xls-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    cursor: pointer;
+}
+.or-xls-check input { width: auto; margin: 0; }
+
+.or-xls-tabella-box {
+    overflow-x: auto;
+    max-height: 60vh;
+    overflow-y: auto;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: 6px;
+}
+.or-xls-tabella {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+}
+.or-xls-tabella th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #F1F4EE;
+    text-align: left;
+    padding: 7px 8px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+.or-xls-tabella td {
+    padding: 7px 8px;
+    border-top: 1px solid var(--agd-bordo, #E3E7DF);
+    vertical-align: top;
+    text-align: left;
+}
+.or-xls-cod { font-weight: 700; white-space: nowrap; }
+.or-xls-det { min-width: 240px; }
+.or-xls-det div { margin-bottom: 2px; }
+.or-xls-dove { font-size: 11px; font-weight: 700; color: var(--gray, #5B6457); text-transform: uppercase; }
+.or-xls-errore { color: #B91C1C; font-weight: 600; }
+.or-xls-grigio { color: var(--gray, #6B7280); }
+.or-riga-errore td { background: #FFF7F7; }
+
+.or-xls-azioni {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 12px;
+}
+.or-xls-azioni .btn-primary,
+.or-xls-azioni .btn-secondary { width: auto; }
+
+/* finestra informativa */
+#or-info-modal .modal-content { max-width: 640px; }
+.or-info-testo { font-size: 14px; line-height: 1.5; max-height: 65vh; overflow-y: auto; }
+.or-info-testo h4 { margin: 14px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--primary, #2F5D2B); }
+.or-info-testo ul { margin: 0; padding-left: 18px; }
+.or-info-testo li { margin-bottom: 4px; }
+
+@media (max-width: 768px) {
+    .or-xls-riga .btn-primary { width: 100%; }
+    .or-xls-azioni { flex-direction: column-reverse; }
+    .or-xls-azioni .btn-primary,
+    .or-xls-azioni .btn-secondary { width: 100%; }
+}
+
+/* colonne dell'anteprima e pulsanti */
+@media (min-width: 769px) {
+    .or-xls-tabella { table-layout: fixed; }
+}
+.or-xls-tabella th:nth-child(1) { width: 52px; }
+.or-xls-tabella th:nth-child(2) { width: 110px; }
+.or-xls-tabella th:nth-child(3) { width: 140px; }
+.or-xls-tabella th:nth-child(4) { width: 26%; }
+.or-xls-azioni button {
+    min-height: 44px;
+    padding: 10px 22px;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+/* da telefono ogni riga dell'anteprima diventa una scheda */
+@media (max-width: 768px) {
+    .or-xls-tabella-box { max-height: none; overflow: visible; border: none; }
+    .or-xls-tabella thead { display: none; }
+    .or-xls-tabella,
+    .or-xls-tabella tbody,
+    .or-xls-tabella tr,
+    .or-xls-tabella td { display: block; width: auto; }
+    .or-xls-tabella tr {
+        border: 1px solid var(--agd-bordo, #E3E7DF);
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+    }
+    .or-xls-tabella td { border: none; padding: 2px 0; background: transparent !important; }
+    .or-xls-tabella td.or-xls-n,
+    .or-xls-tabella td.or-xls-es,
+    .or-xls-tabella td.or-xls-cod { display: inline-block; margin-right: 8px; }
+    .or-xls-tabella td.or-xls-n::before { content: 'Riga '; color: var(--gray, #6B7280); }
+    .or-xls-tabella td.or-xls-nome { font-weight: 600; }
+    .or-xls-det { min-width: 0; margin-top: 4px; }
+    .or-riga-errore { background: #FFF7F7; }
+}

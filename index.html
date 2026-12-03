@@ -352,6 +352,13 @@
                         <p>Scorte di magazzino: import Excel e movimenti</p>
                     </div>
 
+                    <!-- Card Ordini Ricambi (dic 2026): admin e operatori (OR_RUOLI) -->
+                    <div class="dashboard-card" id="magazzino-ordini-ricambi-card" onclick="openSection('ordini-ricambi')" style="display: none;">
+                        <span class="card-icon" data-emoji="&#128203;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="M8.5 12h7M8.5 16h5"/></svg></span>
+                        <h3>Ordini Ricambi</h3>
+                        <p>Ordini ai fornitori di consumabili, ricambi e scorte; Excel per fornitore</p>
+                    </div>
+
                     <!-- Card Inventario Macchine (admin e operatori) -->
                     <div class="dashboard-card" id="magazzino-macchine-card" onclick="openSection('inventario-macchine')" style="display: none;">
                         <span class="card-icon" data-emoji="&#128666;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
@@ -1835,6 +1842,53 @@
         </div>
 
         <!-- ========================================== -->
+        <!-- SEZIONE ORDINI RICAMBI (dic 2026, in costruzione: fase 1b = Excel per fornitore) -->
+        <!-- ordini-ricambi-functions.js + ordini-ricambi.css; ruoli: OR_RUOLI (admin e operatori) -->
+        <!-- ========================================== -->
+        <div id="section-ordini-ricambi" class="section-container hidden">
+            <div class="back-to-dashboard">
+                <div class="back-buttons">
+                    <button onclick="openSection('magazzino')" class="btn-back">
+                        <span class="agd-i" data-emoji="&#8592;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span> Torna a Magazzino
+                    </button>
+                    <button onclick="backToDashboard()" class="btn-back btn-dashboard">
+                        <span class="agd-i" data-emoji="&#127968;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span> Dashboard
+                    </button>
+                </div>
+                <h2 class="section-title"><span class="agd-i" data-emoji="&#128203;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="M8.5 12h7M8.5 16h5"/></svg></span> Ordini Ricambi</h2>
+            </div>
+            <div class="container">
+                <div class="card or-xls-card">
+                    <h2><span class="agd-i" data-emoji="&#128193;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg></span> Excel per fornitore
+                        <button type="button" class="or-info-btn" onclick="orApriInfo()" title="Come funziona" aria-label="Come funziona">i</button>
+                    </h2>
+                    <p style="font-size: 14px; margin-bottom: 15px;">
+                        Aggiorna in un colpo solo prezzi, soglie, codici e codici a barre degli articoli di un fornitore,
+                        in <strong>Consumabili e Ricambi</strong> e nelle <strong>Scorte</strong>.
+                    </p>
+
+                    <div class="or-xls-passo">
+                        <h3>1. Scarica il file del fornitore</h3>
+                        <p>Contiene i suoi articoli gi&agrave; compilati. Per un fornitore nuovo scegli &quot;File vuoto&quot;.</p>
+                        <div class="or-xls-riga">
+                            <select id="or-xls-fornitore" aria-label="Fornitore"></select>
+                            <button type="button" id="or-xls-scarica" class="btn-primary" onclick="orScaricaExcel()">&#128229; Scarica Excel</button>
+                        </div>
+                    </div>
+
+                    <div class="or-xls-passo">
+                        <h3>2. Ricarica il file compilato</h3>
+                        <p>Prima di salvare vedi l'anteprima: cosa &egrave; nuovo, cosa cambia e gli eventuali errori. Una cella vuota non cancella niente.</p>
+                        <input type="file" id="or-xls-file" accept=".xlsx,.xls" style="display: none;" onchange="orLeggiFile(this)">
+                        <button type="button" class="btn-primary" style="width: 100%;" onclick="orScegliFile()">&#128194; Carica Excel compilato</button>
+                    </div>
+
+                    <div id="or-xls-anteprima" hidden></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
         <!-- SEZIONE RICAMBI -->
         <!-- ========================================== -->
         <div id="section-ricambi" class="section-container hidden">
@@ -2677,6 +2731,42 @@
     </div>
 
     <!-- Modal per modifica RICAMBIO -->
+    <!-- ORDINI RICAMBI: informativa dell'Excel per fornitore (pulsante "i") -->
+    <div id="or-info-modal" class="modal hidden" onclick="if (event.target === this) orChiudiInfo()">
+        <div class="modal-content">
+            <h3>Come funziona l'Excel per fornitore</h3>
+            <div class="or-info-testo">
+                <h4>Come si usa</h4>
+                <ul>
+                    <li>Scegli il fornitore e premi <strong>Scarica Excel</strong>: ricevi i suoi articoli gi&agrave; compilati.</li>
+                    <li>Correggi o completa il file (anche il fornitore stesso pu&ograve; compilarlo).</li>
+                    <li>Premi <strong>Carica Excel compilato</strong>: vedi l'anteprima riga per riga e salvi solo se va bene.</li>
+                </ul>
+                <h4>Cosa vuol dire l'anteprima</h4>
+                <ul>
+                    <li><strong>NUOVO</strong>: il codice non c'&egrave;, viene creato con giacenza 0 (serve la descrizione).</li>
+                    <li><strong>AGGIORNA</strong>: l'articolo c'&egrave; e cambia qualcosa: vedi prima e dopo.</li>
+                    <li><strong>UGUALE</strong>: niente da cambiare.</li>
+                    <li><strong>ERRORE</strong>: la riga non viene salvata (es. codice mancante o ripetuto, numero scritto male, codice a barre di un altro articolo).</li>
+                </ul>
+                <h4>Regole</h4>
+                <ul>
+                    <li><strong>Cella vuota = non cambia niente</strong>: non cancella i dati gi&agrave; salvati.</li>
+                    <li><strong>Prezzo acquisto NETTO: IVA ESCLUSA.</strong> <strong>Prezzo vendita / listino: IVA INCLUSA.</strong> Per gli articoli nuovi l'IVA &egrave; 22% se non la scrivi.</li>
+                    <li>Lo stesso codice pu&ograve; stare in <strong>Consumabili e Ricambi</strong> e nelle <strong>Scorte</strong>: descrizione, marca, fornitore, codice a barre, prezzi e confezione valgono per tutti e due.</li>
+                    <li><strong>SOGLIA / RIORDINO</strong> valgono per Consumabili e Ricambi; <strong>SOGLIA SCORTE / RIORDINO SCORTE</strong> per le Scorte. Le note valgono per Consumabili e Ricambi.</li>
+                    <li><strong>Soglia</strong> = quanti pezzi tenere almeno; <strong>riordino</strong> = quanti ordinarne quando si scende sotto; <strong>confezione</strong> = si ordina a multipli di.</li>
+                    <li>Un articolo viene creato nelle Scorte solo se compili SOGLIA SCORTE o RIORDINO SCORTE.</li>
+                    <li>Le <strong>giacenze</strong> nel file sono solo da leggere: le quantit&agrave; cambiano solo con carichi e scarichi.</li>
+                    <li>Non cambiare i titoli delle colonne. Le stesse istruzioni sono nel foglio <strong>ISTRUZIONI</strong> del file.</li>
+                </ul>
+            </div>
+            <div class="modal-buttons" style="margin-top: 16px;">
+                <button type="button" class="btn-primary" onclick="orChiudiInfo()">Ho capito</button>
+            </div>
+        </div>
+    </div>
+
     <div id="edit-ricambio-modal" class="modal hidden">
         <div class="modal-content">
             <h3>Modifica Ricambio</h3>

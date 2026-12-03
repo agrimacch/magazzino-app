@@ -776,8 +776,18 @@ async function handleEditRicambio(e) {
             id: id, nome: name, codice_articolo: code, marca_fornitore: brand, quantita: quantity
         }));
     }
+
+    // Ordini Ricambi (dic 2026): stesso codice in Consumabili e Ricambi = stessi dati comuni
+    let allineati = 0;
+    if (typeof orAllinea === 'function') {
+        allineati = await orAllinea('ricambi_stock', ricambioPrima ? ricambioPrima.codice_articolo : code, code, {
+            nome: name, marca_fornitore: brand, fornitore: orTesto('edit-ricambio-fornitore'), codice_barre: barcode,
+            prezzo_acquisto: orNum('edit-ricambio-price-buy', true), iva_percentuale: orNum('edit-ricambio-iva', true),
+            prezzo_vendita: orNum('edit-ricambio-price', true), confezione: orNum('edit-ricambio-confezione')
+        });
+    }
     
-    await showCustomAlert('Ricambio modificato con successo!', 'Successo', '&#10004;');
+    await showCustomAlert('Articolo modificato con successo!' + (typeof orTestoAllineati === 'function' ? orTestoAllineati(allineati, 'Consumabili e Ricambi') : ''), 'Successo', '&#10004;');
     closeEditRicambioModal();
     loadRicambi();
 }
