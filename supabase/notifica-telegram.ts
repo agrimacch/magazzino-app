@@ -1,5 +1,6 @@
 // ============================================================
-// AGRIMAG - Edge Function "notifica-telegram" (v5.0.0, v8.1.0: + furgoni del magazzino esterno mezzi)
+// AGRIMAG - Edge Function "notifica-telegram" (v5.0.0, v8.1.0: + furgoni del magazzino esterno mezzi,
+//          dic 2026: Ordini Ricambi fase 4 - sotto soglia / esauriti sul GRUPPO DEI RICAMBI)
 // ------------------------------------------------------------
 // Manda su Telegram la notifica di una modifica al listino
 // o di un articolo di magazzino sotto soglia / esaurito (promemoria ordini).
@@ -11,6 +12,9 @@
 // Secrets da impostare su Supabase (Edge Functions > Secrets):
 //   TELEGRAM_BOT_TOKEN  = token del bot (da @BotFather)
 //   TELEGRAM_CHAT_ID    = id del gruppo (numero negativo, es. -1001234567890)
+//   TELEGRAM_CHAT_ID_RICAMBI = id del gruppo dei RICAMBI (facoltativo): li' vanno gli articoli
+//                         sotto soglia / esauriti di Consumabili e Ricambi e Scorte (proposte d'ordine).
+//                         Se manca, vanno nel gruppo di TELEGRAM_CHAT_ID come prima.
 //
 // Impostazione da fare nella funzione: "Verify JWT" SPENTO
 // (il controllo dell'utente lo fa la funzione stessa, sotto).
@@ -33,16 +37,20 @@ const ICONE: Record<string, string> = {
     SOTTOSOGLIA_CONSUMABILI: '\u26A0\uFE0F',
     ESAURITO_CONSUMABILI: '\uD83D\uDEAB',
     ESAURITO_RICAMBI: '\uD83D\uDEAB',
+    SOTTOSOGLIA_SCORTE: '\u26A0\uFE0F',
     SOTTOSOGLIA_FURGONE: '\uD83D\uDE90',
 };
 
 // Intestazione del messaggio: magazzino (promemoria ordini) o listino vendite
 const TIPI_MAGAZZINO: Record<string, string> = {
-    SOTTOSOGLIA_CONSUMABILI: 'SOTTO SOGLIA - da ordinare',
-    ESAURITO_CONSUMABILI: 'ESAURITO - da ordinare',
-    ESAURITO_RICAMBI: 'RICAMBIO ESAURITO - da ordinare',
+    SOTTOSOGLIA_CONSUMABILI: 'SOTTO SOGLIA - proposta d\'ordine da confermare',
+    ESAURITO_CONSUMABILI: 'ESAURITO - proposta d\'ordine da confermare',
+    ESAURITO_RICAMBI: 'SCORTE ESAURITE - proposta d\'ordine da confermare',
+    SOTTOSOGLIA_SCORTE: 'SCORTE SOTTO SOGLIA - proposta d\'ordine da confermare',
     SOTTOSOGLIA_FURGONE: 'FURGONE - ricambio da ricaricare',
 };
+// Questi tipi vanno sul gruppo dei ricambi (se TELEGRAM_CHAT_ID_RICAMBI c'e')
+const TIPI_RICAMBI = ['SOTTOSOGLIA_CONSUMABILI', 'ESAURITO_CONSUMABILI', 'ESAURITO_RICAMBI', 'SOTTOSOGLIA_SCORTE'];
 const PACCO = '\uD83D\uDCE6';
 const CAMPANELLA = '\uD83D\uDD14';
 const OMINO = '\uD83D\uDC64';
@@ -107,11 +115,14 @@ function testoMessaggio(n: {
     return msg;
 }
 
-async function inviaTelegram(testo: string): Promise<{ ok: boolean; errore?: string }> {
+async function inviaTelegram(testo: string, ricambi = false): Promise<{ ok: boolean; errore?: string }> {
     const token = Deno.env.get('TELEGRAM_BOT_TOKEN');
-    const chatId = Deno.env.get('TELEGRAM_CHAT_ID');
+    const chatId = (ricambi ? Deno.env.get('TELEGRAM_CHAT_ID_RICAMBI') : '') || Deno.env.get('TELEGRAM_CHAT_ID');
     if (!token || !chatId) {
         return { ok: false, errore: 'Mancano i secrets TELEGRAM_BOT_TOKEN e/o TELEGRAM_CHAT_ID su Supabase' };
+    }
+    if (ricambi && !Deno.env.get('TELEGRAM_CHAT_ID_RICAMBI') && testo.indexOf('Messaggio di prova') >= 0) {
+        return { ok: false, errore: 'Manca il secret TELEGRAM_CHAT_ID_RICAMBI su Supabase' };
     }
     const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
         method: 'POST',
@@ -142,7 +153,7 @@ Deno.serve(async (req: Request) => {
     }
     const intestazioni = { Authorization: auth, apikey: apikey };
 
-    let corpo: { id?: number; prova?: boolean } = {};
+    let corpo: { id?: number; prova?: boolean; ricambi?: boolean } = {};
     try {
         corpo = await req.json();
     } catch (_) {
@@ -157,10 +168,12 @@ Deno.serve(async (req: Request) => {
         const esito = await inviaTelegram(testoMessaggio({
             tipo: 'PROVA',
             titolo: 'Messaggio di prova',
-            righe: [{ e: 'Se leggi questo messaggio, le notifiche del listino funzionano' }],
+            righe: [{ e: corpo.ricambi
+                ? 'Se leggi questo messaggio, le proposte d\'ordine dei ricambi arrivano in questo gruppo'
+                : 'Se leggi questo messaggio, le notifiche del listino funzionano' }],
             utente: utente.email || 'utente',
             created_at: new Date().toISOString(),
-        }));
+        }), !!corpo.ricambi);
         return risposta(esito, esito.ok ? 200 : 500);
     }
 
@@ -180,6 +193,6 @@ Deno.serve(async (req: Request) => {
         return risposta({ ok: false, errore: 'Notifica non trovata' }, 404);
     }
 
-    const esito = await inviaTelegram(testoMessaggio(trovate[0]));
+    const esito = await inviaTelegram(testoMessaggio(trovate[0]), TIPI_RICAMBI.indexOf(trovate[0].tipo) >= 0);
     return risposta(esito, esito.ok ? 200 : 500);
 });

@@ -2034,6 +2034,7 @@ const LISTINO_NOTIFICHE_ICONE = {
     SOTTOSOGLIA_CONSUMABILI: '&#9888;&#65039;',
     ESAURITO_CONSUMABILI: '&#128683;',
     ESAURITO_RICAMBI: '&#128683;',
+    SOTTOSOGLIA_SCORTE: '&#9888;&#65039;',
     SOTTOSOGLIA_FURGONE: '&#128656;'
 };
 
@@ -2046,6 +2047,7 @@ const LISTINO_NOTIFICHE_TIPI = {
     SOTTOSOGLIA_CONSUMABILI: 'Sotto soglia - consumabili e ricambi',
     ESAURITO_CONSUMABILI: 'Esaurito - consumabili e ricambi',
     ESAURITO_RICAMBI: 'Esaurito - scorte',
+    SOTTOSOGLIA_SCORTE: 'Sotto soglia - scorte',
     SOTTOSOGLIA_FURGONE: 'Furgone da ricaricare'
 };
 
@@ -2058,13 +2060,16 @@ const LISTINO_NOTIFICHE_AZIONI = {
 };
 
 // ---------- Notifiche magazzino (promemoria ordini) ----------
-// Consumabili: quando un articolo scende sotto la soglia minima e quando finisce.
-// Ricambi stock: solo quando finisce (la soglia dei ricambi e' fissa a 1, non gestita).
+// Consumabili e Ricambi e Scorte: quando un articolo scende sotto la soglia minima e quando finisce
+// (dic 2026, Ordini Ricambi fase 4: anche le Scorte hanno la loro soglia).
+// Ordini Ricambi fase 4: nasce anche una PROPOSTA d'ordine da confermare nel libro del fornitore
+// (orProponiSottoSoglia in ordini-ricambi-libro.js) e il messaggio dice se e' gia' in ordine.
 // Scattano solo nel momento in cui si supera il limite, non a ogni scarico successivo.
 const MAGAZZINO_TIPI_SCORTE = {
     SOTTOSOGLIA_CONSUMABILI: { sezione: 'consumabili', testo: 'Sotto soglia: da ordinare' },
     ESAURITO_CONSUMABILI: { sezione: 'consumabili', testo: 'Esaurito: da ordinare' },
     ESAURITO_RICAMBI: { sezione: 'ricambi', testo: 'Ricambio esaurito: da ordinare' },
+    SOTTOSOGLIA_SCORTE: { sezione: 'ricambi', testo: 'Scorte sotto soglia: da ordinare' },
     // v8.1.0: magazzino esterno mezzi (mezzi-functions.js, mzControllaSoglia)
     SOTTOSOGLIA_FURGONE: { sezione: 'mezzi', testo: 'Furgone: da ricaricare' }
 };
@@ -2083,25 +2088,33 @@ function magazzinoNotificaScorta(sezione, prima, dopo) {
 
         if (qPrima > 0 && qDopo <= 0) {
             tipo = sezione === 'ricambi' ? 'ESAURITO_RICAMBI' : 'ESAURITO_CONSUMABILI';
-        } else if (sezione === 'consumabili' && qDopo > 0) {
+        } else if ((sezione === 'consumabili' || sezione === 'ricambi') && qDopo > 0) {
             const sogliaPrima = Number(prima.soglia_minima) || 0;
             const sogliaDopo = Number(dopo.soglia_minima) || 0;
-            if (qPrima > sogliaPrima && qDopo <= sogliaDopo) tipo = 'SOTTOSOGLIA_CONSUMABILI';
+            if (qPrima > sogliaPrima && qDopo <= sogliaDopo) tipo = sezione === 'ricambi' ? 'SOTTOSOGLIA_SCORTE' : 'SOTTOSOGLIA_CONSUMABILI';
         }
         if (!tipo) return;
 
-        const nome = dopo.nome || prima.nome || 'ARTICOLO';
-        const codice = dopo.codice_articolo || prima.codice_articolo || '';
+        const art = Object.assign({}, prima, dopo);
+        const nome = art.nome || 'ARTICOLO';
+        const codice = art.codice_articolo || '';
         const righe = [
             { e: 'Magazzino', v: sezione === 'ricambi' ? 'SCORTE' : 'CONSUMABILI E RICAMBI' },
             { e: 'Codice', v: codice || '-' },
-            { e: 'Quantit\u00E0 rimasta', v: String(qDopo) +
-                (sezione === 'consumabili' ? ' (soglia minima ' + (Number(dopo.soglia_minima) || 0) + ')' : '') }
+            { e: 'Quantit\u00E0 rimasta', v: String(qDopo) + ' (soglia minima ' + (Number(art.soglia_minima) || 0) + ')' }
         ];
-        if (dopo.marca_fornitore) righe.push({ e: 'Fornitore', v: dopo.marca_fornitore });
+        if (art.marca_fornitore) righe.push({ e: 'Marca', v: art.marca_fornitore });
+        if (art.fornitore) righe.push({ e: 'Fornitore', v: art.fornitore });
 
-        listinoRegistraNotifica(tipo, nome + (codice ? ' (' + codice + ')' : ''), righe,
-            { id: dopo.id || prima.id }, codice || nome);
+        // Ordini Ricambi fase 4: proposta d'ordine + "gia' in ordine" nel messaggio
+        const proponi = (typeof orProponiSottoSoglia === 'function' && (sezione === 'consumabili' || sezione === 'ricambi'))
+            ? orProponiSottoSoglia(sezione, art) : Promise.resolve([]);
+        proponi.then(extra => {
+            listinoRegistraNotifica(tipo, nome + (codice ? ' (' + codice + ')' : ''), righe.concat(extra || []),
+                { id: dopo.id || prima.id }, codice || nome);
+        }).catch(() => {
+            listinoRegistraNotifica(tipo, nome + (codice ? ' (' + codice + ')' : ''), righe, { id: dopo.id || prima.id }, codice || nome);
+        });
     } catch (err) {
         console.log('Notifica scorta non registrata:', err && err.message ? err.message : err);
     }

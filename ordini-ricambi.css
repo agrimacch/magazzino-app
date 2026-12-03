@@ -382,3 +382,16 @@
 }
 #or-col-modal .mac-check { display: flex; align-items: center; gap: 8px; margin: 4px 0 16px; }
 .or-col-riga small { overflow: hidden; text-overflow: ellipsis; }
+
+/* fase 4: proposte sotto soglia */
+.or-blocco-proposte { border-color: #F59E0B !important; background: #FFFBEB; }
+.or-riga-proposta { display: flex; gap: 10px; align-items: flex-start; }
+.or-riga-proposta .om-riga-testo { flex: 1; min-width: 0; }
+.or-prop-azioni { display: flex; gap: 6px; flex: 0 0 auto; }
+.or-riep-proposte { margin-bottom: 6px; }
+.or-prova-tg { margin-left: 8px; }
+@media (max-width: 768px) {
+    .or-riga-proposta { flex-direction: column; }
+    .or-prop-azioni { width: 100%; }
+    .or-prop-azioni button { flex: 1; }
+}

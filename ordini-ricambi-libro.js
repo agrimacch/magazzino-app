@@ -11,6 +11,7 @@
 // - "Gia' in ordine": se lo stesso codice e' in un ordine non ancora arrivato si vede subito.
 // Tabelle: ricambi_of_sezioni, ricambi_of_ordini, ricambi_of_righe
 // (script supabase/ordini-ricambi-2-ordini.sql). Usa ordini-ricambi-functions.js.
+// Fase 4 (in fondo): proposte sotto soglia da confermare (ricambi_of_righe.proposta).
 // Fase 2b (in fondo): PDF ed Excel dell'ordine con le colonne del fornitore (ricambi_of_fornitori,
 // script supabase/ordini-ricambi-3-fornitori.sql).
 // ============================================================
@@ -101,7 +102,7 @@ async function orLibroCarica() {
 // DATI DI COMODO
 // ------------------------------------------------------------
 function orDaOrdinare(fornitore, sezioneId) {
-    return orRighe.filter(r => !r.ordine_id && r.fornitore === fornitore &&
+    return orRighe.filter(r => !r.ordine_id && !r.proposta && r.fornitore === fornitore &&
         (sezioneId === undefined || (r.sezione_id || null) === (sezioneId || null)));
 }
 
@@ -137,12 +138,18 @@ function orGiaInOrdine(codice) {
 function orPagine() {
     const conta = {};
     const tutti = new Set();
-    orRighe.forEach(r => { tutti.add(r.fornitore); if (!r.ordine_id) conta[r.fornitore] = (conta[r.fornitore] || 0) + 1; });
+    const proposte = {};
+    orRighe.forEach(r => {
+        tutti.add(r.fornitore);
+        if (r.ordine_id) return;
+        if (r.proposta) proposte[r.fornitore] = (proposte[r.fornitore] || 0) + 1;
+        else conta[r.fornitore] = (conta[r.fornitore] || 0) + 1;
+    });
     orOrdini.forEach(o => tutti.add(o.fornitore));
     orSezioni.forEach(s => tutti.add(s.fornitore));
     const aperto = orSessione('orFornitore');
     if (aperto) tutti.add(aperto);
-    return { lista: Array.from(tutti).filter(Boolean).sort((a, b) => a.localeCompare(b, 'it')), conta: conta };
+    return { lista: Array.from(tutti).filter(Boolean).sort((a, b) => a.localeCompare(b, 'it')), conta: conta, proposte: proposte };
 }
 
 // Quantita' proposta: il riordino, arrotondato alla confezione
@@ -187,23 +194,26 @@ function orLibroRender() {
 
     let fornitore = orSessione('orFornitore');
     if (!fornitore || pag.lista.indexOf(fornitore) === -1) {
-        fornitore = pag.lista.find(f => pag.conta[f]) || pag.lista[0] || '';
+        fornitore = pag.lista.find(f => pag.proposte[f]) || pag.lista.find(f => pag.conta[f]) || pag.lista[0] || '';
         if (fornitore) orSessione('orFornitore', fornitore);
     }
 
     const riep = document.getElementById('or-riepilogo');
     if (riep) {
         const daFare = pag.lista.filter(f => pag.conta[f]);
-        riep.innerHTML = daFare.length
-            ? '&#128276; Da ordinare: ' + daFare.map(f => '<button type="button" class="om-riep-marchio" data-or-fornitore="' + orEsc(f) + '">' + orEsc(f) + ' <span>' + pag.conta[f] + '</span></button>').join(' ')
-            : '&#9989; Niente da ordinare.';
+        const daConf = pag.lista.filter(f => pag.proposte[f]);
+        const bottone = (f, n) => '<button type="button" class="om-riep-marchio" data-or-fornitore="' + orEsc(f) + '">' + orEsc(f) + ' <span>' + n + '</span></button>';
+        riep.innerHTML = (daConf.length ? '<div class="or-riep-proposte">&#9888;&#65039; Proposte sotto soglia da confermare: ' + daConf.map(f => bottone(f, pag.proposte[f])).join(' ') + '</div>' : '') +
+            (daFare.length ? '&#128276; Da ordinare: ' + daFare.map(f => bottone(f, pag.conta[f])).join(' ') : (daConf.length ? '' : '&#9989; Niente da ordinare.')) +
+            (typeof currentUserRole !== 'undefined' && currentUserRole === 'admin' && orLibroPronto
+                ? ' <button type="button" class="mac-link or-prova-tg" data-or-azione="prova-telegram" title="Manda un messaggio di prova al gruppo Telegram dei ricambi">&#128172; Prova Telegram ricambi</button>' : '');
     }
 
     const colori = typeof macColoriDivisori === 'function' ? macColoriDivisori(pag.lista) : {};
     divisori.innerHTML = pag.lista.map(f =>
         '<button type="button" class="mac-divisorio' + (f === fornitore ? ' active' : '') + '" data-or-fornitore="' + orEsc(f) + '"' +
             (colori[f] ? ' style="' + colori[f] + '"' : '') + '>' +
-            '<span>' + orEsc(f) + '</span>' + (pag.conta[f] ? '<span class="om-badge">' + pag.conta[f] + '</span>' : '') + '</button>'
+            '<span>' + orEsc(f) + '</span>' + ((pag.conta[f] || 0) + (pag.proposte[f] || 0) ? '<span class="om-badge">' + ((pag.conta[f] || 0) + (pag.proposte[f] || 0)) + '</span>' : '') + '</button>'
     ).join('');
 
     if (!fornitore) {
@@ -247,6 +257,7 @@ function orHtmlFornitore(fornitore) {
         '<p class="mac-aiuto">Programma con consegne programmate: aggiungi gli articoli, spunta quelli di una consegna e <strong>Segna come ordinate</strong> ' +
             'scrivendo la consegna (es. CONSEGNA DICEMBRE 2026). Gli ordini sono in ordine di consegna.</p>';
     }
+    html += orHtmlProposte(fornitore);
     html += orHtmlOrdiniFatti(fornitore, sezId);
     html += orHtmlDaOrdinare(fornitore, sezScelta);
     return html;
@@ -1088,3 +1099,213 @@ window.orColCambia = orColCambia;
 window.orColSposta = orColSposta;
 window.orColPredefinite = orColPredefinite;
 window.orSalvaColonne = orSalvaColonne;
+
+// ============================================================
+// FASE 4: PROPOSTE SOTTO SOGLIA (da confermare)
+// Quando uno scarico porta un articolo sotto la soglia (o a zero), in
+// Consumabili e Ricambi o nelle Scorte, nasce una PROPOSTA d'ordine nel libro
+// del suo fornitore (righe con proposta = true, script ordini-ricambi-4-proposte.sql)
+// e parte il messaggio Telegram sul gruppo dei ricambi, con quanto e' gia' in
+// ordine o gia' da ordinare. La proposta si CONFERMA (diventa "da ordinare")
+// o si SCARTA (per esempio perche' c'e' gia' una consegna programmata).
+// Si vede anche nella Scrivania (Da fare).
+// ============================================================
+const OR_SENZA_FORNITORE = 'SENZA FORNITORE';
+let orProposteConteggio = { tot: 0, perFornitore: {} };
+
+function orProposte(fornitore) {
+    return orRighe.filter(r => r.proposta && !r.ordine_id && (fornitore === undefined || r.fornitore === fornitore));
+}
+
+// Gia' da ordinare (non proposte) per lo stesso codice
+function orGiaDaOrdinare(codice) {
+    const c = orCodice(codice);
+    return orRighe.filter(r => !r.ordine_id && !r.proposta && orCodice(r.codice) === c);
+}
+
+// Quantita' proposta per un articolo sotto soglia: il riordino; se manca,
+// quanto serve per tornare sopra la soglia. Sempre a multipli della confezione.
+function orQuantitaSottoSoglia(art) {
+    const riordino = Number(art.riordino) || 0;
+    let q = riordino;
+    if (!q) q = Math.max(1, (Number(art.soglia_minima) || 0) - (Number(art.quantita) || 0) + 1);
+    return orArrotondaConfezione(q, art.confezione);
+}
+
+// Chiamata da magazzinoNotificaScorta (listino-functions.js) quando un articolo
+// scende sotto la soglia o finisce. Crea la proposta (una sola per codice e
+// destinazione) e ritorna le righe in piu' per la notifica / Telegram.
+async function orProponiSottoSoglia(sezione, art) {
+    const extra = [];
+    try {
+        if (!art || typeof supabaseClient === 'undefined' || !orPuoVedere()) return extra;
+        const cod = orCodice(art.codice_articolo);
+        if (!cod) return extra;
+        const dest = sezione === 'ricambi' ? 'SCORTE' : 'MAGAZZINO';
+        const fornitore = orCodice(art.fornitore) || OR_SENZA_FORNITORE;
+        const { data, error } = await supabaseClient.from('ricambi_of_righe').select('*').eq('codice', cod);
+        if (error) return extra;      // tabelle non ancora create: solo la notifica di sempre
+        const righe = data || [];
+        const inOrdine = righe.filter(r => r.ordine_id && (r.arrivati || 0) < (r.quantita || 0));
+        const daOrdinare = righe.filter(r => !r.ordine_id && !r.proposta);
+        const gia = righe.find(r => !r.ordine_id && r.proposta && r.destinazione === dest);
+
+        if (inOrdine.length) {
+            const ids = Array.from(new Set(inOrdine.map(r => r.ordine_id)));
+            let ordini = [];
+            try {
+                const o = await supabaseClient.from('ricambi_of_ordini').select('*').in('id', ids);
+                ordini = o.data || [];
+            } catch (e) { /* niente */ }
+            const pezzi = inOrdine.reduce((t, r) => t + (r.quantita || 0) - (r.arrivati || 0), 0);
+            const quando = ordini.map(o => o.fornitore + ' del ' + orDataCorta(o.data) + (o.consegna ? ' (' + o.consegna + ')' : '')).join('; ');
+            extra.push({ e: 'GI\u00C0 IN ORDINE', v: pezzi + ' pz' + (quando ? ' - ' + quando : '') });
+        }
+        if (daOrdinare.length) {
+            extra.push({ e: 'Gi\u00E0 da ordinare', v: daOrdinare.reduce((t, r) => t + (r.quantita || 0), 0) + ' pz (non ancora ordinati)' });
+        }
+        if (gia) {
+            extra.push({ e: 'Proposta d\'ordine', v: 'gi\u00E0 presente (' + gia.quantita + ' pz a ' + gia.fornitore + '), da confermare in AGRIDESK' });
+            return extra;
+        }
+        const q = orQuantitaSottoSoglia(art);
+        const riga = {
+            fornitore: fornitore,
+            codice: cod,
+            descrizione: art.nome || null,
+            marca: art.marca_fornitore || null,
+            articolo_id: dest === 'MAGAZZINO' ? (art.id || null) : null,
+            scorta_id: dest === 'SCORTE' ? (art.id || null) : null,
+            destinazione: dest,
+            quantita: q,
+            origine: 'SOTTOSOGLIA',
+            proposta: true,
+            created_by: orUtente(),
+            updated_by: orUtente()
+        };
+        const ins = await supabaseClient.from('ricambi_of_righe').insert([riga]).select('*').single();
+        if (ins.error) return extra;
+        if (ins.data && orLibroCaricato) { orRighe.push(ins.data); orLibroRender(); }
+        extra.push({ e: 'Proposta d\'ordine', v: q + ' pz a ' + fornitore + ' - da confermare in AGRIDESK (Ordini > Ordini Ricambi)' });
+        orContaProposte();
+    } catch (e) {
+        console.log('Proposta sotto soglia non creata:', e && e.message ? e.message : e);
+    }
+    return extra;
+}
+
+// Quante proposte ci sono (per la Scrivania e il riepilogo), anche senza aprire il libro
+async function orContaProposte() {
+    try {
+        if (typeof supabaseClient === 'undefined' || !orPuoVedere()) return;
+        const { data, error } = await supabaseClient.from('ricambi_of_righe').select('id, fornitore, ordine_id, proposta').eq('proposta', true);
+        if (error) return;
+        const c = { tot: 0, perFornitore: {} };
+        (data || []).filter(r => !r.ordine_id).forEach(r => { c.tot++; c.perFornitore[r.fornitore] = (c.perFornitore[r.fornitore] || 0) + 1; });
+        orProposteConteggio = c;
+        window.orProposteConteggio = c;
+        if (window.agdScrivaniaAggiorna) window.agdScrivaniaAggiorna();
+    } catch (e) { /* niente */ }
+}
+
+function orApriProposte() {
+    const c = orProposteConteggio;
+    const primo = Object.keys(c.perFornitore).sort((a, b) => a.localeCompare(b, 'it'))[0];
+    if (primo) orSessione('orFornitore', primo);
+    orSessione('orSezione', OR_NORMALE);
+    orSessione('orTab', 'libro');
+    if (typeof openSection === 'function') openSection('ordini-ricambi');
+}
+
+function orHtmlProposte(fornitore) {
+    const lista = orProposte(fornitore);
+    if (!lista.length) return '';
+    let html = '<div class="om-blocco or-blocco-proposte">' +
+        '<div class="om-blocco-titolo">&#9888;&#65039; Proposte sotto soglia <small>(da confermare: arrivano dagli scarichi)</small>' +
+            '<button type="button" class="btn-back mac-btn-piccolo om-dao-btn" data-or-azione="conferma-tutte">&#10004; Conferma tutte</button></div>';
+    lista.forEach(r => {
+        const a = r.destinazione === 'SCORTE' ? orScortaDi(r) : orArticoloDi(r);
+        const gia = orGiaInOrdine(r.codice);
+        const daOrd = orGiaDaOrdinare(r.codice);
+        html += '<div class="om-riga or-riga-proposta">' +
+            '<div class="om-riga-testo">' +
+                '<input type="number" class="or-qta" min="1" max="99999" inputmode="numeric" value="' + r.quantita + '" data-or-qta="' + r.id + '" aria-label="Quantit&agrave;"> ' +
+                orDescrizioneHtml(r) + ' ' + orDestTag(r) +
+                '<div class="om-clienti">' + (a ? 'giacenza ' + (a.quantita ?? 0) + ', soglia ' + (a.soglia_minima ?? 0) : '') +
+                    (r.created_at ? ' &middot; proposta del ' + orDataCorta(String(r.created_at).slice(0, 10)) : '') + '</div>' +
+                (gia.length ? '<div class="or-gia">&#9888;&#65039; Gi&agrave; in ordine: ' + gia.map(g => '<strong>' + g.mancano + '</strong>' +
+                    (g.of ? ' (' + orEsc(g.of.fornitore) + ', ordine del ' + orDataCorta(g.of.data) + (g.of.consegna ? ', ' + orEsc(g.of.consegna) : '') + ')' : '')).join('; ') + '</div>' : '') +
+                (daOrd.length ? '<div class="or-gia">Gi&agrave; in Da ordinare: <strong>' + daOrd.reduce((t, x) => t + x.quantita, 0) + '</strong></div>' : '') +
+            '</div>' +
+            '<div class="or-prop-azioni">' +
+                '<button type="button" class="btn-primary mac-btn-piccolo" data-or-conferma="' + r.id + '">&#10004; Conferma</button>' +
+                '<button type="button" class="btn-back mac-btn-piccolo" data-or-scarta="' + r.id + '">Scarta</button>' +
+            '</div>' +
+        '</div>';
+    });
+    if (fornitore === OR_SENZA_FORNITORE) {
+        html += '<p class="mac-aiuto">Questi articoli non hanno il fornitore: scrivilo nella scheda dell\'articolo (o con l\'Excel per fornitore) e la prossima volta la proposta va nel libro giusto.</p>';
+    }
+    html += '</div>';
+    return html;
+}
+
+// Conferma: la proposta diventa una riga Da ordinare della pagina aperta
+// (se lo stesso codice e' gia' da ordinare li', si somma)
+async function orConfermaProposte(ids) {
+    const sez = orSessione('orSezione');
+    const sezId = sez && sez !== OR_NORMALE ? Number(sez) : null;
+    for (const id of ids) {
+        const r = orRighe.find(x => x.id === id);
+        if (!r) continue;
+        const doppia = orRighe.find(x => x.id !== id && !x.ordine_id && !x.proposta && x.fornitore === r.fornitore &&
+            (x.sezione_id || null) === sezId && orCodice(x.codice) === orCodice(r.codice) && x.destinazione === r.destinazione);
+        if (doppia) {
+            if (!(await orAggiornaRiga(doppia.id, { quantita: (doppia.quantita || 0) + (r.quantita || 0) }))) return;
+            const { error } = await supabaseClient.from('ricambi_of_righe').delete().eq('id', id);
+            if (!error) orRighe = orRighe.filter(x => x.id !== id);
+        } else {
+            if (!(await orAggiornaRiga(id, { proposta: false, sezione_id: sezId }))) return;
+        }
+    }
+    orLibroRender();
+    orContaProposte();
+}
+
+async function orScartaProposta(id) {
+    const r = orRighe.find(x => x.id === id);
+    if (!r) return;
+    if (!window.confirm('Scartare la proposta di ' + r.quantita + ' ' + (r.codice || '') + '?\n\n(es. c\'\u00E8 gi\u00E0 una consegna programmata)')) return;
+    const { error } = await supabaseClient.from('ricambi_of_righe').delete().eq('id', id);
+    if (error) { await showCustomAlert('Errore:<br>' + orEsc(error.message), 'Errore', '&#10060;'); return; }
+    orRighe = orRighe.filter(x => x.id !== id);
+    orLibroRender();
+    orContaProposte();
+}
+
+document.addEventListener('click', function (e) {
+    const sez = document.getElementById('section-ordini-ricambi');
+    if (!sez || !sez.contains(e.target)) return;
+    const t = e.target.closest('[data-or-conferma],[data-or-scarta],[data-or-azione="conferma-tutte"],[data-or-azione="prova-telegram"]');
+    if (!t) return;
+    if (t.dataset.orConferma) orConfermaProposte([Number(t.dataset.orConferma)]);
+    else if (t.dataset.orScarta) orScartaProposta(Number(t.dataset.orScarta));
+    else if (t.dataset.orAzione === 'conferma-tutte') orConfermaProposte(orProposte(orSessione('orFornitore')).map(r => r.id));
+    else if (t.dataset.orAzione === 'prova-telegram') orProvaTelegram();
+});
+
+// Messaggio di prova sul gruppo Telegram dei ricambi (solo admin)
+async function orProvaTelegram() {
+    try {
+        const { data, error } = await supabaseClient.functions.invoke('notifica-telegram', { body: { prova: true, ricambi: true } });
+        if (error || !data || !data.ok) throw new Error((data && data.errore) || (error && error.message) || 'errore');
+        await showCustomAlert('Messaggio di prova inviato: controlla il gruppo Telegram dei ricambi.', 'Telegram ricambi', '&#10004;');
+    } catch (e) {
+        await showCustomAlert('Messaggio non inviato:<br>' + orEsc(e.message || e) +
+            '<br><br>Controlla su Supabase il secret <strong>TELEGRAM_CHAT_ID_RICAMBI</strong> e che la funzione notifica-telegram sia aggiornata.', 'Telegram ricambi', '&#10060;');
+    }
+}
+
+window.orProponiSottoSoglia = orProponiSottoSoglia;
+window.orContaProposte = orContaProposte;
+window.orApriProposte = orApriProposte;

@@ -114,6 +114,18 @@
                 azione: function () { const b = document.getElementById('notifiche-btn'); if (b) b.click(); }
             });
         }
+        // 4) Ordini Ricambi: proposte sotto soglia da confermare (ordini-ricambi-libro.js, orContaProposte)
+        const pr = window.orProposteConteggio;
+        if (pr && pr.tot > 0 && (typeof sezioneConsentita !== 'function' || sezioneConsentita('ordini-ricambi'))) {
+            const forn = Object.keys(pr.perFornitore).sort();
+            lista.push({
+                ico: 'box', tono: 'giallo',
+                titolo: (pr.tot === 1 ? '1 proposta d\'ordine ricambi' : pr.tot + ' proposte d\'ordine ricambi') + ' da confermare',
+                dettaglio: 'Sotto soglia: ' + forn.map(function (f) { return f + ' (' + pr.perFornitore[f] + ')'; }).join(' \u00b7 '),
+                bottone: 'Apri',
+                azione: function () { if (typeof orApriProposte === 'function') orApriProposte(); }
+            });
+        }
         return lista;
     }
 

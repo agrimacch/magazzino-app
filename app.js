@@ -835,6 +835,8 @@ async function loadUserRole() {
     // Grafica nuova: saluto "Buongiorno, Mario" e menu utente in alto (scrivania.js, menu.js)
     if (window.agdUtenteRiempi) window.agdUtenteRiempi();
     if (window.agdScrivaniaAggiorna) window.agdScrivaniaAggiorna();
+    // Ordini Ricambi fase 4: proposte sotto soglia da confermare (Scrivania > Da fare)
+    if (typeof orContaProposte === 'function') orContaProposte();
     
     applyRolePermissions();
 }
