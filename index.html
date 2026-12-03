@@ -175,6 +175,17 @@
             <button type="button" class="agd-voce" data-gruppo="utenti" data-card="dashboard-utenti-card" onclick="agdMenuVai(function () { openSection('utenti'); })"><svg class="agd-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg><span class="agd-voce-nome">Gestione Utenti</span></button>
         </aside>
         <div id="agd-menu-velo" onclick="agdMenuChiudi()"></div>
+        <!-- grafica nuova fase 7: BARRA IN BASSO (solo telefono, menu.css + menu.js).
+             Le voci seguono i permessi come le card; Assistenza compare se Ordini non c'e' (es. tecnici). -->
+        <nav id="agd-barra-tel" aria-label="Navigazione rapida">
+            <button type="button" class="agd-bt" data-gruppo="dashboard" onclick="agdMenuVai(function () { backToDashboard(); })"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+            <button type="button" class="agd-bt" data-gruppo="magazzino" data-card="dashboard-magazzino-card" onclick="agdMenuVai(function () { openSection('magazzino'); })"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg><span>Magazzino</span></button>
+            <button type="button" class="agd-bt" data-gruppo="scanner" data-card="dashboard-magazzino-card" onclick="agdMenuVai(function () { openSection('scanner'); })"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Scanner</span></button>
+            <button type="button" class="agd-bt" data-gruppo="ordini" data-card="dashboard-ordini-card" onclick="agdMenuVai(function () { openSection('ordini'); })"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h12L22 7H6"/></svg><span>Ordini</span></button>
+            <button type="button" class="agd-bt" data-gruppo="assistenza" data-card="dashboard-tecnici-card" onclick="agdMenuVai(function () { openSection('assistenza'); })"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 4a5 5 0 0 0-4.6 6.9L3 18.3 5.7 21l7.4-7.4A5 5 0 0 0 20 9l-3 3-3-1-1-3z"/></svg><span>Assistenza</span></button>
+            <button type="button" class="agd-bt" data-gruppo="menu" onclick="agdMenuApri()" aria-label="Apri il menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
+        </nav>
+
 
         <!-- Header semplificato -->
         <header>
@@ -191,10 +202,37 @@
                 <!-- Organizzazione interventi robot (mappa): solo admin, sempre visibile in alto -->
                 <button type="button" id="org-btn" class="notifiche-btn" title="Organizzazione interventi robot (mappa)" aria-label="Organizzazione interventi robot"
                     onclick="openSection('organizzazione-robot')" style="display: none;">&#127758;<span id="ass-badge-organizzazione" class="notifiche-badge hidden"></span></button>
-                <!-- Colori per daltonici (rosso/verde -> arancio/blu), si ricorda per ogni utente: app.js daltCambia() -->
-                <button type="button" id="daltonici-btn" class="notifiche-btn" title="Colori per daltonici" aria-label="Colori per daltonici" onclick="daltCambia()">&#128065;</button>
-                <span id="user-role" class="role-badge"></span>
-                <button id="logout-btn" class="btn-secondary">Logout</button>
+                <!-- grafica nuova: MENU UTENTE (menu.js). Dentro: vista della Dashboard, menu ridotto,
+                     colori per daltonici (#daltonici-btn), ruolo (#user-role) ed Esci (#logout-btn):
+                     sono gli STESSI elementi di prima, solo spostati qui (app.js li trova per id). -->
+                <div class="agd-utente">
+                    <button type="button" id="agd-utente-btn" class="agd-utente-btn" aria-haspopup="true" aria-expanded="false" aria-controls="agd-utente-menu" onclick="agdUtenteApri()">
+                        <span class="agd-avatar" id="agd-avatar" aria-hidden="true"></span>
+                        <span class="agd-utente-nome" id="agd-utente-nome">Utente</span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                    </button>
+                    <div id="agd-utente-menu" class="agd-utente-menu" hidden>
+                        <div class="agd-um-testa">
+                            <span class="agd-avatar agd-avatar-grande" id="agd-avatar-2" aria-hidden="true"></span>
+                            <span class="agd-um-chi">
+                                <strong id="agd-um-nome">Utente</strong>
+                                <span id="agd-um-email"></span>
+                            </span>
+                            <span id="user-role" class="role-badge"></span>
+                        </div>
+                        <div class="agd-um-titolo">Vista della Dashboard</div>
+                        <div class="agd-vista" role="group" aria-label="Vista della Dashboard">
+                            <button type="button" data-vista="classica" onclick="agdVista('classica')">Classica</button>
+                            <button type="button" data-vista="operativa" onclick="agdVista('operativa')">Scrivania</button>
+                        </div>
+                        <div class="agd-um-titolo">Preferenze</div>
+                        <button type="button" id="agd-um-menuridotto" class="agd-um-voce agd-um-solo-pc" onclick="agdMenuRiduci()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Menu laterale ridotto</span><span class="agd-um-stato"></span></button>
+                        <button type="button" id="daltonici-btn" class="agd-um-voce" onclick="daltCambia()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Colori per daltonici</span><span class="agd-um-stato"></span></button>
+                        <div class="agd-um-sep"></div>
+                        <button type="button" id="logout-btn" class="agd-um-voce agd-um-esci"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3"/></svg><span>Esci</span></button>
+                        <div class="agd-um-versione" id="agd-um-versione"></div>
+                    </div>
+                </div>
             </div>
         </header>
 
@@ -211,10 +249,6 @@
                 <div class="agd-saluto">
                     <h2 id="agd-saluto-titolo">Buongiorno</h2>
                     <p id="agd-saluto-data"></p>
-                </div>
-                <div class="agd-vista" role="group" aria-label="Vista della Dashboard">
-                    <button type="button" data-vista="classica" onclick="agdVista('classica')">Classica</button>
-                    <button type="button" data-vista="operativa" onclick="agdVista('operativa')">Scrivania</button>
                 </div>
             </div>
             <!-- Avviso listini fornitori scaduti / in scadenza (listini-fornitori-functions.js) -->
@@ -1348,8 +1382,8 @@
         <div id="section-ordini-clienti" class="section-container hidden">
             <div class="back-to-dashboard">
                 <div class="back-buttons">
-                    <button onclick="openSection('ordini')" class="btn-back">
-                        <span class="agd-i" data-emoji="&#8592;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span> Torna a Ordini
+                    <button onclick="agdOrdTorna()" class="btn-back" id="ord-torna-btn">
+                        <span class="agd-i" data-emoji="&#8592;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span> <span id="ord-torna-testo">Torna a Ordini</span>
                     </button>
                     <button onclick="backToDashboard()" class="btn-back btn-dashboard">
                         <span class="agd-i" data-emoji="&#127968;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span> Dashboard

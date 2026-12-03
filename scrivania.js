@@ -172,8 +172,8 @@
         { card: 'ass-card-rapportini', ico: 'doc', testo: 'Rapportini', fai: function () { if (typeof mzApriRapportiniDa === 'function') mzApriRapportiniDa('assistenza'); } },
         { card: 'vendite-buoni-card', ico: 'gift', testo: 'Nuovo buono', fai: function () { apriEPremi('buoni-regalo'); setTimeout(function () { if (typeof buoApriNuovo === 'function') buoApriNuovo(); }, 300); } },
         { card: 'dashboard-vendite-card', ico: 'list', testo: 'Listino Agrimacch', fai: function () { apriEPremi('listino-vendite'); } },
-        { card: 'dashboard-tecnici-card', ico: 'cal', testo: 'Planning interventi', fai: function () { apriEPremi('interventi-esterni'); }, sezione: 'interventi-esterni' },
-        { card: 'dashboard-scanner-card', ico: 'scan', testo: 'Scanner', fai: function () { apriEPremi('scanner'); }, soloTelefono: true }
+        { card: 'dashboard-tecnici-card', ico: 'cal', testo: 'Planning interventi', fai: function () { apriEPremi('interventi-esterni'); }, sezione: 'interventi-esterni' }
+        // Scanner: da telefono e' nella barra in basso
     ];
 
     function disegnaAzioni() {
@@ -203,7 +203,10 @@
         const d = document.getElementById('agd-saluto-data');
         const ora = new Date();
         const h = ora.getHours();
-        if (t) t.textContent = h < 13 ? 'Buongiorno' : (h < 18 ? 'Buon pomeriggio' : 'Buonasera');
+        let nome = '';
+        try { if (typeof currentUser !== 'undefined' && currentUser && currentUser.user_metadata) nome = (currentUser.user_metadata.nome || '').trim(); } catch (e) { /* niente */ }
+        // "Buongiorno, Mario": il nome arriva dal profilo utente (user_metadata.nome), quando ci sara'
+        if (t) t.textContent = (h < 13 ? 'Buongiorno' : (h < 18 ? 'Buon pomeriggio' : 'Buonasera')) + (nome ? ', ' + nome.split(/\s+/)[0] : '');
         if (d) {
             let data = ora.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
             data = data.charAt(0).toUpperCase() + data.slice(1);
@@ -286,7 +289,7 @@
             let era = main.classList.contains('active');
             new MutationObserver(function () {
                 const ora = main.classList.contains('active');
-                if (ora && !era) vistaDaUtente();
+                if (ora && !era) { vistaDaUtente(); programma(); }
                 era = ora;
             }).observe(main, { attributes: true, attributeFilter: ['class'] });
             if (era) vistaDaUtente();

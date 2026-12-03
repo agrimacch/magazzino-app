@@ -62,10 +62,22 @@
             dot.hidden = !pal;
         }
 
+        // Barra in basso (telefono): voci secondo i permessi; Assistenza solo se manca Ordini
+        const barra = document.getElementById('agd-barra-tel');
+        if (barra) {
+            barra.querySelectorAll('[data-card]').forEach(function (v) { v.hidden = !cardVisibile(v.dataset.card); });
+            const ass = barra.querySelector('[data-gruppo="assistenza"]');
+            if (ass && cardVisibile('dashboard-ordini-card')) ass.hidden = true;
+        }
+
         // Voce attiva e titolo in alto
         const sez = document.querySelector('#main-screen .section-container:not(.hidden)');
         const gruppo = sez ? (AGD_GRUPPI[sez.id.replace('section-', '')] || '') : 'dashboard';
         let nome = '';
+        const gruppoBarra = (sez && sez.id === 'section-scanner') ? 'scanner' : gruppo;
+        document.querySelectorAll('#agd-barra-tel .agd-bt').forEach(function (v) {
+            v.classList.toggle('attivo', v.dataset.gruppo === gruppoBarra);
+        });
         menu.querySelectorAll('.agd-voce').forEach(function (v) {
             const attiva = v.dataset.gruppo === gruppo;
             v.classList.toggle('attivo', attiva);
@@ -174,7 +186,7 @@
             let eraAttiva = main.classList.contains('active');
             new MutationObserver(function () {
                 const attiva = main.classList.contains('active');
-                if (attiva && !eraAttiva) agdMenuDaUtente();
+                if (attiva && !eraAttiva) { agdMenuDaUtente(); agdUtenteRiempi(); }
                 eraAttiva = attiva;
             }).observe(main, { attributes: true, attributeFilter: ['class'] });
             if (eraAttiva) agdMenuDaUtente();
@@ -197,6 +209,8 @@
         agdMenuAggiorna();
 
         window.addEventListener('resize', agdMenuProgramma);
+        agdOrdAvvia();
+        agdUtenteAvvia();
 
         // Esc chiude il menu a scomparsa (solo se aperto)
         document.addEventListener('keydown', function (e) {
@@ -204,6 +218,110 @@
         });
     }
 
+    // Ordini Clienti: dentro un ordine (scheda Nuovo / modifica) il pulsante indietro
+    // diventa "Torna a Ordini Clienti" e riporta all'elenco (come la scheda Elenco);
+    // dall'elenco resta "Torna a Ordini" (menu Ordini).
+    function agdOrdNelForm() {
+        const f = document.getElementById('tab-ord-nuovo');
+        return !!f && f.classList.contains('active');
+    }
+
+    function agdOrdAggiornaTorna() {
+        const t = document.getElementById('ord-torna-testo');
+        if (t) t.textContent = agdOrdNelForm() ? 'Torna a Ordini Clienti' : 'Torna a Ordini';
+    }
+
+    function agdOrdTorna() {
+        if (agdOrdNelForm() && typeof ordSwitchTab === 'function') {
+            ordSwitchTab('elenco');
+            window.scrollTo(0, 0);
+        } else if (typeof openSection === 'function') {
+            openSection('ordini');
+        }
+        agdOrdAggiornaTorna();
+    }
+
+    function agdOrdAvvia() {
+        const f = document.getElementById('tab-ord-nuovo');
+        if (f) new MutationObserver(agdOrdAggiornaTorna).observe(f, { attributes: true, attributeFilter: ['class'] });
+        agdOrdAggiornaTorna();
+    }
+
+    // ---------- MENU UTENTE (in alto a destra) ----------
+    function agdUtenteDati() {
+        let u = null;
+        try { if (typeof currentUser !== 'undefined') u = currentUser; } catch (e) { /* niente */ }
+        const meta = u && u.user_metadata ? u.user_metadata : {};
+        const email = u && u.email ? u.email : '';
+        let nome = (meta.nome || '').trim();
+        if (!nome && email) {
+            nome = email.split('@')[0].replace(/[._-]+/g, ' ');
+            nome = nome.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        const parole = nome.split(/\s+/).filter(Boolean);
+        const iniziali = parole.length > 1 ? (parole[0][0] + parole[1][0]) : (nome.slice(0, 2) || '?');
+        return { nome: nome || 'Utente', email: email, iniziali: iniziali.toUpperCase() };
+    }
+
+    function agdUtenteRiempi() {
+        const d = agdUtenteDati();
+        ['agd-avatar', 'agd-avatar-2'].forEach(function (id) { const e = document.getElementById(id); if (e) e.textContent = d.iniziali; });
+        const n1 = document.getElementById('agd-utente-nome'); if (n1) n1.textContent = d.nome;
+        const n2 = document.getElementById('agd-um-nome'); if (n2) n2.textContent = d.nome;
+        const em = document.getElementById('agd-um-email'); if (em) em.textContent = d.email;
+        const vb = document.querySelector('.version-badge');
+        const uv = document.getElementById('agd-um-versione');
+        if (vb && uv) uv.textContent = 'AGRIDESK ' + vb.textContent.trim();
+        agdUtenteStati();
+    }
+
+    // "Si'" / "No" accanto a menu ridotto e colori per daltonici
+    function agdUtenteStati() {
+        const mr = document.querySelector('#agd-um-menuridotto .agd-um-stato');
+        if (mr) mr.textContent = document.body.classList.contains('agd-menu-stretto') ? 'S\u00ec' : 'No';
+        const dt = document.querySelector('#daltonici-btn .agd-um-stato');
+        if (dt) dt.textContent = document.body.classList.contains('daltonici') ? 'S\u00ec' : 'No';
+    }
+
+    function agdUtenteChiudi() {
+        const m = document.getElementById('agd-utente-menu');
+        const b = document.getElementById('agd-utente-btn');
+        if (m) m.hidden = true;
+        if (b) b.setAttribute('aria-expanded', 'false');
+    }
+
+    function agdUtenteApri() {
+        const m = document.getElementById('agd-utente-menu');
+        const b = document.getElementById('agd-utente-btn');
+        if (!m) return;
+        const apri = m.hidden;
+        if (apri) agdUtenteRiempi();
+        m.hidden = !apri;
+        if (b) b.setAttribute('aria-expanded', apri ? 'true' : 'false');
+    }
+
+    function agdUtenteAvvia() {
+        // clic fuori dalla tendina = chiude; le voci "Esci" e la vista la chiudono dopo il clic
+        document.addEventListener('click', function (e) {
+            const box = document.querySelector('.agd-utente');
+            if (box && !box.contains(e.target)) agdUtenteChiudi();
+        });
+        const m = document.getElementById('agd-utente-menu');
+        if (m) m.addEventListener('click', function (e) {
+            if (e.target.closest('#logout-btn')) agdUtenteChiudi();
+        });
+        document.addEventListener('keydown', function (e) {
+            const mm = document.getElementById('agd-utente-menu');
+            if (e.key === 'Escape' && mm && !mm.hidden) agdUtenteChiudi();
+        });
+        // aggiorna Si'/No quando cambiano menu ridotto o colori
+        new MutationObserver(agdUtenteStati).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        agdUtenteRiempi();
+    }
+
+    window.agdUtenteApri = agdUtenteApri;
+    window.agdUtenteRiempi = agdUtenteRiempi;
+    window.agdOrdTorna = agdOrdTorna;
     window.agdMenuApri = agdMenuApri;
     window.agdMenuChiudi = agdMenuChiudi;
     window.agdMenuVai = agdMenuVai;

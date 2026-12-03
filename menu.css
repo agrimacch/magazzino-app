@@ -196,11 +196,6 @@
         height: auto;
     }
 
-    #main-screen > header .role-badge {
-        color: #FFFFFF !important;
-        border-color: rgba(255, 255, 255, 0.6) !important;
-        background: transparent !important;
-    }
 }
 
 /* ---------- PC: menu RIDOTTO a sole icone (pulsante in cima al menu) ---------- */
@@ -266,8 +261,207 @@
     }
 }
 
+/* ============================================================ */
+/* MENU UTENTE in alto a destra (iniziali + nome, tendina con     */
+/* vista della Dashboard, menu ridotto, colori per daltonici,     */
+/* ruolo ed Esci). La tendina sta dentro l'intestazione (z 100):  */
+/* sopra alla barra "Torna a" (99), sotto alle finestre (10000).  */
+/* ============================================================ */
+.agd-utente { position: relative; }
+
+.agd-utente-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 10px 0 5px;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: 22px;
+    background: #FFFFFF;
+    color: var(--dark);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.agd-utente-btn:hover { background: var(--light); }
+
+.agd-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: #DCE7D3;
+    color: #2F4626;
+    font-size: 12px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.agd-avatar-grande { width: 42px; height: 42px; border-radius: 21px; font-size: 14px; }
+
+.agd-utente-nome {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.agd-utente-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 8px);
+    width: 300px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    padding: 14px;
+    background: #FFFFFF;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: 12px;
+    box-shadow: 0 14px 36px rgba(20, 30, 15, 0.18);
+    color: var(--dark);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+    font-size: 14px;
+}
+.agd-utente-menu[hidden] { display: none; }
+
+.agd-um-testa {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #ECEEEA;
+}
+.agd-um-chi { flex: 1; min-width: 0; }
+.agd-um-chi strong { display: block; font-weight: 800; }
+.agd-um-chi span { display: block; font-size: 12px; color: #5B6457; overflow: hidden; text-overflow: ellipsis; }
+.agd-um-testa .role-badge { font-size: 10px !important; padding: 3px 8px !important; }
+
+.agd-um-titolo {
+    margin-top: 8px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #5B6457;
+}
+
+.agd-utente-menu .agd-vista { display: flex; }
+.agd-utente-menu .agd-vista button { flex: 1; }
+
+.agd-um-voce {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 10px !important;
+    border: none !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    color: var(--dark) !important;
+    font: inherit !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: none !important;
+}
+.agd-um-voce:hover { background: var(--light) !important; }
+.agd-um-voce > span:first-of-type { flex: 1; }
+.agd-um-stato { font-size: 12px; font-weight: 800; color: #5B6457; }
+#daltonici-btn.agd-um-voce.attivo .agd-um-stato { color: #0072B2; }
+
+.agd-um-sep { height: 1px; background: #ECEEEA; margin: 4px 0; }
+.agd-um-versione { padding: 2px 10px 0; font-size: 11px; color: #8A9285; }
+.agd-um-esci { color: #B42318 !important; }
+.agd-um-esci:hover { background: #FEF3F2 !important; }
+
+.agd-um-solo-pc { display: none !important; }
+@media (min-width: 1024px) {
+    .agd-um-solo-pc { display: flex !important; }
+}
+
+/* Telefono: nell'intestazione verde solo le iniziali */
+@media (max-width: 768px) {
+    .agd-utente-btn {
+        padding: 0 4px;
+        border-color: rgba(255, 255, 255, 0.35);
+        background: transparent;
+        color: #FFFFFF;
+    }
+    .agd-utente-btn:hover { background: rgba(255, 255, 255, 0.08); }
+    .agd-utente-nome, .agd-utente-btn > svg { display: none; }
+    .agd-utente-btn .agd-avatar { background: #DCE7D3; }
+}
+
+/* ============================================================ */
+/* BARRA IN BASSO - solo telefono (fase 7)                        */
+/* z-index 150: sopra al contenuto e alle barre fisse (<=100),    */
+/* sotto al menu a scomparsa (1090/1100) e alle finestre (10000). */
+/* Gli elementi attaccati al fondo salgono sopra la barra.        */
+/* ============================================================ */
+#agd-barra-tel { display: none; }
+
+@media (max-width: 768px) {
+    :root { --agd-barra-tel-h: calc(62px + env(safe-area-inset-bottom)); }
+
+    #agd-barra-tel {
+        display: flex;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 150;
+        height: var(--agd-barra-tel-h);
+        padding-bottom: env(safe-area-inset-bottom);
+        box-sizing: border-box;
+        background: #FFFFFF;
+        border-top: 1px solid var(--agd-bordo, #E3E7DF);
+        box-shadow: 0 -2px 10px rgba(20, 30, 15, 0.06);
+    }
+
+    .agd-bt {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        border: none;
+        background: transparent;
+        color: #5B6457;
+        font: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .agd-bt[hidden] { display: none; }
+    .agd-bt.attivo { color: var(--primary-dark, #3B5530); font-weight: 800; }
+    .agd-bt.attivo svg { stroke-width: 2.3; }
+
+    /* spazio in fondo alla pagina per non finire sotto alla barra */
+    #main-screen.active { padding-bottom: var(--agd-barra-tel-h); }
+
+    /* la nuvoletta della versione: dentro l'app sta nel menu utente (copriva le card) */
+    body:has(#main-screen.active) .version-badge { display: none !important; }
+
+    /* elementi attaccati al fondo: sopra alla barra */
+    .mz-bozza-barra, .mz-inv-barra { bottom: var(--agd-barra-tel-h) !important; }
+    .cart-toast, .mz-toast, .rr-toast, .ord-bozza-avviso { bottom: calc(var(--agd-barra-tel-h) + 16px) !important; }
+
+    /* con il login (schermata principale non attiva) la barra non c'e' */
+    #main-screen:not(.active) #agd-barra-tel { display: none; }
+}
+
 /* ---------- Stampa: niente menu ---------- */
 @media print {
-    #agd-menu, #agd-menu-velo, #agd-menu-btn { display: none !important; }
+    #agd-menu, #agd-menu-velo, #agd-menu-btn, .agd-utente, #agd-barra-tel { display: none !important; }
     #main-screen.active { padding-left: 0 !important; }
 }
