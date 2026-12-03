@@ -713,8 +713,19 @@ function orApriOrdine(id) {
     orRiempiSezioniFinestra(of.fornitore, of.sezione_id);
     document.getElementById('or-of-consegna').value = of.consegna || '';
     document.getElementById('or-of-note').value = of.note || '';
-    document.getElementById('or-of-righe').innerHTML = orRigheOrdine(of).map(r => '<div class="or-of-riga"><strong>' + r.quantita + '</strong> ' + orDescrizioneHtml(r) +
-        ' <small>&rarr; ' + (r.destinazione === 'SCORTE' ? 'Scorte' : 'Consumabili e Ricambi') + '</small></div>').join('') || '<p class="mac-aiuto">Nessuna riga.</p>';
+    // dic 2026: quantita' modificabili qui (non sotto gli arrivati); "togli" rimette la riga in Da ordinare
+    document.getElementById('or-of-righe').innerHTML = orRigheOrdine(of).map(r => {
+        const tutto = orRigaArrivata(r);
+        return '<div class="or-of-riga or-of-riga-mod">' +
+            (tutto ? '<strong class="or-of-qta-fissa">' + r.quantita + '</strong>'
+                : '<input type="number" class="or-qta" min="' + Math.max(1, r.arrivati || 0) + '" max="99999" inputmode="numeric" value="' + r.quantita +
+                  '" data-of-qta="' + r.id + '" aria-label="Quantit&agrave;">') +
+            '<span class="or-of-riga-testo">' + orDescrizioneHtml(r) +
+                ' <small>&rarr; ' + (r.destinazione === 'SCORTE' ? 'Scorte' : 'Consumabili e Ricambi') +
+                (r.arrivati ? ' &middot; arrivati ' + r.arrivati : '') + '</small></span>' +
+            (!r.arrivati ? '<label class="or-of-togli" title="Toglie la riga dall\'ordine e la rimette in Da ordinare"><input type="checkbox" data-of-togli="' + r.id + '"> togli</label>' : '') +
+        '</div>';
+    }).join('') || '<p class="mac-aiuto">Nessuna riga.</p>';
     document.getElementById('or-of-elimina').classList.toggle('hidden', orRigheOrdine(of).some(r => r.arrivati > 0));
     document.getElementById('or-of-modal').classList.remove('hidden');
 }
@@ -743,6 +754,39 @@ async function orSalvaOrdine() {
     try {
         if (orOfInModifica) {
             const of = orOfInModifica;
+            // quantita' e righe tolte (controllo tutto prima di salvare)
+            const cambi = [];
+            const errori = [];
+            document.querySelectorAll('#or-of-righe [data-of-qta]').forEach(inp => {
+                const r = orRighe.find(x => x.id === Number(inp.dataset.ofQta));
+                if (!r) return;
+                let q = parseInt(inp.value, 10);
+                if (!q || q < 1) { errori.push((r.codice || r.descrizione || 'Riga') + ': quantit&agrave; non valida'); return; }
+                if (q < (r.arrivati || 0)) { errori.push((r.codice || r.descrizione || 'Riga') + ': ne sono gi&agrave; arrivati ' + r.arrivati); return; }
+                if (q === r.quantita) return;
+                const a = r.destinazione === 'SCORTE' ? orScortaDi(r) : orArticoloDi(r);
+                const conf = a ? a.confezione : null;
+                const arr = orArrotondaConfezione(q, conf);
+                if (arr !== q && window.confirm((r.codice || '') + ': il fornitore vende a confezioni da ' + conf + '.\n\nOrdinare ' + arr + ' invece di ' + q + '?')) q = arr;
+                cambi.push({ id: r.id, campi: { quantita: q } });
+            });
+            document.querySelectorAll('#or-of-righe [data-of-togli]:checked').forEach(inp => {
+                const id = Number(inp.dataset.ofTogli);
+                const c = cambi.find(x => x.id === id);
+                if (c) c.campi = { ordine_id: null, prezzo: null };
+                else cambi.push({ id: id, campi: { ordine_id: null, prezzo: null } });
+            });
+            if (errori.length) {
+                await showCustomAlert(errori.join('<br>'), 'Quantit&agrave;', '&#9888;&#65039;');
+                btn.disabled = false;
+                return;
+            }
+            for (const c of cambi) {
+                c.campi.updated_at = campi.updated_at;
+                c.campi.updated_by = campi.updated_by;
+                const rc = await supabaseClient.from('ricambi_of_righe').update(c.campi).eq('id', c.id);
+                if (rc.error) throw rc.error;
+            }
             const { error } = await supabaseClient.from('ricambi_of_ordini').update(campi).eq('id', of.id);
             if (error) throw error;
             if ((of.sezione_id || null) !== campi.sezione_id) {

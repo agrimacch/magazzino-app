@@ -444,3 +444,11 @@
 .or-nuovo-forn { display: inline-flex; gap: 6px; align-items: center; }
 .or-nuovo-forn.hidden { display: none; }
 .or-nuovo-forn input { width: 200px; margin: 0; }
+
+/* Modifica ordine: quantita' e togli riga */
+.or-of-riga-mod { display: flex; align-items: center; gap: 8px; }
+.or-of-riga-mod .or-qta { flex: 0 0 auto; }
+.or-of-riga-testo { flex: 1; min-width: 0; }
+.or-of-qta-fissa { display: inline-block; width: 70px; text-align: center; }
+.or-of-togli { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.or-of-togli input { width: auto; margin: 0; }
