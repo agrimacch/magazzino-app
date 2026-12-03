@@ -1164,7 +1164,7 @@ async function generateGeneralRicambiReport(dateFrom, dateTo) {
     });
     
     let html = `
-        <h3>&#128201; REPORT GENERALE RICAMBI STOCK</h3>
+        <h3>&#128201; REPORT GENERALE SCORTE</h3>
         <p><strong>Periodo:</strong> ${dateFrom || 'Inizio'} &#8594; ${dateTo || 'Oggi'}</p>
         <p><strong>Data Generazione:</strong> ${new Date().toLocaleString('it-IT')}</p>
         <hr>
@@ -1222,9 +1222,9 @@ async function generateGeneralRicambiReport(dateFrom, dateTo) {
     
     // Documento PDF (stile report)
     reportRicambiDocPdf = {
-        nome: rptNomeFile(['REPORT RICAMBI GENERALE', dateFrom, dateTo]),
+        nome: rptNomeFile(['REPORT SCORTE GENERALE', dateFrom, dateTo]),
         doc: {
-            titolo: 'Report generale ricambi stock',
+            titolo: 'Report generale scorte',
             sottotitolo: 'Movimenti ' + rptPeriodoTesto(dateFrom, dateTo) + ' &middot; creato il ' + rptOggiTesto(),
             kpi: [
                 { e: 'Fornitori', v: Object.keys(supplierData).length },
@@ -1364,9 +1364,9 @@ async function generateSupplierRicambiReport(supplier, dateFrom, dateTo) {
     
     // Documento PDF (stile report)
     reportRicambiDocPdf = {
-        nome: rptNomeFile(['REPORT RICAMBI', supplier, dateFrom, dateTo]),
+        nome: rptNomeFile(['REPORT SCORTE', supplier, dateFrom, dateTo]),
         doc: {
-            titolo: 'Report ricambi &middot; ' + rptEsc(supplier),
+            titolo: 'Report scorte &middot; ' + rptEsc(supplier),
             sottotitolo: 'Movimenti ' + rptPeriodoTesto(dateFrom, dateTo) + ' &middot; creato il ' + rptOggiTesto(),
             kpi: [
                 { e: 'Ricambi', v: supplierRicambi.length },
@@ -1485,9 +1485,9 @@ async function generateRicambioReport(ricambioId, dateFrom, dateTo) {
     
     // Documento PDF (stile report)
     reportRicambiDocPdf = {
-        nome: rptNomeFile(['REPORT RICAMBIO', ricambio.codice_articolo, dateFrom, dateTo]),
+        nome: rptNomeFile(['REPORT SCORTE ARTICOLO', ricambio.codice_articolo, dateFrom, dateTo]),
         doc: {
-            titolo: 'Report ricambio &middot; ' + rptEsc(ricambio.nome),
+            titolo: 'Report scorte articolo &middot; ' + rptEsc(ricambio.nome),
             sottotitolo: 'Codice ' + rptEsc(ricambio.codice_articolo) + ' &middot; fornitore ' + rptEsc(ricambio.marca_fornitore || 'N/D') +
                 '<br>Movimenti ' + rptPeriodoTesto(dateFrom, dateTo) + ' &middot; creato il ' + rptOggiTesto(),
             kpi: [

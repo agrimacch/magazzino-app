@@ -281,7 +281,7 @@
                 <div class="dashboard-card" id="dashboard-magazzino-card" onclick="openSection('magazzino')">
                     <span class="card-icon" data-emoji="&#127981;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span>
                     <h3>Magazzino</h3>
-                    <p>Consumabili e ricambi, ricambi stock, macchine e scanner</p>
+                    <p>Consumabili e ricambi, scorte, macchine e scanner</p>
                 </div>
 
                 <!-- Card LISTINI VENDITE (contiene: Cataloghi Fornitori, Listini Fornitori, Listino Agrimacch) -->
@@ -348,8 +348,8 @@
                     <!-- Card Inventario Ricambi -->
                     <div class="dashboard-card" onclick="openSection('ricambi')">
                         <span class="card-icon" data-emoji="&#128295;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>
-                        <h3>Inventario Ricambi Stock</h3>
-                        <p>Gestisci ricambi, import Excel e movimenti</p>
+                        <h3>Scorte</h3>
+                        <p>Scorte di magazzino: import Excel e movimenti</p>
                     </div>
 
                     <!-- Card Inventario Macchine (admin e operatori) -->
@@ -1848,13 +1848,13 @@
                         <span class="agd-i" data-emoji="&#127968;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span> Dashboard
                     </button>
                 </div>
-                <h2 class="section-title"><span class="agd-i" data-emoji="&#128295;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span> Inventario Ricambi Stock</h2>
+                <h2 class="section-title"><span class="agd-i" data-emoji="&#128295;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span> Scorte</h2>
             </div>
 
             <!-- Navigazione tab Ricambi -->
             <nav class="tabs" id="tabs-ricambi">
                 <button class="tab-btn active" data-tab="ricambi-inventario"><span class="agd-i" data-emoji="&#128230;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span> Inventario</button>
-                <button class="tab-btn" data-tab="ricambi-nuovo" id="tab-ricambi-nuovo-btn"><span class="agd-i" data-emoji="&#10133;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span> Nuovo Ricambio</button>
+                <button class="tab-btn" data-tab="ricambi-nuovo" id="tab-ricambi-nuovo-btn"><span class="agd-i" data-emoji="&#10133;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span> Nuovo Articolo</button>
                 <button class="tab-btn" data-tab="ricambi-excel" id="tab-ricambi-excel-btn"><span class="agd-i" data-emoji="&#128193;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span> Import Excel</button>
                 <button class="tab-btn" data-tab="ricambi-movimenti"><span class="agd-i" data-emoji="&#128221;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6v3H9z"/><path d="M9 4.5H6V21h12V4.5h-3M9 11h6M9 15h6"/></svg></span> Movimenti</button>
                 <button class="tab-btn" data-tab="ricambi-report" id="tab-ricambi-report-btn"><span class="agd-i" data-emoji="&#128201;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 7l6 6 4-4 7 7M14 16h6v-6"/></svg></span> Report</button>
@@ -2010,7 +2010,7 @@
             <!-- TAB: MOVIMENTI RICAMBI -->
             <div id="tab-ricambi-movimenti" class="tab-content">
                 <div class="container">
-                    <h2>Storico Movimenti Ricambi</h2>
+                    <h2>Storico Movimenti Scorte</h2>
                     <div class="filters-bar">
                         <select id="filter-movement-ricambi-type">
                             <option value="">Tutti i tipi</option>
@@ -2046,7 +2046,7 @@
             <div id="tab-ricambi-report" class="tab-content">
                 <div class="container">
                     <div class="card">
-                        <h2>&#128201; Report Ricambi Stock</h2>
+                        <h2>&#128201; Report Scorte</h2>
                         <p style="color: var(--gray); font-size: 14px; margin-bottom: 20px;">
                             Analizza i movimenti dei ricambi per programmare gli ordini.
                         </p>
@@ -2120,7 +2120,7 @@
             <div class="container">
                 <div class="card">
                     <p style="font-size: 13px; color: var(--gray); margin-bottom: 15px;">
-                        Lo scanner cerca sia in <strong>Consumabili e Ricambi</strong> che nei <strong>Ricambi Stock</strong>
+                        Lo scanner cerca sia in <strong>Consumabili e Ricambi</strong> che nelle <strong>Scorte</strong>
                     </p>
                     <div id="scanner-container">
                         <div id="reader"></div>

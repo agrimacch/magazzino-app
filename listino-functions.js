@@ -2045,7 +2045,7 @@ const LISTINO_NOTIFICHE_TIPI = {
     IMPORT: 'Import Excel',
     SOTTOSOGLIA_CONSUMABILI: 'Sotto soglia - consumabili e ricambi',
     ESAURITO_CONSUMABILI: 'Esaurito - consumabili e ricambi',
-    ESAURITO_RICAMBI: 'Esaurito - ricambi stock',
+    ESAURITO_RICAMBI: 'Esaurito - scorte',
     SOTTOSOGLIA_FURGONE: 'Furgone da ricaricare'
 };
 
@@ -2093,7 +2093,7 @@ function magazzinoNotificaScorta(sezione, prima, dopo) {
         const nome = dopo.nome || prima.nome || 'ARTICOLO';
         const codice = dopo.codice_articolo || prima.codice_articolo || '';
         const righe = [
-            { e: 'Magazzino', v: sezione === 'ricambi' ? 'RICAMBI STOCK' : 'CONSUMABILI' },
+            { e: 'Magazzino', v: sezione === 'ricambi' ? 'SCORTE' : 'CONSUMABILI E RICAMBI' },
             { e: 'Codice', v: codice || '-' },
             { e: 'Quantit\u00E0 rimasta', v: String(qDopo) +
                 (sezione === 'consumabili' ? ' (soglia minima ' + (Number(dopo.soglia_minima) || 0) + ')' : '') }
