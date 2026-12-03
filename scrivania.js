@@ -57,7 +57,7 @@
         }
     }
 
-    // "1 scadute, 1 in scadenza oggi" (testo di richieste-robot-functions.js) -> "1 scaduta · 1 in scadenza oggi"
+    // "1 scadute, 1 in scadenza oggi" (testo di richieste-robot-functions.js) -> "1 scaduta - 1 in scadenza oggi"
     function dettaglioRichieste(titolo) {
         const m = /(\d+)\s*scadute,\s*(\d+)\s*in scadenza oggi/.exec(titolo || '');
         if (!m) return 'Scadute o in scadenza oggi';
@@ -80,7 +80,7 @@
             lista.push({
                 ico: 'alert', tono: scaduti ? 'rosso' : 'giallo',
                 titolo: scaduti ? 'Listini fornitori da aggiornare' : 'Listini fornitori in scadenza',
-                dettaglio: righe.join(' · ') || box.textContent.trim(),
+                dettaglio: righe.join(' \u00b7 ') || box.textContent.trim(),
                 bottone: 'Aggiorna',
                 azione: function () { apriEPremi('listini-prezzi'); }
             });
@@ -204,14 +204,17 @@
         const ora = new Date();
         const h = ora.getHours();
         let nome = '';
-        try { if (typeof currentUser !== 'undefined' && currentUser && currentUser.user_metadata) nome = (currentUser.user_metadata.nome || '').trim(); } catch (e) { /* niente */ }
+        try { if (typeof currentUserNome !== 'undefined' && currentUserNome) nome = currentUserNome; } catch (e) { /* niente */ }
+        try { if (!nome && typeof currentUser !== 'undefined' && currentUser && currentUser.user_metadata) nome = (currentUser.user_metadata.nome || '').trim(); } catch (e) { /* niente */ }
+        // primo nome con l'iniziale maiuscola ("MARIO ROSSI" -> "Mario")
+        if (nome) { nome = nome.split(/\s+/)[0]; nome = nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase(); }
         // "Buongiorno, Mario": il nome arriva dal profilo utente (user_metadata.nome), quando ci sara'
-        if (t) t.textContent = (h < 13 ? 'Buongiorno' : (h < 18 ? 'Buon pomeriggio' : 'Buonasera')) + (nome ? ', ' + nome.split(/\s+/)[0] : '');
+        if (t) t.textContent = (h < 13 ? 'Buongiorno' : (h < 18 ? 'Buon pomeriggio' : 'Buonasera')) + (nome ? ', ' + nome : '');
         if (d) {
             let data = ora.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
             data = data.charAt(0).toUpperCase() + data.slice(1);
             const scr = document.body.classList.contains('agd-vista-operativa');
-            d.textContent = data + (scr ? (n ? ' · ' + n + (n === 1 ? ' cosa da guardare' : ' cose da guardare') : ' · tutto in ordine') : '');
+            d.textContent = data + (scr ? (n ? ' \u00b7 ' + n + (n === 1 ? ' cosa da guardare' : ' cose da guardare') : ' \u00b7 tutto in ordine') : '');
         }
     }
 

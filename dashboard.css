@@ -180,3 +180,6 @@
 
 /* pulsanti pieni: icona bianca come il testo */
 .btn-primary .agd-i { color: inherit; }
+
+/* icone.js: pulsanti con la sola icona (matita, cestino... nelle tabelle) */
+.agd-i.agd-i-sola { margin-right: 0; }

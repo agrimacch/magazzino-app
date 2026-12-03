@@ -460,6 +460,21 @@
     #main-screen:not(.active) #agd-barra-tel { display: none; }
 }
 
+/* Campanella e mappamondo in alto: icone a linea, pulsanti quadrati come il resto */
+#main-screen > header .notifiche-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    background: #FFFFFF;
+    color: #3A4436;
+}
+#main-screen > header .notifiche-btn:hover { border-color: var(--primary); background: var(--light); }
+#main-screen > header .notifiche-btn.notifiche-btn-attivo { border-color: #D92D20; color: #B42318; }
+@media (max-width: 768px) {
+    #main-screen > header .notifiche-btn { background: transparent; border-color: rgba(255, 255, 255, 0.35); color: #FFFFFF; }
+}
+
 /* ---------- Stampa: niente menu ---------- */
 @media print {
     #agd-menu, #agd-menu-velo, #agd-menu-btn, .agd-utente, #agd-barra-tel { display: none !important; }

@@ -253,7 +253,9 @@
         try { if (typeof currentUser !== 'undefined') u = currentUser; } catch (e) { /* niente */ }
         const meta = u && u.user_metadata ? u.user_metadata : {};
         const email = u && u.email ? u.email : '';
-        let nome = (meta.nome || '').trim();
+        let nome = '';
+        try { if (typeof currentUserNome !== 'undefined' && currentUserNome) nome = currentUserNome; } catch (e) { /* niente */ }
+        if (!nome) nome = (meta.nome || '').trim();
         if (!nome && email) {
             nome = email.split('@')[0].replace(/[._-]+/g, ' ');
             nome = nome.replace(/\b\w/g, function (c) { return c.toUpperCase(); });

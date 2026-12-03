@@ -190,11 +190,11 @@ Sopra le card possono comparire gli avvisi (es. **Listini fornitori da aggiornar
 **Dashboard: due viste** (scelta nel menu utente, ricordata per utente in `user_metadata.vistaDashboard`)
 - **Classica:** saluto con la data, avviso dei listini fornitori (barra sottile), etichetta *Sezioni* e le card.
 - **Scrivania** (file `scrivania.css`, `scrivania.js`): **Da fare** + **Sezioni** (alti uguali) + **Azioni rapide**. *Da fare* non calcola dati nuovi, raccoglie gli avvisi che l'app mostra gi&agrave;: listini fornitori scaduti o in scadenza (*Aggiorna*), richieste di intervento robot scadute o in scadenza oggi (*Apri*, lo stesso numerino di Assistenza), modifiche al listino non ancora viste (*Vedi*, apre la campanella). Se non c'&egrave; niente: &quot;Niente da fare: tutto in ordine&quot;. *Azioni rapide*: Nuovo ordine cliente, Carico macchine, Rapportini, Nuovo buono, Listino Agrimacch, Planning interventi; ognuna si vede solo a chi ha accesso a quella sezione.
-- **Saluto:** Buongiorno / Buon pomeriggio / Buonasera con la data. Se nel profilo dell'utente c'&egrave; il nome (`user_metadata.nome`) diventa &quot;Buongiorno, Mario&quot; (campo Nome in Gestione Utenti: da fare).
+- **Saluto:** Buongiorno / Buon pomeriggio / Buonasera con la data. Con il nome scritto in Gestione Utenti (colonna `user_roles.nome`, letta al login) diventa &quot;Buongiorno, Mario&quot;; il nome intero compare nel menu utente.
 
 **Card** (file `dashboard.css`; la forma in `layout-compatto.css`): da PC rettangoli con l'icona a linea in un quadratino verde chiaro (grigio per Dati aziendali e Gestione Utenti), titolo, descrizione e freccina; da telefono icone in un cerchio con il nome centrato sotto, senza riquadro bianco.
 
-**Icone a linea al posto delle emoji** nelle card, nei titoli delle sezioni, nelle schede, nei pulsanti &quot;Torna a...&quot; e principali e nei titoli delle finestre (circa 210, classe `agd-i`; l'emoji originale &egrave; scritta in `data-emoji`). Restano per ora le emoji scritte dal JavaScript (tabelle, messaggi, interruttori) e quelle dei 22 titoli/pulsanti che il JavaScript riscrive mentre si usano.
+**Icone a linea al posto delle emoji** nelle card, nei titoli delle sezioni, nelle schede, nei pulsanti &quot;Torna a...&quot; e principali e nei titoli delle finestre (circa 210, classe `agd-i`; l'emoji originale &egrave; scritta in `data-emoji`). Per titoli e pulsanti scritti o riscritti dal JavaScript (finestre, pulsanti delle tabelle come matita e cestino) ci pensa `icone.js`: quando il testo di un titolo o di un pulsante **inizia** con un'emoji conosciuta la sostituisce con l'icona, anche sui contenuti disegnati dopo, senza modificare i file con la logica. Restano le emoji in mezzo al testo, quelle non in tabella e i pallini colorati dei tipi di intervento (il colore &egrave; l'informazione); buoni, cartellini e fogli da stampare non vengono toccati. Campanella e mappamondo in alto sono icone a linea; il ruolo non ha pi&ugrave; l'emoji.
 
 **Telefono** (fino a 768 pixel): intestazione verde scuro con il logo bianco, barra in basso **Home, Magazzino, Scanner, Ordini, Menu** (secondo i permessi: chi non vede Ordini, es. i tecnici, vede Assistenza). Le barre attaccate al fondo (rapportino in corso, inventario furgoni) e i messaggi a comparsa salgono sopra la barra; la versione dell'app sta nel menu utente.
 
@@ -673,8 +673,9 @@ Configurazione: eseguire una volta `supabase/dati-azienda-setup.sql` (crea la ta
 
 Percorso: Dashboard &rarr; Gestione Utenti.
 
-- **Aggiungere** un utente: email, password iniziale, ruolo (admin / operatore / **tecnico**) e **iniziali** (usate nelle tabelle movimenti su mobile).
-- **Modificare** ruolo e iniziali con &#9997;.
+- **Aggiungere** un utente: email, password iniziale, **nome e cognome** (per il saluto &quot;Buongiorno, Mario&quot; in Dashboard e il menu utente; facoltativo), ruolo (admin / operatore / **tecnico**) e **iniziali** (usate nelle tabelle movimenti su mobile).
+- Il **nome** si salva nella colonna `nome` di `user_roles` (script `supabase/utenti-nome.sql`, da eseguire una volta): si scrive come si vuole (es. Mario Rossi), nel saluto compare solo il primo nome. Nell'elenco utenti il nome sta sopra l'email.
+- **Modificare** nome, ruolo e iniziali con &#9997;.
 - **Eliminare** un utente con &#128465;. Attenzione: cancella solo il ruolo, l'account resta in Supabase &rarr; Authentication &rarr; Users. Per riusare la stessa email eliminare anche l'account da l&igrave; (o con SQL: `delete from auth.users where lower(email) = lower('email@esempio.it');`).
 
 ---
@@ -704,6 +705,8 @@ Percorso: Dashboard &rarr; Gestione Utenti.
 | `daltonici.css` | Colori per daltonici (body.daltonici) |
 | `tema.css` | Grafica nuova: colori, carattere Manrope, pulsanti, campi, schede, tabelle (dentro lo schermo, testi a sinistra), finestre |
 | `menu.css`, `menu.js`, `logo-bianco.png` | Menu laterale (anche ridotto a icone, per utente), intestazione, menu utente, barra in basso del telefono, &quot;Torna a Ordini Clienti&quot; |
+| `icone.js` | Emoji iniziali di titoli e pulsanti (anche scritti dal codice) sostituite con icone a linea; tabella emoji &rarr; icona dentro il file |
+| `supabase/utenti-nome.sql` | Colonna `nome` di `user_roles` (nome degli utenti per il saluto) |
 | `dashboard.css` | Card con le icone a linea (Dashboard e menu interni), icone `agd-i` al posto delle emoji |
 | `scrivania.css`, `scrivania.js` | Dashboard vista Scrivania (Da fare, Sezioni, Azioni rapide), saluto, scelta della vista per utente |
 | `vai-app.sh`, `vai-grafica.sh` | Solo sul Mac (mai pubblicati): passano tra l'app pubblicata e la copia &quot;grafica-nuova&quot; (capitolo 11.6) |
@@ -854,6 +857,8 @@ Per lavorare a modifiche grandi senza toccare il sito si usa una copia separata 
 
 ## 15. STORICO MODIFICHE PRINCIPALI
 
+- **3 dicembre 2026 (dopo la v8.9.0)** - Nome degli utenti in Gestione Utenti (saluto &quot;Buongiorno, Mario&quot;, script `supabase/utenti-nome.sql`); `icone.js` (icone al posto delle emoji anche in titoli e pulsanti scritti dal codice); campanella e mappamondo con icone a linea, ruolo senza emoji; barre a tutta larghezza; Richieste interventi robot a schede da telefono; pulsanti di scelta senza testo tagliato.
+- **v8.9.0 (3 dicembre 2026)** - Pubblicata la grafica nuova (dettagli nella voce seguente e nel capitolo 4.1).
 - **3 dicembre 2026 - Grafica nuova (copia &quot;grafica-nuova&quot;)** - Tema da gestionale (Manrope, verde scuro, tabelle dentro lo schermo e allineate a sinistra), menu laterale con menu ridotto per utente (e automatico nei listini sotto 1300 px), menu utente (vista, menu ridotto, daltonici, esci), Dashboard Classica con icone a linea e vista **Scrivania** (Da fare, Sezioni, Azioni rapide), icone al posto delle emoji in titoli, schede e pulsanti, telefono con intestazione verde e barra in basso, &quot;Torna a Ordini Clienti&quot;, disponibilit&agrave; del listino sotto il modello. Dettagli nel capitolo 4.1.
 
 - **3 dicembre 2026 (dopo la v8.7.7)** - **Layout compatto**: card pi&ugrave; piccole in Dashboard e in tutti i menu (pi&ugrave; card per riga), intestazione e barra "Torna a..." ferme in alto mentre si scorre (`layout-compatto.css`, `layout-compatto.js`). Inventario Macchine: tolto per tutti il pulsante **Nuova voce** in alto (resta il + nel Quaderno), **Carico pi&ugrave; modelli** si chiama **Carico**; Carico macchine e Carico a raffica restano solo per l'admin. Manuale aggiornato (intestazione, indice, struttura, dashboard, file).

@@ -16,6 +16,7 @@ const SHOW_WHATS_NEW_POPUP = false;
 
 let currentUser = null;
 let currentUserRole = null;
+let currentUserNome = '';   // dic 2026: nome dell'utente (user_roles.nome) per saluto e menu utente
 let loggedInUserEmail = null;
 let allArticles = [];
 let allMovements = [];
@@ -90,9 +91,10 @@ function sezioneConsentita(sectionName) {
 }
 
 function ruoloEtichetta(role) {
-    if (role === 'admin') return '&#128081; Admin';
-    if (role === 'tecnico') return '&#128119; Tecnico';
-    return '&#128100; Operatore';
+    // dic 2026: senza emoji (grafica nuova), il ruolo si legge dalla scritta e dal colore
+    if (role === 'admin') return 'Admin';
+    if (role === 'tecnico') return 'Tecnico';
+    return 'Operatore';
 }
 
 // ========================================
@@ -817,15 +819,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function loadUserRole() {
     const { data, error } = await supabaseClient
         .from('user_roles')
-        .select('role')
+        .select('*')                      // dic 2026: anche il nome (colonna nome, se c'e')
         .eq('email', currentUser.email)
         .single();
     
     if (error || !data) {
         currentUserRole = 'operatore';
+        currentUserNome = '';
     } else {
         currentUserRole = data.role;
+        currentUserNome = (data.nome || '').trim();
     }
+    // Grafica nuova: saluto "Buongiorno, Mario" e menu utente in alto (scrivania.js, menu.js)
+    if (window.agdUtenteRiempi) window.agdUtenteRiempi();
+    if (window.agdScrivaniaAggiorna) window.agdScrivaniaAggiorna();
     
     applyRolePermissions();
 }
@@ -2738,14 +2745,15 @@ async function renderUsersList() {
         const roleClass = (user.role === 'admin' || user.role === 'tecnico') ? user.role : 'operatore';
         const roleText = ruoloEtichetta(user.role);
         
+        const nomeUtente = String(user.nome || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         row.innerHTML = `
-            <td>${user.email}</td>
+            <td>${nomeUtente ? '<strong>' + nomeUtente + '</strong><br><small style="color: var(--gray);">' + user.email + '</small>' : user.email}</td>
             <td style="font-weight: 700; text-align: center;">${user.iniziali || '-'}</td>
             <td><span class="role-badge ${roleClass}">${roleText}</span></td>
             <td>
                 ${isCurrentUser ? 
                     '<span style="color: var(--gray); font-size: 12px;">Il tuo account</span>' : 
-                    `<button class="btn-primary btn-edit-user" data-email="${user.email}" data-initials="${user.iniziali || ''}" data-role="${user.role}" style="padding: 6px 12px; font-size: 12px; margin-right: 5px;">Modifica</button>
+                    `<button class="btn-primary btn-edit-user" data-email="${user.email}" data-initials="${user.iniziali || ''}" data-nome="${nomeUtente}" data-role="${user.role}" style="padding: 6px 12px; font-size: 12px; margin-right: 5px;">Modifica</button>
                     <button class="btn-danger btn-delete-user" data-email="${user.email}" style="padding: 6px 12px; font-size: 12px;">Elimina</button>`
                 }
             </td>
@@ -2759,7 +2767,7 @@ async function renderUsersList() {
             const email = e.target.dataset.email;
             const initials = e.target.dataset.initials;
             const role = e.target.dataset.role;
-            openEditUserModal(email, initials, role);
+            openEditUserModal(email, initials, role, e.target.dataset.nome || '');
         });
     });
     
@@ -2780,6 +2788,8 @@ async function handleNewUserForm(e) {
     const password = document.getElementById('new-user-password').value;
     const initials = document.getElementById('new-user-initials').value.toUpperCase();
     const role = document.getElementById('new-user-role').value;
+    const campoNomeNuovo = document.getElementById('new-user-nome');
+    const nomeNuovo = campoNomeNuovo ? campoNomeNuovo.value.trim().replace(/\s+/g, ' ') : '';
     
     try {
         const { data: { session: adminSession } } = await supabaseClient.auth.getSession();
@@ -2822,7 +2832,7 @@ async function handleNewUserForm(e) {
         const { error: roleError } = await supabaseClient
             .from('user_roles')
             .insert([
-                { email, role, iniziali: initials }
+                { email, role, iniziali: initials, nome: nomeNuovo || null }
             ]);
         
         if (roleError) {
@@ -2861,8 +2871,10 @@ async function deleteUser(email) {
     }
 }
 
-function openEditUserModal(email, initials, role) {
+function openEditUserModal(email, initials, role, nome) {
     document.getElementById('edit-user-email').value = email;
+    const campoNome = document.getElementById('edit-user-nome');
+    if (campoNome) campoNome.value = nome || '';
     document.getElementById('edit-user-email-display').textContent = email;
     document.getElementById('edit-user-initials').value = initials || '';
     document.getElementById('edit-user-role').value = role;
@@ -2881,13 +2893,16 @@ async function handleEditUserForm(e) {
     const email = document.getElementById('edit-user-email').value;
     const initials = document.getElementById('edit-user-initials').value.toUpperCase();
     const role = document.getElementById('edit-user-role').value;
+    const campoNome = document.getElementById('edit-user-nome');
+    const nome = campoNome ? campoNome.value.trim().replace(/\s+/g, ' ') : '';
     
     try {
         const { error } = await supabaseClient
             .from('user_roles')
             .update({
                 iniziali: initials,
-                role: role
+                role: role,
+                nome: nome || null      // dic 2026: supabase/utenti-nome.sql
             })
             .eq('email', email);
         

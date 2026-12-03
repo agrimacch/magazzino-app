@@ -198,10 +198,10 @@
             </div>
             <div class="user-info">
                 <!-- Campanella notifiche listino (numerino = modifiche di altri non ancora viste) -->
-                <button type="button" id="notifiche-btn" class="notifiche-btn" title="Notifiche" aria-label="Notifiche">&#128276;<span id="notifiche-badge" class="notifiche-badge hidden"></span></button>
+                <button type="button" id="notifiche-btn" class="notifiche-btn" title="Notifiche" aria-label="Notifiche"><svg class="agd-hico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg><span id="notifiche-badge" class="notifiche-badge hidden"></span></button>
                 <!-- Organizzazione interventi robot (mappa): solo admin, sempre visibile in alto -->
                 <button type="button" id="org-btn" class="notifiche-btn" title="Organizzazione interventi robot (mappa)" aria-label="Organizzazione interventi robot"
-                    onclick="openSection('organizzazione-robot')" style="display: none;">&#127758;<span id="ass-badge-organizzazione" class="notifiche-badge hidden"></span></button>
+                    onclick="openSection('organizzazione-robot')" style="display: none;"><svg class="agd-hico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span id="ass-badge-organizzazione" class="notifiche-badge hidden"></span></button>
                 <!-- grafica nuova: MENU UTENTE (menu.js). Dentro: vista della Dashboard, menu ridotto,
                      colori per daltonici (#daltonici-btn), ruolo (#user-role) ed Esci (#logout-btn):
                      sono gli STESSI elementi di prima, solo spostati qui (app.js li trova per id). -->
@@ -2458,6 +2458,9 @@
                         <label>Password *</label>
                         <input type="password" id="new-user-password" placeholder="Minimo 6 caratteri" required minlength="6" autocomplete="new-password">
 
+                        <label>Nome e cognome (es: Giovanni Martini)</label>
+                        <input type="text" id="new-user-nome" placeholder="Giovanni Martini" maxlength="60" autocomplete="off" style="text-transform: none;">
+
                         <label>Iniziali * (es: GM per Giovanni Martini)</label>
                         <input type="text" id="new-user-initials" placeholder="GM" required maxlength="3" style="text-transform: uppercase;">
 
@@ -2479,7 +2482,7 @@
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Email</th>
+                                    <th>Nome / Email</th>
                                     <th>Iniziali</th>
                                     <th>Ruolo</th>
                                     <th>Azioni</th>
@@ -2649,6 +2652,9 @@
                 <div style="background: var(--light); padding: 12px; border-radius: 8px; margin-bottom: 15px; color: var(--gray); font-weight: 600;">
                     <span id="edit-user-email-display"></span>
                 </div>
+
+                <label>Nome e cognome <small style="font-weight: 400; color: var(--gray);">(per il saluto in Dashboard)</small></label>
+                <input type="text" id="edit-user-nome" placeholder="Giovanni Martini" maxlength="60" autocomplete="off" style="text-transform: none;">
 
                 <label>Iniziali * (es: GM)</label>
                 <input type="text" id="edit-user-initials" placeholder="GM" required maxlength="3" style="text-transform: uppercase;">
@@ -4428,6 +4434,8 @@
     <script src="cartellini-functions.js?v=8.9.0"></script>
     <script src="contanti-functions.js?v=8.9.0"></script>
     <script src="server-functions.js?v=8.9.0"></script>
+    <!-- grafica nuova: emoji iniziali di titoli e pulsanti -> icone a linea (anche quelli scritti dal codice) -->
+    <script src="icone.js?v=8.9.0"></script>
     <script src="menu.js?v=8.9.0"></script>
     <script src="scrivania.js?v=8.9.0"></script>
     <script src="layout-compatto.js?v=8.9.0"></script>
