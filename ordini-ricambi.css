@@ -250,3 +250,103 @@
     .or-xls-det { min-width: 0; margin-top: 4px; }
     .or-riga-errore { background: #FFF7F7; }
 }
+
+/* ============================================================ */
+/* FASE 2: Libro ordini ricambi (usa le classi del libro        */
+/* ordini macchine: om-*, mac-*). z-index: finestre = .modal.    */
+/* ============================================================ */
+#section-ordini-ricambi .or-tabs { margin-bottom: 14px; }
+
+.or-dest {
+    display: inline-block;
+    border: 1px solid #B7D3B0;
+    background: #EEF6EC;
+    color: #2F5D2B;
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+.or-dest-scorte { border-color: #BFDBFE; background: #EFF6FF; color: #1E40AF; }
+.or-dest:disabled { cursor: default; opacity: 0.9; }
+
+.or-cod { font-weight: 800; }
+.or-descr { font-weight: 600; }
+
+.or-qta {
+    width: 70px !important;
+    min-width: 0;
+    padding: 4px 6px !important;
+    margin: 0 4px 0 0 !important;
+    font-weight: 800;
+    text-align: center;
+    display: inline-block !important;
+}
+
+.or-tag-soglia {
+    display: inline-block;
+    background: #FEF3C7;
+    color: #92400E;
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.or-gia {
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-left: 3px solid #F59E0B;
+    background: #FFFBEB;
+    font-size: 12px;
+}
+
+.or-ok {
+    margin-top: 8px;
+    padding: 6px 10px;
+    border-left: 3px solid var(--primary, #2F5D2B);
+    background: #F0F7EE;
+    font-size: 13px;
+}
+
+/* finestra Aggiungi articolo */
+.or-add-lista {
+    max-height: 260px;
+    overflow-y: auto;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: 8px;
+    margin: 4px 0 10px;
+}
+.or-add-voce {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: none;
+    border-bottom: 1px solid var(--agd-bordo, #E3E7DF);
+    background: #fff;
+    padding: 8px 10px;
+    cursor: pointer;
+    font-size: 13px;
+}
+.or-add-voce:hover { background: #F4F8F2; }
+.or-add-voce small { display: block; color: var(--gray, #6B7280); font-size: 11px; }
+.or-add-vuoto { padding: 10px; font-size: 13px; }
+
+.or-of-righe {
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin-bottom: 10px;
+    font-size: 13px;
+}
+.or-of-riga { padding: 3px 0; border-bottom: 1px dashed #E5E7EB; }
+.or-of-riga:last-child { border-bottom: none; }
+
+@media (max-width: 768px) {
+    .or-qta { width: 60px !important; }
+}

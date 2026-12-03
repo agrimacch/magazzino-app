@@ -8,6 +8,7 @@
 //              Soglia, riordino, note e giacenza restano di ogni posto.
 //            - Sezione "Ordini Ricambi" (dentro Magazzino) con l'EXCEL PER FORNITORE:
 //              si scarica, si corregge, si ricarica con anteprima e si salva.
+//   FASE 2:  il LIBRO ORDINI (ordini-ricambi-libro.js, script supabase/ordini-ricambi-2-ordini.sql).
 // Prezzi: acquisto = NETTO IVA ESCLUSA; vendita/listino = IVA INCLUSA.
 // ============================================================
 
@@ -131,10 +132,15 @@ function orTestoAllineati(n, altroPosto) {
 // ============================================================
 function openOrdiniRicambi() {
     orRiempiSceltaFornitori();
+    // fase 2: scheda Libro ordini (predefinita) o Excel per fornitore
+    if (typeof orTab === 'function') orTab(sessionStorage.getItem('orTab') || 'libro');
     const attese = [];
     if (!orArticoli().length && typeof loadInventory === 'function') attese.push(loadInventory());
     if (!orScorte().length && typeof loadRicambi === 'function') attese.push(loadRicambi());
-    if (attese.length) Promise.all(attese).then(orRiempiSceltaFornitori).catch(() => {});
+    if (attese.length) Promise.all(attese).then(() => {
+        orRiempiSceltaFornitori();
+        if (typeof orLibroRender === 'function') orLibroRender();
+    }).catch(() => {});
 }
 
 // Elenco a tendina per lo scarico

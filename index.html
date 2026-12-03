@@ -1857,6 +1857,35 @@
                 </div>
                 <h2 class="section-title"><span class="agd-i" data-emoji="&#128203;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="M8.5 12h7M8.5 16h5"/></svg></span> Ordini Ricambi</h2>
             </div>
+            <!-- fase 2: schede Libro ordini / Excel per fornitore (orTab in ordini-ricambi-libro.js) -->
+            <nav class="tabs or-tabs">
+                <button type="button" class="tab-btn active" data-or-tab="libro">&#128210; Libro ordini</button>
+                <button type="button" class="tab-btn" data-or-tab="excel">&#128193; Excel per fornitore</button>
+            </nav>
+
+            <!-- SCHEDA LIBRO ORDINI (divisori = fornitori; pagine = ORDINI NORMALE e programmi) -->
+            <div id="or-tab-libro" class="tab-content active">
+            <div class="container">
+                <div id="or-avviso-sql" class="mac-info hidden">&#9888;&#65039; Per il libro degli ordini va eseguito su Supabase lo script <strong>supabase/ordini-ricambi-2-ordini.sql</strong>.</div>
+                <div id="or-riepilogo" class="om-riepilogo"></div>
+                <div class="om-barra">
+                    <select id="or-vai-fornitore" aria-label="Vai al fornitore"></select>
+                    <label class="mac-check"><input type="checkbox" id="or-mostra-arrivati"> Mostra ordini gi&agrave; arrivati</label>
+                </div>
+                <div class="mac-legenda">
+                    <span><span class="mac-quadro st-daordinare"></span> = da ordinare</span>
+                    <span><span class="mac-quadro st-ordinata"></span> = ordinato, da arrivare</span>
+                    <span><span class="mac-quadro om-quadro-ok">&#10003;</span> = arrivato</span>
+                </div>
+                <div class="mac-quaderno om-libro">
+                    <div id="or-pagina" class="mac-q-pagina"></div>
+                    <div id="or-divisori" class="mac-q-divisori"></div>
+                </div>
+            </div>
+            </div>
+
+            <!-- SCHEDA EXCEL PER FORNITORE (fase 1b) -->
+            <div id="or-tab-excel" class="tab-content">
             <div class="container">
                 <div class="card or-xls-card">
                     <h2><span class="agd-i" data-emoji="&#128193;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg></span> Excel per fornitore
@@ -1885,6 +1914,7 @@
 
                     <div id="or-xls-anteprima" hidden></div>
                 </div>
+            </div>
             </div>
         </div>
 
@@ -2731,6 +2761,100 @@
     </div>
 
     <!-- Modal per modifica RICAMBIO -->
+    <!-- ORDINI RICAMBI (fase 2): Aggiungi articolo da ordinare -->
+    <div id="or-add-modal" class="modal hidden">
+        <div class="modal-content mac-modal-content">
+            <div class="modal-header">
+                <h3>Aggiungi da ordinare - <span id="or-add-fornitore"></span></h3>
+                <button type="button" class="modal-close" onclick="orChiudiAggiungi()">&times;</button>
+            </div>
+            <label>Cerca l'articolo <small>(codice, descrizione, marca o codice a barre: va bene anche il lettore)</small></label>
+            <input type="text" id="or-add-cerca" placeholder="&#128269; Cerca in Consumabili e Ricambi e nelle Scorte..." autocomplete="off"
+                oninput="orAddCerca()" onkeydown="if (event.key === 'Enter') { event.preventDefault(); orAddCerca(); }">
+            <div id="or-add-risultati" class="or-add-lista hidden"></div>
+            <div id="or-add-scelto"></div>
+            <div id="or-add-libero" class="hidden">
+                <p class="mac-aiuto">Articolo che non c'&egrave; in magazzino: scrivi codice e descrizione (all'arrivo si potr&agrave; creare).</p>
+                <div class="form-row">
+                    <div class="form-col"><label>Codice</label><input type="text" id="or-add-codice" autocomplete="off"></div>
+                    <div class="form-col"><label>Descrizione</label><input type="text" id="or-add-descrizione" autocomplete="off"></div>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-col">
+                    <label>Quanti *</label>
+                    <input type="number" id="or-add-qta" min="1" inputmode="numeric">
+                </div>
+                <div class="form-col">
+                    <label>Dove si carica all'arrivo</label>
+                    <select id="or-add-dest">
+                        <option value="MAGAZZINO">Consumabili e Ricambi</option>
+                        <option value="SCORTE">Scorte</option>
+                    </select>
+                </div>
+            </div>
+            <label>Note</label>
+            <input type="text" id="or-add-note" placeholder="es. urgente, per cliente..." autocomplete="off">
+            <div id="or-add-esito"></div>
+            <div class="modal-buttons">
+                <button type="button" class="btn-primary" onclick="orAddSalva()">&#10133; Aggiungi</button>
+                <button type="button" class="btn-secondary" onclick="orChiudiAggiungi()">Chiudi</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ORDINI RICAMBI (fase 2): Segna come ordinate / modifica ordine -->
+    <div id="or-of-modal" class="modal hidden">
+        <div class="modal-content mac-modal-content">
+            <div class="modal-header">
+                <h3 id="or-of-titolo">Ordine al fornitore</h3>
+                <button type="button" class="modal-close" onclick="orChiudiOrdine()">&times;</button>
+            </div>
+            <div id="or-of-righe" class="or-of-righe"></div>
+            <div class="form-row">
+                <div class="form-col">
+                    <label>Data dell'ordine *</label>
+                    <input type="date" id="or-of-data">
+                </div>
+                <div class="form-col">
+                    <label>Iniziali di chi l'ha fatto *</label>
+                    <input type="text" id="or-of-operatore" maxlength="10" placeholder="es. DZ" autocomplete="off">
+                </div>
+            </div>
+            <label>Programma</label>
+            <select id="or-of-sezione"></select>
+            <label>Consegna prevista <small>(testo libero, es. CONSEGNA DICEMBRE 2026)</small></label>
+            <input type="text" id="or-of-consegna" autocomplete="off">
+            <label>Note</label>
+            <input type="text" id="or-of-note" placeholder="es. numero conferma d'ordine, condizioni..." autocomplete="off">
+            <div class="modal-buttons">
+                <button type="button" id="or-of-salva" class="btn-primary" onclick="orSalvaOrdine()">Salva</button>
+                <button type="button" class="btn-secondary" onclick="orChiudiOrdine()">Annulla</button>
+                <button type="button" id="or-of-elimina" class="btn-danger hidden" onclick="orEliminaOrdine()">Elimina ordine</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ORDINI RICAMBI (fase 2): Programma del fornitore (consegne programmate) -->
+    <div id="or-sez-modal" class="modal hidden">
+        <div class="modal-content mac-modal-content">
+            <div class="modal-header">
+                <h3 id="or-sez-titolo">Programma</h3>
+                <button type="button" class="modal-close" onclick="orChiudiProgramma()">&times;</button>
+            </div>
+            <label>Nome *</label>
+            <input type="text" id="or-sez-nome" placeholder="es. PROGRAMMA 2027" autocomplete="off">
+            <label>Note</label>
+            <input type="text" id="or-sez-note" placeholder="es. condizioni del programma" autocomplete="off">
+            <label id="or-sez-chiusa-box" class="mac-check hidden"><input type="checkbox" id="or-sez-chiusa"> Programma finito (si vede in grigio)</label>
+            <div class="modal-buttons">
+                <button type="button" class="btn-primary" onclick="orSalvaProgramma()">Salva</button>
+                <button type="button" class="btn-secondary" onclick="orChiudiProgramma()">Annulla</button>
+                <button type="button" id="or-sez-elimina" class="btn-danger hidden" onclick="orEliminaProgramma()">Elimina</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ORDINI RICAMBI: informativa dell'Excel per fornitore (pulsante "i") -->
     <div id="or-info-modal" class="modal hidden" onclick="if (event.target === this) orChiudiInfo()">
         <div class="modal-content">
@@ -4624,6 +4748,7 @@
     <script src="ricambi-functions.js?v=8.9.2"></script>
     <!-- Ordini Ricambi (dic 2026, in costruzione) -->
     <script src="ordini-ricambi-functions.js?v=8.9.2"></script>
+    <script src="ordini-ricambi-libro.js?v=8.9.2"></script>
     <script src="listino-functions.js?v=8.9.2"></script>
     <script src="fornitori-functions.js?v=8.9.2"></script>
     <script src="interventi-functions.js?v=8.9.2"></script>
