@@ -41,6 +41,8 @@
     <link rel="stylesheet" href="dashboard.css?v=8.9.2">
     <!-- grafica nuova fase 5: Scrivania (vista operativa della Dashboard) -->
     <link rel="stylesheet" href="scrivania.css?v=8.9.2">
+    <!-- Ordini Ricambi (dic 2026, in costruzione) -->
+    <link rel="stylesheet" href="ordini-ricambi.css?v=8.9.2">
     <link rel="stylesheet" href="daltonici.css?v=8.9.2">
     <!-- dic 2026: card compatte + intestazione e barra "Torna a" fisse. Deve restare l'ULTIMO css -->
     <link rel="stylesheet" href="layout-compatto.css?v=8.9.2">
@@ -175,6 +177,8 @@
             <button type="button" class="agd-voce" data-gruppo="utenti" data-card="dashboard-utenti-card" onclick="agdMenuVai(function () { openSection('utenti'); })"><svg class="agd-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg><span class="agd-voce-nome">Gestione Utenti</span></button>
         </aside>
         <div id="agd-menu-velo" onclick="agdMenuChiudi()"></div>
+        <!-- Ordini Ricambi: suggerimenti per il campo Fornitore (riempito da ordini-ricambi-functions.js) -->
+        <datalist id="or-lista-fornitori"></datalist>
         <!-- grafica nuova fase 7: BARRA IN BASSO (solo telefono, menu.css + menu.js).
              Le voci seguono i permessi come le card; Assistenza compare se Ordini non c'e' (es. tecnici). -->
         <nav id="agd-barra-tel" aria-label="Navigazione rapida">
@@ -1675,8 +1679,8 @@
                                     <input type="text" id="new-barcode" placeholder="Codice a barre" required>
                                 </div>
                                 <div class="form-col">
-                                    <label>Marca/Fornitore</label>
-                                    <input type="text" id="new-brand" placeholder="Marca/Fornitore">
+                                    <label>Marca</label>
+                                    <input type="text" id="new-brand" placeholder="Marca">
                                 </div>
                             </div>
 
@@ -1711,6 +1715,26 @@
                             <label>Prezzo Vendita &#8364; (IVA inclusa) *</label>
                             <input type="number" step="0.01" id="new-price" placeholder="0.00" required>
 
+                            <!-- Ordini Ricambi (dic 2026): a chi si ordina e quanto -->
+                            <div class="or-campi">
+                                <div class="or-campi-titolo">Ordini al fornitore</div>
+                                <div class="form-row">
+                                    <div class="form-col">
+                                        <label>Fornitore <small class="or-aiuto">(a chi si ordina)</small></label>
+                                        <input type="text" id="new-fornitore" placeholder="es. ROSSI RICAMBI" list="or-lista-fornitori" autocomplete="off">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-col">
+                                        <label>Quantit&agrave; di riordino <small class="or-aiuto">(quanti ordinarne)</small></label>
+                                        <input type="number" id="new-riordino" min="0" step="1" placeholder="es. 20">
+                                    </div>
+                                    <div class="form-col">
+                                        <label>Confezione <small class="or-aiuto">(si ordina a multipli di)</small></label>
+                                        <input type="number" id="new-confezione" min="1" step="1" placeholder="es. 10">
+                                    </div>
+                                </div>
+                            </div>
                             <button type="submit" class="btn-primary">Salva Articolo</button>
                         </form>
                     </div>
@@ -1893,8 +1917,8 @@
                                     <input type="text" id="new-ricambio-barcode" placeholder="Codice a barre">
                                 </div>
                                 <div class="form-col">
-                                    <label>Marca/Fornitore *</label>
-                                    <input type="text" id="new-ricambio-brand" placeholder="Marca/Fornitore" required>
+                                    <label>Marca *</label>
+                                    <input type="text" id="new-ricambio-brand" placeholder="Marca" required>
                                 </div>
                             </div>
 
@@ -1904,6 +1928,43 @@
                             <label>Note (opzionale)</label>
                             <textarea id="new-ricambio-notes" placeholder="Note aggiuntive" rows="2"></textarea>
 
+                            <!-- Ordini Ricambi (dic 2026): a chi si ordina e quanto -->
+                            <div class="or-campi">
+                                <div class="or-campi-titolo">Ordini al fornitore</div>
+                                <div class="form-row">
+                                    <div class="form-col">
+                                        <label>Fornitore <small class="or-aiuto">(a chi si ordina)</small></label>
+                                        <input type="text" id="new-ricambio-fornitore" placeholder="es. ROSSI RICAMBI" list="or-lista-fornitori" autocomplete="off">
+                                    </div>
+                                    <div class="form-col">
+                                        <label>Soglia minima <small class="or-aiuto">(sotto = da riordinare)</small></label>
+                                        <input type="number" id="new-ricambio-soglia" min="0" step="1" placeholder="1">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-col">
+                                        <label>Quantit&agrave; di riordino <small class="or-aiuto">(quanti ordinarne)</small></label>
+                                        <input type="number" id="new-ricambio-riordino" min="0" step="1" placeholder="es. 20">
+                                    </div>
+                                    <div class="form-col">
+                                        <label>Confezione <small class="or-aiuto">(si ordina a multipli di)</small></label>
+                                        <input type="number" id="new-ricambio-confezione" min="1" step="1" placeholder="es. 10">
+                                    </div>
+                                </div>
+                                <div class="or-campi-titolo">Prezzi</div>
+                                <div class="form-row">
+                                    <div class="form-col">
+                                        <label>Prezzo acquisto NETTO &#8364; <small class="or-aiuto">(IVA ESCLUSA)</small></label>
+                                        <input type="number" id="new-ricambio-price-buy" min="0" step="0.01" placeholder="0.00">
+                                    </div>
+                                    <div class="form-col">
+                                        <label>IVA %</label>
+                                        <input type="number" id="new-ricambio-iva" min="0" step="0.01" value="22">
+                                    </div>
+                                </div>
+                                <label>Prezzo vendita / listino &#8364; <small class="or-aiuto">(IVA INCLUSA)</small></label>
+                                <input type="number" id="new-ricambio-price" min="0" step="0.01" placeholder="0.00">
+                            </div>
                             <button type="submit" class="btn-primary">Salva Ricambio</button>
                         </form>
                     </div>
@@ -2553,8 +2614,8 @@
                 <label>Codice a Barre *</label>
                 <input type="text" id="edit-barcode" placeholder="Codice a barre" required>
 
-                <label>Marca/Fornitore</label>
-                <input type="text" id="edit-brand" placeholder="Marca/Fornitore">
+                <label>Marca</label>
+                <input type="text" id="edit-brand" placeholder="Marca">
 
                 <label>Descrizione</label>
                 <textarea id="edit-description" placeholder="Descrizione (opzionale)" rows="3"></textarea>
@@ -2587,6 +2648,26 @@
                 <label>Prezzo Vendita &#8364; (IVA inclusa) *</label>
                 <input type="number" step="0.01" id="edit-price" placeholder="0.00" required>
 
+                <!-- Ordini Ricambi (dic 2026): a chi si ordina e quanto -->
+                <div class="or-campi">
+                    <div class="or-campi-titolo">Ordini al fornitore</div>
+                    <div class="form-row">
+                        <div class="form-col">
+                            <label>Fornitore <small class="or-aiuto">(a chi si ordina)</small></label>
+                            <input type="text" id="edit-fornitore" placeholder="es. ROSSI RICAMBI" list="or-lista-fornitori" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-col">
+                            <label>Quantit&agrave; di riordino <small class="or-aiuto">(quanti ordinarne)</small></label>
+                            <input type="number" id="edit-riordino" min="0" step="1" placeholder="es. 20">
+                        </div>
+                        <div class="form-col">
+                            <label>Confezione <small class="or-aiuto">(si ordina a multipli di)</small></label>
+                            <input type="number" id="edit-confezione" min="1" step="1" placeholder="es. 10">
+                        </div>
+                    </div>
+                </div>
                 <div class="modal-buttons">
                     <button type="submit" class="btn-primary">Salva Modifiche</button>
                     <button type="button" id="edit-cancel" class="btn-secondary">Annulla</button>
@@ -2619,8 +2700,8 @@
                         <input type="text" id="edit-ricambio-barcode" placeholder="Codice a barre">
                     </div>
                     <div class="form-col">
-                        <label>Marca/Fornitore *</label>
-                        <input type="text" id="edit-ricambio-brand" placeholder="Marca/Fornitore" required>
+                        <label>Marca *</label>
+                        <input type="text" id="edit-ricambio-brand" placeholder="Marca" required>
                     </div>
                 </div>
 
@@ -2630,6 +2711,43 @@
                 <label>Note</label>
                 <textarea id="edit-ricambio-notes" placeholder="Note aggiuntive" rows="2"></textarea>
 
+                <!-- Ordini Ricambi (dic 2026): a chi si ordina e quanto -->
+                <div class="or-campi">
+                    <div class="or-campi-titolo">Ordini al fornitore</div>
+                    <div class="form-row">
+                        <div class="form-col">
+                            <label>Fornitore <small class="or-aiuto">(a chi si ordina)</small></label>
+                            <input type="text" id="edit-ricambio-fornitore" placeholder="es. ROSSI RICAMBI" list="or-lista-fornitori" autocomplete="off">
+                        </div>
+                        <div class="form-col">
+                            <label>Soglia minima <small class="or-aiuto">(sotto = da riordinare)</small></label>
+                            <input type="number" id="edit-ricambio-soglia" min="0" step="1" placeholder="1">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-col">
+                            <label>Quantit&agrave; di riordino <small class="or-aiuto">(quanti ordinarne)</small></label>
+                            <input type="number" id="edit-ricambio-riordino" min="0" step="1" placeholder="es. 20">
+                        </div>
+                        <div class="form-col">
+                            <label>Confezione <small class="or-aiuto">(si ordina a multipli di)</small></label>
+                            <input type="number" id="edit-ricambio-confezione" min="1" step="1" placeholder="es. 10">
+                        </div>
+                    </div>
+                    <div class="or-campi-titolo">Prezzi</div>
+                    <div class="form-row">
+                        <div class="form-col">
+                            <label>Prezzo acquisto NETTO &#8364; <small class="or-aiuto">(IVA ESCLUSA)</small></label>
+                            <input type="number" id="edit-ricambio-price-buy" min="0" step="0.01" placeholder="0.00">
+                        </div>
+                        <div class="form-col">
+                            <label>IVA %</label>
+                            <input type="number" id="edit-ricambio-iva" min="0" step="0.01" value="22">
+                        </div>
+                    </div>
+                    <label>Prezzo vendita / listino &#8364; <small class="or-aiuto">(IVA INCLUSA)</small></label>
+                    <input type="number" id="edit-ricambio-price" min="0" step="0.01" placeholder="0.00">
+                </div>
                 <div class="modal-buttons">
                     <button type="submit" class="btn-primary">Salva Modifiche</button>
                     <button type="button" id="edit-ricambio-cancel" class="btn-secondary">Annulla</button>
@@ -4414,6 +4532,8 @@
     <!-- Versione bloccata (la libreria non e' piu' mantenuta: cosi' non cambia mai da sola) -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script src="ricambi-functions.js?v=8.9.2"></script>
+    <!-- Ordini Ricambi (dic 2026, in costruzione) -->
+    <script src="ordini-ricambi-functions.js?v=8.9.2"></script>
     <script src="listino-functions.js?v=8.9.2"></script>
     <script src="fornitori-functions.js?v=8.9.2"></script>
     <script src="interventi-functions.js?v=8.9.2"></script>

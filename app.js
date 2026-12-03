@@ -1729,7 +1729,11 @@ async function handleNewArticle(e) {
             soglia_minima: threshold,
             prezzo_acquisto: priceBuy,
             iva_percentuale: iva,
-            prezzo_vendita: price
+            prezzo_vendita: price,
+            // Ordini Ricambi (dic 2026)
+            fornitore: orTesto('new-fornitore'),
+            riordino: orNum('new-riordino'),
+            confezione: orNum('new-confezione')
         }])
         .select('id')
         .single();
@@ -1785,6 +1789,10 @@ function openEditModal(articleId) {
     document.getElementById('edit-price-buy').value = article.prezzo_acquisto;
     document.getElementById('edit-iva').value = article.iva_percentuale || 22;
     document.getElementById('edit-price').value = article.prezzo_vendita;
+    // Ordini Ricambi (dic 2026)
+    orScrivi('edit-fornitore', article.fornitore);
+    orScrivi('edit-riordino', article.riordino);
+    orScrivi('edit-confezione', article.confezione);
     
     document.getElementById('edit-modal').classList.remove('hidden');
 }
@@ -1820,7 +1828,11 @@ async function handleEditArticle(e) {
             soglia_minima: threshold,
             prezzo_acquisto: priceBuy,
             iva_percentuale: iva,
-            prezzo_vendita: price
+            prezzo_vendita: price,
+            // Ordini Ricambi (dic 2026)
+            fornitore: orTesto('edit-fornitore'),
+            riordino: orNum('edit-riordino'),
+            confezione: orNum('edit-confezione')
         })
         .eq('id', id);
     

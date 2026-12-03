@@ -652,8 +652,15 @@ async function handleNewRicambio(e) {
             codice_barre: barcode,
             marca_fornitore: brand,
             quantita: quantity,
-            soglia_minima: 1,
-            note: notes
+            soglia_minima: orNum('new-ricambio-soglia') ?? 1,
+            note: notes,
+            // Ordini Ricambi (dic 2026): fornitore, riordino, confezione e prezzi
+            fornitore: orTesto('new-ricambio-fornitore'),
+            riordino: orNum('new-ricambio-riordino'),
+            confezione: orNum('new-ricambio-confezione'),
+            prezzo_acquisto: orNum('new-ricambio-price-buy', true),     // IVA ESCLUSA
+            iva_percentuale: orNum('new-ricambio-iva', true) ?? 22,
+            prezzo_vendita: orNum('new-ricambio-price', true)           // IVA INCLUSA
         }])
         .select('id')
         .single();
@@ -712,6 +719,14 @@ function openEditRicambioModal(ricambioId) {
     document.getElementById('edit-ricambio-brand').value = ricambio.marca_fornitore;
     document.getElementById('edit-ricambio-quantity').value = ricambio.quantita;
     document.getElementById('edit-ricambio-notes').value = ricambio.note || '';
+    // Ordini Ricambi (dic 2026)
+    orScrivi('edit-ricambio-fornitore', ricambio.fornitore);
+    orScrivi('edit-ricambio-soglia', ricambio.soglia_minima ?? 1);
+    orScrivi('edit-ricambio-riordino', ricambio.riordino);
+    orScrivi('edit-ricambio-confezione', ricambio.confezione);
+    orScrivi('edit-ricambio-price-buy', ricambio.prezzo_acquisto);
+    orScrivi('edit-ricambio-iva', ricambio.iva_percentuale ?? 22);
+    orScrivi('edit-ricambio-price', ricambio.prezzo_vendita);
     
     document.getElementById('edit-ricambio-modal').classList.remove('hidden');
 }
@@ -737,8 +752,16 @@ async function handleEditRicambio(e) {
             codice_barre: barcode,
             marca_fornitore: brand,
             quantita: quantity,
-            soglia_minima: 1,
-            note: notes
+            // prima la soglia veniva rimessa a 1 a ogni modifica: ora e' quella scritta
+            soglia_minima: orNum('edit-ricambio-soglia') ?? 1,
+            note: notes,
+            // Ordini Ricambi (dic 2026)
+            fornitore: orTesto('edit-ricambio-fornitore'),
+            riordino: orNum('edit-ricambio-riordino'),
+            confezione: orNum('edit-ricambio-confezione'),
+            prezzo_acquisto: orNum('edit-ricambio-price-buy', true),    // IVA ESCLUSA
+            iva_percentuale: orNum('edit-ricambio-iva', true) ?? 22,
+            prezzo_vendita: orNum('edit-ricambio-price', true)          // IVA INCLUSA
         })
         .eq('id', id);
     

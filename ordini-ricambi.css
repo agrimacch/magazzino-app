@@ -1,0 +1,35 @@
+/* ============================================================ */
+/* ORDINI RICAMBI (dic 2026, in costruzione)                     */
+/* Fase 1a: blocco "Ordini al fornitore" (e "Prezzi" nei         */
+/* ricambi) nei moduli Nuovo / Modifica dei due magazzini.        */
+/* ============================================================ */
+.or-campi {
+    margin: 6px 0 16px;
+    padding: 14px 14px 4px;
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    border-radius: var(--border-radius-sm, 8px);
+    background: #F8FAF6;
+}
+
+.or-campi-titolo {
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #5B6457;
+}
+.or-campi-titolo:not(:first-child) { margin-top: 6px; }
+
+.or-aiuto {
+    font-weight: 400;
+    color: var(--gray, #5B6457);
+}
+
+/* da PC i campi del blocco stanno a due a due */
+@media (min-width: 769px) {
+    .or-campi .form-row {
+        grid-template-columns: 1fr 1fr;
+        gap: 0 14px;
+    }
+}
