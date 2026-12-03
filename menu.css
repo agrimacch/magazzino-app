@@ -203,6 +203,68 @@
     }
 }
 
+/* ---------- PC: menu RIDOTTO a sole icone (pulsante in cima al menu) ---------- */
+/* Piu' spazio per listini e tabelle. La scelta resta salvata nel browser. */
+.agd-menu-riduci { display: none; }
+
+@media (min-width: 1024px) {
+    .agd-menu-riduci {
+        display: inline-flex;
+        width: 36px;
+        height: 36px;
+        flex-shrink: 0;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: #A7B99B;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    .agd-menu-riduci:hover { background: #2F4626; color: #FFFFFF; }
+
+    body.agd-menu-stretto #agd-menu {
+        width: 72px;
+        padding: 16px 14px;
+        align-items: center;
+    }
+    body.agd-menu-stretto #main-screen.active { padding-left: 72px; }
+
+    body.agd-menu-stretto .agd-menu-testa { padding: 4px 0 18px; justify-content: center; }
+    body.agd-menu-stretto .agd-menu-logo { display: none; }
+    body.agd-menu-stretto .agd-menu-riduci svg { transform: scaleX(-1); }   /* freccia verso destra = allarga */
+
+    body.agd-menu-stretto .agd-menu-titolo {
+        font-size: 0;
+        padding: 0;
+        margin: 10px 8px;
+        width: 28px;
+        border-top: 1px solid #3B5530;
+    }
+
+    body.agd-menu-stretto .agd-voce {
+        position: relative;
+        width: 44px;
+        padding: 0;
+        justify-content: center;
+    }
+    body.agd-menu-stretto .agd-voce-nome { display: none; }
+
+    body.agd-menu-stretto .agd-badge {
+        position: absolute;
+        top: 2px;
+        right: 0;
+        min-width: 16px;
+        padding: 0 4px;
+        font-size: 10px;
+    }
+    body.agd-menu-stretto .agd-pallino {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+    }
+}
+
 /* ---------- Stampa: niente menu ---------- */
 @media print {
     #agd-menu, #agd-menu-velo, #agd-menu-btn { display: none !important; }

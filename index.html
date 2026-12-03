@@ -37,6 +37,8 @@
     <link rel="stylesheet" href="tema.css?v=8.8.0">
     <!-- grafica nuova fase 2: menu laterale e intestazione -->
     <link rel="stylesheet" href="menu.css?v=8.8.0">
+    <!-- grafica nuova fase 3: Dashboard e menu interni (card con icone a linea) -->
+    <link rel="stylesheet" href="dashboard.css?v=8.8.0">
     <link rel="stylesheet" href="daltonici.css?v=8.8.0">
     <!-- dic 2026: card compatte + intestazione e barra "Torna a" fisse. Deve restare l'ULTIMO css -->
     <link rel="stylesheet" href="layout-compatto.css?v=8.8.0">
@@ -157,6 +159,7 @@
         <aside id="agd-menu" aria-label="Menu principale">
             <div class="agd-menu-testa">
                 <img src="logo-bianco.png" alt="Agrimacch" class="agd-menu-logo">
+                <button type="button" id="agd-menu-riduci" class="agd-menu-riduci" aria-label="Riduci il menu" title="Riduci il menu" onclick="agdMenuRiduci()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg></button>
                 <button type="button" class="agd-menu-chiudi" aria-label="Chiudi il menu" onclick="agdMenuChiudi()"><svg class="agd-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
             <div class="agd-menu-titolo">GENERALE</div>
@@ -203,24 +206,25 @@
             </div>
             <!-- Avviso listini fornitori scaduti / in scadenza (listini-fornitori-functions.js) -->
             <div class="lf-avviso-box hidden" role="button" tabindex="0"></div>
+            <div class="agd-etichetta">Sezioni</div>
             <div class="dashboard-grid">
                 <!-- Card Magazzino (contiene: Consumabili, Ricambi Stock, Scanner) -->
                 <div class="dashboard-card" id="dashboard-magazzino-card" onclick="openSection('magazzino')">
-                    <span class="card-icon">&#127981;</span>
+                    <span class="card-icon" data-emoji="&#127981;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span>
                     <h3>Magazzino</h3>
                     <p>Consumabili, ricambi stock, macchine e scanner</p>
                 </div>
 
                 <!-- Card LISTINI VENDITE (contiene: Cataloghi Fornitori, Listini Fornitori, Listino Agrimacch) -->
                 <div class="dashboard-card" id="dashboard-vendite-card" onclick="openSection('vendite')">
-                    <span class="card-icon">&#128176;</span>
+                    <span class="card-icon" data-emoji="&#128176;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></span>
                     <h3>Listini Vendite</h3>
                     <p>Listino Agrimacch, listini e cataloghi dei fornitori</p>
                 </div>
 
                 <!-- Card ORDINI (contiene: Buoni Regalo, Ordini Clienti, Ordini Fornitore) - visibile se si vede almeno una delle tre -->
                 <div class="dashboard-card" id="dashboard-ordini-card" onclick="openSection('ordini')" style="display: none;">
-                    <span class="card-icon">&#128722;</span>
+                    <span class="card-icon" data-emoji="&#128722;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h12L22 7H6"/></svg></span>
                     <h3>Ordini</h3>
                     <p>Ordini clienti, ordini fornitore e buoni</p>
                 </div>
@@ -229,21 +233,21 @@
                      Richieste interventi, Richieste tagliandi) - visibile a tutti; le card interne dipendono dal ruolo -->
                 <div class="dashboard-card" id="dashboard-tecnici-card" onclick="openSection('assistenza')" style="display: none;">
                     <span id="ass-badge-dashboard" class="ass-badge hidden"></span>
-                    <span class="card-icon">&#128736;&#65039;</span>
+                    <span class="card-icon" data-emoji="&#128736;&#65039;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 4a5 5 0 0 0-4.6 6.9L3 18.3 5.7 21l7.4-7.4A5 5 0 0 0 20 9l-3 3-3-1-1-3z"/></svg></span>
                     <h3>Assistenza</h3>
                     <p>Interventi esterni, richieste e organizzazione</p>
                 </div>
 
                 <!-- Card Dati aziendali (solo admin) -->
                 <div class="dashboard-card" id="dashboard-azienda-card" onclick="openSection('azienda')" style="display: none;">
-                    <span class="card-icon">&#127970;</span>
+                    <span class="card-icon" data-emoji="&#127970;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 21V4h11v17M15 9h5v12M8 8h3M8 12h3M8 16h3M3 21h18"/></svg></span>
                     <h3>Dati aziendali</h3>
                     <p>Intestazione di ordini e report</p>
                 </div>
 
                 <!-- Card Gestione Utenti (solo admin) -->
                 <div class="dashboard-card" id="dashboard-utenti-card" onclick="openSection('utenti')">
-                    <span class="card-icon">&#128101;</span>
+                    <span class="card-icon" data-emoji="&#128101;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span>
                     <h3>Gestione Utenti</h3>
                     <p>Amministra utenti e permessi</p>
                 </div>
@@ -267,35 +271,35 @@
                 <div class="dashboard-grid hub-grid">
                     <!-- Card Inventario Consumabili -->
                     <div class="dashboard-card" onclick="openSection('consumabili')">
-                        <span class="card-icon">&#128230;</span>
+                        <span class="card-icon" data-emoji="&#128230;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17.5l9 5 9-5" opacity="0"/></svg></span>
                         <h3>Inventario Consumabili</h3>
                         <p>Gestisci articoli consumabili, carichi e scarichi</p>
                     </div>
 
                     <!-- Card Inventario Ricambi -->
                     <div class="dashboard-card" onclick="openSection('ricambi')">
-                        <span class="card-icon">&#128295;</span>
+                        <span class="card-icon" data-emoji="&#128295;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>
                         <h3>Inventario Ricambi Stock</h3>
                         <p>Gestisci ricambi, import Excel e movimenti</p>
                     </div>
 
                     <!-- Card Inventario Macchine (admin e operatori) -->
                     <div class="dashboard-card" id="magazzino-macchine-card" onclick="openSection('inventario-macchine')" style="display: none;">
-                        <span class="card-icon">&#128666;</span>
+                        <span class="card-icon" data-emoji="&#128666;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
                         <h3>Inventario Macchine</h3>
                         <p>Macchine in casa, ordinate e da ordinare: il quaderno</p>
                     </div>
 
                     <!-- Card Magazzino esterno mezzi (v8.1.0: ricambi nei furgoni; per ora solo admin, MZ_RUOLI) -->
                     <div class="dashboard-card" id="magazzino-mezzi-card" onclick="mzApriDa('magazzino')" style="display: none;">
-                        <span class="card-icon">&#128656;</span>
+                        <span class="card-icon" data-emoji="&#128656;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 7h12l4 4h4v6H2z"/><path d="M14 7v4h4"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
                         <h3>Magazzino esterno mezzi</h3>
                         <p>Ricambi nei furgoni, ricerca per modello e rapportini</p>
                     </div>
 
                     <!-- Card Scanner (visibile solo su mobile) -->
                     <div class="dashboard-card" id="dashboard-scanner-card" onclick="openSection('scanner')">
-                        <span class="card-icon">&#128247;</span>
+                        <span class="card-icon" data-emoji="&#128247;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg></span>
                         <h3>Scanner</h3>
                         <p>Scansiona codici a barre di tutti gli articoli</p>
                     </div>
@@ -322,28 +326,28 @@
                 <div class="dashboard-grid hub-grid">
                     <!-- Card Listino Agrimacch -->
                     <div class="dashboard-card" onclick="openSection('listino-vendite')">
-                        <span class="card-icon">&#127991;</span>
+                        <span class="card-icon" data-emoji="&#127991;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span>
                         <h3>Listino Agrimacch</h3>
                         <p>Prezzi di vendita al cliente</p>
                     </div>
 
                     <!-- Card Cataloghi Fornitori (PDF su Google Drive, sezione "listini-fornitori") -->
                     <div class="dashboard-card" onclick="openSection('listini-fornitori')">
-                        <span class="card-icon">&#128209;</span>
+                        <span class="card-icon" data-emoji="&#128209;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
                         <h3>Cataloghi Fornitori</h3>
                         <p>Cataloghi e listini PDF dei fornitori</p>
                     </div>
 
                     <!-- Card Listini Fornitori con i prezzi (LF_RUOLI_VEDERE in listini-fornitori-functions.js) -->
                     <div class="dashboard-card" id="vendite-lf-card" onclick="openSection('listini-prezzi')" style="display: none;">
-                        <span class="card-icon">&#128181;</span>
+                        <span class="card-icon" data-emoji="&#128181;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5"/><path d="M9 12h7M9 15.5h7M9 19h4"/></svg></span>
                         <h3>Listini Fornitori</h3>
                         <p>Prezzi dei fornitori per listino, con le scadenze</p>
                     </div>
 
                     <!-- Card Cartellini negozio (v8.3.0): CART_RUOLI in cartellini-functions.js (admin e operatori) -->
                     <div class="dashboard-card" id="vendite-cart-card" onclick="openSection('cartellini')" style="display: none;">
-                        <span class="card-icon">&#128204;</span>
+                        <span class="card-icon" data-emoji="&#128204;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 3h10v18l-5-3.5L7 21z"/></svg></span>
                         <h3>Cartellini negozio</h3>
                         <p>Cartellini da appendere e promo gialle, presi dal listino</p>
                     </div>
@@ -414,28 +418,28 @@
                 <div class="dashboard-grid hub-grid">
                     <!-- Card Buoni Regalo (admin e operatori: BUONI_RUOLI in app.js) -->
                     <div class="dashboard-card" id="vendite-buoni-card" onclick="openSection('buoni-regalo')" style="display: none;">
-                        <span class="card-icon">&#127873;</span>
+                        <span class="card-icon" data-emoji="&#127873;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 10h16v11H4zM3 7h18v3H3zM12 7v14M12 7c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/></svg></span>
                         <h3>Buoni</h3>
                         <p>Buoni regalo e buoni spesa numerati: pagina 1 il buono da tagliare, pagina 2 la copia per il negozio</p>
                     </div>
 
                     <!-- Card Ordini Clienti (admin e operatori) -->
                     <div class="dashboard-card" id="vendite-ordini-card" onclick="openSection('ordini-clienti')" style="display: none;">
-                        <span class="card-icon">&#128221;</span>
+                        <span class="card-icon" data-emoji="&#128221;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6v3H9z"/><path d="M9 4.5H6V21h12V4.5h-3M9 11h6M9 15h6"/></svg></span>
                         <h3>Ordini Clienti</h3>
                         <p>Commissioni con firma, collegate al quaderno macchine</p>
                     </div>
 
                     <!-- Card Ordini Fornitore, sezione interna 'ordini-macchine' (ORDINI_RUOLI in ordini-macchine-functions.js) -->
                     <div class="dashboard-card" id="ordini-macchine-card" onclick="openSection('ordini-macchine')" style="display: none;">
-                        <span class="card-icon">&#128666;</span>
+                        <span class="card-icon" data-emoji="&#128666;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/><path d="M4 14v6h16v-6"/></svg></span>
                         <h3>Ordini Fornitore</h3>
                         <p>Il libro degli ordini ai fornitori, diviso per marchio</p>
                     </div>
 
                     <!-- Card Contanti (v8.3.0, contanti-functions.js): admin e operatori -->
                     <div class="dashboard-card" id="ordini-contanti-card" onclick="openSection('contanti')" style="display: none;">
-                        <span class="card-icon">&#128181;</span>
+                        <span class="card-icon" data-emoji="&#128181;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/></svg></span>
                         <h3>Incasso macchine</h3>
                         <p>Chi ha in mano i contanti degli ordini: si passano col QR</p>
                     </div>
@@ -2027,21 +2031,21 @@
                 <div class="dashboard-grid hub-grid">
                     <!-- Card Interventi Esterni (tutti; i tecnici in sola lettura) -->
                     <div class="dashboard-card" onclick="openSection('interventi-esterni')">
-                        <span class="card-icon">&#128656;</span>
+                        <span class="card-icon" data-emoji="&#128656;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
                         <h3>Interventi Esterni</h3>
                         <p>Planning settimanale degli interventi dei tecnici</p>
                     </div>
 
                     <!-- Card Rapportini (v8.2.6): apre direttamente la scheda Rapportini del Magazzino esterno mezzi -->
                     <div class="dashboard-card" id="ass-card-rapportini" onclick="mzApriRapportiniDa('assistenza')" style="display: none;">
-                        <span class="card-icon">&#129534;</span>
+                        <span class="card-icon" data-emoji="&#129534;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg></span>
                         <h3>Rapportini</h3>
                         <p>Rapportini di intervento: nuovi, modifica, PDF e archivio</p>
                     </div>
 
                     <!-- Card Magazzino esterno mezzi (stessa sezione della card in Magazzino: scorciatoia per i tecnici) -->
                     <div class="dashboard-card" id="ass-card-mezzi" onclick="mzApriDa('assistenza')" style="display: none;">
-                        <span class="card-icon">&#128656;</span>
+                        <span class="card-icon" data-emoji="&#128656;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 7h12l4 4h4v6H2z"/><path d="M14 7v4h4"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
                         <h3>Ricambi nei furgoni</h3>
                         <p>Magazzino esterno mezzi: cerca per modello, rapportini</p>
                     </div>
@@ -2049,7 +2053,7 @@
                     <!-- Card Richieste interventi robot -->
                     <div class="dashboard-card" id="ass-card-richieste-robot" onclick="openSection('richieste-robot')" style="display: none;">
                         <span id="ass-badge-richieste" class="ass-badge hidden"></span>
-                        <span class="card-icon">&#129302;</span>
+                        <span class="card-icon" data-emoji="&#129302;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M2 13v2M22 13v2"/></svg></span>
                         <h3>Richieste interventi robot</h3>
                         <p>Chiamate dei clienti: assistenza, sopralluoghi e montaggi</p>
                     </div>
@@ -2058,14 +2062,14 @@
 
                     <!-- Card Richieste interventi (trattori, trattorini, ecc.) - in costruzione -->
                     <div class="dashboard-card ass-card-costruzione" id="ass-card-richieste-interventi" onclick="openSection('richieste-interventi')" style="display: none;">
-                        <span class="card-icon">&#128668;</span>
+                        <span class="card-icon" data-emoji="&#128668;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></span>
                         <h3>Richieste interventi</h3>
                         <p>Trattori, trattorini rasaerba, ecc. (in costruzione)</p>
                     </div>
 
                     <!-- Card Richieste tagliandi - in costruzione -->
                     <div class="dashboard-card ass-card-costruzione" id="ass-card-richieste-tagliandi" onclick="openSection('richieste-tagliandi')" style="display: none;">
-                        <span class="card-icon">&#128295;</span>
+                        <span class="card-icon" data-emoji="&#128295;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6v3H9z"/><path d="M9 4.5H6V21h12V4.5h-3"/><path d="M9 14l2 2 4-4"/></svg></span>
                         <h3>Richieste tagliandi</h3>
                         <p>In costruzione</p>
                     </div>

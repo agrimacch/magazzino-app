@@ -1,0 +1,140 @@
+/* ============================================================ */
+/* DASHBOARD CLASSICA - GRAFICA NUOVA FASE 3 (dic 2026)          */
+/* Card della Dashboard e dei menu interni (Magazzino, Listini   */
+/* Vendite, Ordini, Assistenza): icona a linea in un quadratino  */
+/* verde chiaro al posto dell'emoji. Da telefono: icone in un    */
+/* cerchio, senza riquadro bianco, nome centrato sotto.          */
+/* La FORMA delle card (righe, colonne) resta in                  */
+/* layout-compatto.css; qui solo l'aspetto.                       */
+/* Per tornare indietro: togliere il <link> a dashboard.css (le  */
+/* emoji originali sono scritte in data-emoji su ogni icona).     */
+/* ============================================================ */
+
+/* ---------- Icona ---------- */
+#main-screen .dashboard-card .card-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 9px;
+    background: #EEF3EA;
+    color: #3B5530;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+}
+
+#main-screen .dashboard-card .card-icon svg { display: block; }
+
+/* Amministrazione in grigio, come nella proposta */
+#dashboard-azienda-card .card-icon,
+#dashboard-utenti-card .card-icon {
+    background: #F0F1EE !important;
+    color: #3A4436 !important;
+}
+
+#main-screen .dashboard-card:hover .card-icon { background: #E1EBD9; }
+
+/* ---------- Testi ---------- */
+#main-screen .dashboard-card h3 { color: var(--dark); font-weight: 700; }
+#main-screen .dashboard-card p { color: #5B6457; }
+
+/* ---------- Etichetta "Sezioni" e intestazioni dei menu ---------- */
+.agd-etichetta,
+#main-screen .section-container .dashboard-header p {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #5B6457;
+}
+
+.agd-etichetta { margin: 4px 0 12px; }
+
+/* ---------- Avviso listini fornitori: barra sottile ---------- */
+#dashboard-view .lf-avviso-box,
+#section-vendite .lf-avviso-box {
+    max-width: none;
+    margin: 0 0 18px;
+    padding: 10px 44px 10px 14px;
+    border-width: 1px;
+    border-radius: 8px;
+    font-size: 14px;
+}
+#dashboard-view .lf-avviso-box ul,
+#section-vendite .lf-avviso-box ul { margin: 4px 0 2px; }
+
+/* ---------- PC ---------- */
+@media (min-width: 769px) {
+    #main-screen .dashboard-card { padding-right: 36px; }
+
+    /* freccia a destra della card (sotto al numerino rosso, se c'e') */
+    #main-screen .dashboard-card::after {
+        content: '';
+        position: absolute;
+        right: 14px;
+        top: 50%;
+        width: 7px;
+        height: 7px;
+        border-right: 2px solid #9AA394;
+        border-top: 2px solid #9AA394;
+        transform: translateY(-50%) rotate(45deg);
+    }
+    #main-screen .dashboard-card:hover::after { border-color: var(--primary); }
+
+    /* intestazioni dei menu interni allineate a sinistra, come un'etichetta */
+    #main-screen .section-container .dashboard-header {
+        text-align: left;
+        padding: 0;
+        margin: 4px 0 12px;
+    }
+}
+
+/* PC con il menu laterale: il titolo e' gia' in alto, nella Dashboard basta l'etichetta */
+@media (min-width: 1024px) {
+    #dashboard-view .dashboard-header { display: none; }
+    #dashboard-view.dashboard-container { padding-top: 22px; }
+}
+
+/* ---------- Telefono: icone in un cerchio, senza riquadro bianco ---------- */
+@media (max-width: 768px) {
+    .agd-etichetta { text-align: center; }
+
+    #main-screen .dashboard-card {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 6px 2px 8px !important;
+        min-height: 0 !important;
+        gap: 0;
+    }
+    #main-screen .dashboard-card:hover { transform: none; box-shadow: none; }
+    #main-screen .dashboard-card:active { transform: scale(0.96); }
+
+    #main-screen .dashboard-card .card-icon {
+        width: 58px;
+        height: 58px;
+        border-radius: 29px;
+        background: #E4EDDD;
+        margin: 0 auto 8px !important;
+    }
+    #main-screen .dashboard-card .card-icon svg { width: 26px; height: 26px; }
+
+    #main-screen .dashboard-card h3 {
+        font-size: 12.5px !important;
+        font-weight: 700;
+        line-height: 1.25;
+        text-align: center;
+    }
+
+    /* numerino rosso e pallino vicino al cerchio */
+    #main-screen .dashboard-card .ass-badge {
+        top: 0;
+        right: calc(50% - 38px);
+        border: 2px solid var(--light);
+    }
+    #main-screen .dashboard-card .lf-card-pallino {
+        top: 4px;
+        right: calc(50% - 32px);
+        border-color: var(--light);
+    }
+}

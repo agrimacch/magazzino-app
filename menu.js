@@ -106,7 +106,37 @@
         agdMenuProgramma();
     }
 
+    // Menu ridotto a sole icone (solo PC): scelta ricordata nel browser
+    const AGD_CHIAVE_STRETTO = 'agdMenuStretto';
+
+    function agdMenuApplicaStretto(stretto) {
+        document.body.classList.toggle('agd-menu-stretto', stretto);
+        const btn = document.getElementById('agd-menu-riduci');
+        if (btn) {
+            const t = stretto ? 'Allarga il menu' : 'Riduci il menu';
+            btn.setAttribute('aria-label', t);
+            btn.title = t;
+        }
+        // le barre fisse in alto cambiano larghezza: ricalcola le altezze
+        if (window.agdMisuraBarre) setTimeout(window.agdMisuraBarre, 50);
+    }
+
+    function agdMenuRiduci() {
+        const stretto = !document.body.classList.contains('agd-menu-stretto');
+        agdMenuApplicaStretto(stretto);
+        try { localStorage.setItem(AGD_CHIAVE_STRETTO, stretto ? '1' : '0'); } catch (e) { /* niente */ }
+    }
+
     function agdMenuAvvia() {
+        let stretto = false;
+        try { stretto = localStorage.getItem(AGD_CHIAVE_STRETTO) === '1'; } catch (e) { /* niente */ }
+        agdMenuApplicaStretto(stretto);
+        // Nome della voce come suggerimento (si legge col mouse sopra quando il menu e' ridotto)
+        document.querySelectorAll('#agd-menu .agd-voce').forEach(function (v) {
+            const n = v.querySelector('.agd-voce-nome');
+            if (n) v.title = n.textContent;
+        });
+
         const osserva = new MutationObserver(agdMenuProgramma);
         // sezioni aperte/chiuse
         document.querySelectorAll('#main-screen .section-container').forEach(function (s) {
@@ -128,6 +158,7 @@
     window.agdMenuChiudi = agdMenuChiudi;
     window.agdMenuVai = agdMenuVai;
     window.agdMenuAggiorna = agdMenuAggiorna;
+    window.agdMenuRiduci = agdMenuRiduci;
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', agdMenuAvvia);
