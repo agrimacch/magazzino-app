@@ -121,16 +121,53 @@
         if (window.agdMisuraBarre) setTimeout(window.agdMisuraBarre, 50);
     }
 
-    function agdMenuRiduci() {
-        const stretto = !document.body.classList.contains('agd-menu-stretto');
-        agdMenuApplicaStretto(stretto);
+    // Si ricorda per ogni UTENTE, come i colori per daltonici (app.js daltCambia):
+    // nel profilo Supabase (user_metadata.menuRidotto, vale su ogni dispositivo)
+    // e nel browser (cosi' si applica subito all'apertura).
+    function agdMenuSalvaLocale(stretto) {
         try { localStorage.setItem(AGD_CHIAVE_STRETTO, stretto ? '1' : '0'); } catch (e) { /* niente */ }
     }
 
-    function agdMenuAvvia() {
-        let stretto = false;
-        try { stretto = localStorage.getItem(AGD_CHIAVE_STRETTO) === '1'; } catch (e) { /* niente */ }
+    function agdMenuLocale() {
+        try { return localStorage.getItem(AGD_CHIAVE_STRETTO) === '1'; } catch (e) { return false; }
+    }
+
+    // Dopo il login: vale la scelta del profilo (se c'e'), altrimenti quella del browser
+    function agdMenuDaUtente() {
+        let meta = {};
+        try { if (typeof currentUser !== 'undefined' && currentUser && currentUser.user_metadata) meta = currentUser.user_metadata; } catch (e) { /* niente */ }
+        const stretto = typeof meta.menuRidotto === 'boolean' ? meta.menuRidotto : agdMenuLocale();
+        agdMenuSalvaLocale(stretto);
         agdMenuApplicaStretto(stretto);
+    }
+
+    async function agdMenuRiduci() {
+        const stretto = !document.body.classList.contains('agd-menu-stretto');
+        agdMenuApplicaStretto(stretto);
+        agdMenuSalvaLocale(stretto);
+        try {
+            if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+                const { data, error } = await supabaseClient.auth.updateUser({ data: { menuRidotto: stretto } });
+                if (!error && data && data.user && typeof currentUser !== 'undefined') currentUser = data.user;
+            }
+        } catch (e) {
+            console.warn('Scelta del menu non salvata nel profilo:', e.message || e);
+        }
+    }
+
+    function agdMenuAvvia() {
+        agdMenuApplicaStretto(agdMenuLocale());
+        // Quando compare la schermata principale (login fatto) si applica la scelta dell'utente
+        const main = document.getElementById('main-screen');
+        if (main) {
+            let eraAttiva = main.classList.contains('active');
+            new MutationObserver(function () {
+                const attiva = main.classList.contains('active');
+                if (attiva && !eraAttiva) agdMenuDaUtente();
+                eraAttiva = attiva;
+            }).observe(main, { attributes: true, attributeFilter: ['class'] });
+            if (eraAttiva) agdMenuDaUtente();
+        }
         // Nome della voce come suggerimento (si legge col mouse sopra quando il menu e' ridotto)
         document.querySelectorAll('#agd-menu .agd-voce').forEach(function (v) {
             const n = v.querySelector('.agd-voce-nome');
@@ -159,6 +196,7 @@
     window.agdMenuVai = agdMenuVai;
     window.agdMenuAggiorna = agdMenuAggiorna;
     window.agdMenuRiduci = agdMenuRiduci;
+    window.agdMenuDaUtente = agdMenuDaUtente;
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', agdMenuAvvia);

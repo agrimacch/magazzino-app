@@ -138,3 +138,45 @@
         border-color: var(--light);
     }
 }
+
+/* ============================================================ */
+/* ICONE A LINEA AL POSTO DELLE EMOJI - FASE 4 (dic 2026)        */
+/* Titoli delle sezioni, schede, pulsanti "Torna a...",           */
+/* pulsanti principali e titoli delle finestre (index.html).      */
+/* L'emoji originale e' scritta in data-emoji su ogni icona.      */
+/* ============================================================ */
+.agd-i {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: -0.18em;
+    margin-right: 0.4em;
+    line-height: 0;
+    position: relative;
+}
+
+.agd-i svg {
+    width: 1.15em;
+    height: 1.15em;
+    flex-shrink: 0;
+}
+
+/* il "+" di Carico (pacco + piu') */
+.agd-i-piu {
+    font-size: 0.75em;
+    font-weight: 800;
+    line-height: 1;
+    margin-left: 1px;
+}
+
+/* titoli delle sezioni: icona nel colore del marchio */
+.section-title .agd-i { color: var(--primary); margin-right: 0.45em; }
+
+/* pulsante "Torna a...": la freccia un po' piu' vicina al testo */
+.btn-back .agd-i { margin-right: 0.3em; }
+
+/* schede: icona tenue, piena sulla scheda attiva */
+.tab-btn .agd-i { color: #6B7466; }
+.tab-btn.active .agd-i { color: var(--primary-dark); }
+
+/* pulsanti pieni: icona bianca come il testo */
+.btn-primary .agd-i { color: inherit; }
