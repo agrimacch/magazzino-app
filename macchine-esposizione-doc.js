@@ -20,6 +20,7 @@ let macEdPronto = false;
 let macEdForm = null;          // modulo nuovo documento / aggiungi righe
 let macEdAperto = null;        // id del documento aperto nel dettaglio
 let macEdVenditaInCorso = null; // { doc_id, libere: [id riga] } mentre si compila l'ordine cliente
+let macEdCambioAperto = null;   // dic 2026: riga su cui si sta cambiando la matricola
 
 const MAC_ED_STATI = {
     ESPOSTA: { testo: 'In esposizione', cls: 'mac-ed-st-esposta' },
@@ -322,6 +323,29 @@ function macEdRenderRigheForm() {
     }).join('');
 }
 
+// dic 2026: matricola scelta, descrizione e quantita' delle righe libere vengono ricordate
+// subito (prima si perdevano quando si aggiungeva un'altra riga e le righe libere non si salvavano)
+document.addEventListener('input', function (e) {
+    const t = e.target;
+    if (!macEdForm || !t || !t.closest || !t.closest('#mac-ed-righe')) return;
+    if (t.dataset.edDescr !== undefined) {
+        const r = macEdForm.righe[Number(t.dataset.edDescr)];
+        if (r) r.descrizione = t.value;
+    } else if (t.dataset.edQta !== undefined) {
+        const r = macEdForm.righe[Number(t.dataset.edQta)];
+        if (r) r.quantita = Math.max(1, parseInt(t.value, 10) || 1);
+    }
+});
+document.addEventListener('change', function (e) {
+    const t = e.target;
+    if (!macEdForm || !t || !t.closest || !t.closest('#mac-ed-righe')) return;
+    if (t.dataset.edPezzo !== undefined) {
+        const r = macEdForm.righe[Number(t.dataset.edPezzo)];
+        if (r) r.pezzo_id = t.value ? Number(t.value) : null;
+        macEdRenderRigheForm();   // le altre righe non possono avere la stessa matricola
+    }
+});
+
 function macEdFirmaFormRender() {
     const box = document.getElementById('mac-ed-firma-box');
     if (!box || !macEdForm || !macEdForm.firma) return;
@@ -464,6 +488,7 @@ function macEdApriDettaglio(docId) {
     const d = macEdDoc(docId);
     if (!d) return;
     macEdAperto = docId;
+    macEdCambioAperto = null;
     macEdForm = null;
     document.getElementById('mac-ed-titolo').innerHTML = '&#128196; Conto esposizione N. ' + macEdNumero(d);
     macEdRenderDettaglio();
@@ -481,7 +506,17 @@ function macEdRenderDettaglio() {
         const selezionabile = !annullato && r.stato === 'ESPOSTA';
         let azioni = '';
         if (!annullato && r.stato === 'ESPOSTA') {
-            azioni = '<button type="button" class="btn-back mac-btn-piccolo" onclick="macEdRientra(' + r.id + ')">&#8617;&#65039; Rientrata</button>';
+            azioni = '<button type="button" class="btn-back mac-btn-piccolo" onclick="macEdRientra(' + r.id + ')">&#8617;&#65039; Rientrata</button>' +
+                (r.tipo === 'MACCHINA' && r.pezzo_id ? '<button type="button" class="mac-link" onclick="macEdApriCambio(' + r.id + ')" title="La matricola data &egrave; un&#39;altra">cambia matricola</button>' : '');
+            if (r.tipo === 'MACCHINA' && r.pezzo_id && macEdCambioAperto === r.id) {
+                const liberi = macEspDisponibili(r.articolo_id);
+                azioni += '<div class="mac-ed-cambio">' + (liberi.length
+                    ? '<label>Matricola giusta</label><select id="mac-ed-cambio-' + r.id + '">' +
+                        liberi.map(p => '<option value="' + p.id + '">' + macEsc(macEdPezzoTesto(p)) + '</option>').join('') + '</select>' +
+                      '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macEdCambiaPezzo(' + r.id + ')">&#128260; Cambia</button>'
+                    : '<small class="mac-aiuto">Nessun&#39;altra macchina uguale in casa. Se &egrave; sbagliata solo la matricola scritta, correggila dalla scheda della macchina nell&#39;inventario.</small>') +
+                    '<button type="button" class="mac-link" onclick="macEdApriCambio(null)">annulla</button></div>';
+            }
         } else if (!annullato && r.stato === 'DA_ORDINARE') {
             const liberi = macEspDisponibili(r.articolo_id);
             azioni = (liberi.length
@@ -525,7 +560,7 @@ function macEdRenderDettaglio() {
         '<div class="mac-ed-dett-pulsanti">' +
             (haEsposte ? '<button type="button" class="btn-primary" onclick="macEdVendiSelezionate()">&#129534; Venduta &rarr; ordine cliente</button>' : '') +
             (annullato ? '' : '<button type="button" class="btn-back" onclick="macEdAggiungiRighe(' + d.id + ')">&#10133; Aggiungi</button>') +
-            '<button type="button" class="btn-back" onclick="macEdPdf(' + d.id + ')">&#128196; PDF / Stampa</button>' +
+            '<button type="button" class="btn-back" onclick="macEdVedi(' + d.id + ')">&#128065;&#65039; Vedi documento</button>' +
             (annullato ? '' : '<button type="button" class="btn-back" onclick="macEdFirma(' + d.id + ')">&#9997;&#65039; ' + (d.firma ? 'Rifai la firma' : 'Firma') + '</button>') +
             (annullato ? '' : '<button type="button" class="mac-link mac-ed-annulla" onclick="macEdAnnulla(' + d.id + ')">Annulla documento</button>') +
         '</div>';
@@ -599,6 +634,48 @@ async function macEdRientra(rigaId) {
         return;
     }
     macEdDopoAzione();
+}
+
+// dic 2026: CAMBIA MATRICOLA di una macchina gia' data (era stata scelta quella sbagliata).
+// La macchina giusta va in esposizione (stessa data), quella sbagliata torna in casa disponibile;
+// la riga del documento prende la matricola giusta. Tutto resta nello storico della macchina.
+function macEdApriCambio(rigaId) {
+    macEdCambioAperto = rigaId;
+    macEdRenderDettaglio();
+}
+
+async function macEdCambiaPezzo(rigaId) {
+    const r = macEdRighe.find(x => x.id === rigaId);
+    const d = r ? macEdDoc(r.doc_id) : null;
+    const sel = document.getElementById('mac-ed-cambio-' + rigaId);
+    const nuovo = sel ? macPezzi.find(x => x.id === Number(sel.value)) : null;
+    const vecchio = r ? macPezzi.find(x => x.id === r.pezzo_id) : null;
+    if (!r || !d || !nuovo) return;
+    if (nuovo.stato !== 'IN_CASA' || nuovo.cliente || macInEsposizione(nuovo)) {
+        await showCustomAlert('Questa macchina non &egrave; pi&ugrave; disponibile.', 'Conto esposizione', '&#9888;&#65039;');
+        return;
+    }
+    const prima = vecchio && vecchio.matricola ? 'matr. ' + vecchio.matricola : 'la macchina scelta';
+    const dopo = nuovo.matricola ? 'matr. ' + nuovo.matricola : 'la macchina n. ' + nuovo.id;
+    if (!window.confirm('Nel documento N. ' + macEdNumero(d) + ' al posto di ' + prima + ' va ' + dopo + '?\n\n' +
+        prima + ' torna in casa, disponibile.')) return;
+    const c = macEspCollaboratore(d.collaboratore_id);
+    const nomeColl = c ? c.nome : macEdNomeDest(d);
+    const dal = (vecchio && vecchio.esposizione_dal) || d.data || macEspOggi();
+    try {
+        await macEspAggiorna(nuovo, { esposizione_id: d.collaboratore_id, esposizione_dal: dal },
+            { tipo: 'ESPOSIZIONE', dettaglio: 'IN CONTO ESPOSIZIONE PRESSO ' + nomeColl + ' DAL ' + macDataCorta(dal) + ' - DOC. N. ' + macEdNumero(d) + ' (CORREZIONE MATRICOLA)' });
+        if (vecchio && macInEsposizione(vecchio)) {
+            await macEspAggiorna(vecchio, { esposizione_id: null, esposizione_dal: null },
+                { tipo: 'ESPOSIZIONE', dettaglio: 'CORREZIONE MATRICOLA DOC. N. ' + macEdNumero(d) + ': NON ERA PRESSO ' + nomeColl + ' - TORNA DISPONIBILE' });
+        }
+        await macEdAggiornaRiga(r.id, { pezzo_id: nuovo.id, matricola: nuovo.matricola || null });
+    } catch (err) {
+        await showCustomAlert('Errore:<br>' + macEsc(err.message || String(err)), 'Errore', '&#10060;');
+        await macEdCarica();
+    }
+    macEdCambioAperto = null;
+    macEspDopo();
 }
 
 // Chiamata da macEspRientra (anche dal quaderno / finestra della macchina): chiude la riga del documento
@@ -898,5 +975,41 @@ function macEdPdf(docId) {
     }, 'CONTO ESPOSIZIONE ' + String(d.numero).padStart(4, '0') + '-' + d.anno + (nome ? ' ' + nome : '') + '.pdf');
 }
 
+// dic 2026: VEDI DOCUMENTO dentro l'app (sopra la finestra del documento), senza scaricare niente.
+// Da li' c'e' comunque PDF / Stampa se serve.
+function macEdVedi(docId) {
+    const d = macEdDoc(docId);
+    if (!d) return;
+    let ov = document.getElementById('mac-ed-vedi');
+    if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'mac-ed-vedi';
+        ov.className = 'mac-ed-vedi';
+        ov.addEventListener('click', function (e) { if (e.target === ov) macEdVediChiudi(); });
+        document.body.appendChild(ov);
+    }
+    ov.innerHTML =
+        '<div class="mac-ed-vedi-barra">' +
+            '<strong>Conto esposizione N. ' + macEdNumero(d) + '</strong>' +
+            '<button type="button" class="btn-back mac-btn-piccolo" onclick="macEdPdf(' + d.id + ')">&#128196; PDF / Stampa</button>' +
+            '<button type="button" class="btn-primary mac-btn-piccolo" onclick="macEdVediChiudi()">Chiudi</button>' +
+        '</div>' +
+        '<div class="mac-ed-vedi-scorri"><div class="mac-ed-vedi-foglio">' + macEdPdfHtml(d) + '</div></div>';
+    ov.classList.remove('hidden');
+    // da telefono il foglio A4 si rimpicciolisce per stare nello schermo
+    const foglio = ov.querySelector('.mac-ed-vedi-foglio');
+    const scala = Math.min(1, (window.innerWidth - 24) / 794);
+    foglio.style.zoom = scala < 1 ? String(scala) : '';
+}
+
+function macEdVediChiudi() {
+    const ov = document.getElementById('mac-ed-vedi');
+    if (ov) { ov.classList.add('hidden'); ov.innerHTML = ''; }
+}
+
 // Esc chiude la finestra
 window.macEdChiudi = macEdChiudi;
+window.macEdVedi = macEdVedi;
+window.macEdVediChiudi = macEdVediChiudi;
+window.macEdApriCambio = macEdApriCambio;
+window.macEdCambiaPezzo = macEdCambiaPezzo;

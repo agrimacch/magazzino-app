@@ -2753,3 +2753,47 @@
 .mac-esp-coll-az > .mac-link { background: #eef5e8; border: 1px solid #cfe0c0; color: var(--primary); }
 .mac-esp-coll-az > .mac-link:hover { background: #e2eed8; }
 .mac-esp-coll-az .mac-cl-sconto { background: #fef9c3; color: #854d0e; white-space: normal; }
+
+/* dic 2026: conto esposizione - Vedi documento (sopra la finestra del documento #mac-ed-modal 10020: z-index 10035)
+   e cambia matricola */
+.mac-ed-vedi {
+    position: fixed;
+    inset: 0;
+    z-index: 10035;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    flex-direction: column;
+}
+.mac-ed-vedi.hidden { display: none; }
+.mac-ed-vedi-barra {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.mac-ed-vedi-barra strong { flex: 1; min-width: 0; }
+.mac-ed-vedi-scorri { flex: 1; overflow: auto; padding: 12px; -webkit-overflow-scrolling: touch; }
+.mac-ed-vedi-foglio {
+    width: 794px;
+    margin: 0 auto;
+    padding: 28px 32px;
+    background: #fff;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+    box-sizing: border-box;
+}
+.mac-ed-cambio {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    width: 100%;
+    margin-top: 6px;
+    padding: 6px 8px;
+    border: 1px dashed #d4b106;
+    border-radius: 6px;
+    background: #fffbea;
+}
+.mac-ed-cambio label { margin: 0; font-size: 12px; }
+.mac-ed-cambio select { width: auto; min-width: 160px; margin: 0; }
