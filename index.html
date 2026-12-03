@@ -1870,6 +1870,12 @@
                 <div id="or-riepilogo" class="om-riepilogo"></div>
                 <div class="om-barra">
                     <select id="or-vai-fornitore" aria-label="Vai al fornitore"></select>
+                    <button type="button" class="btn-back mac-btn-piccolo" onclick="orNuovoFornitore()">&#10133; Nuovo fornitore</button>
+                    <span id="or-nuovo-forn-box" class="or-nuovo-forn hidden">
+                        <input type="text" id="or-nuovo-forn" placeholder="Nome del fornitore" autocomplete="off"
+                            onkeydown="if (event.key === 'Enter') { event.preventDefault(); orCreaFornitore(); }">
+                        <button type="button" class="btn-primary mac-btn-piccolo" onclick="orCreaFornitore()">Apri</button>
+                    </span>
                     <label class="mac-check"><input type="checkbox" id="or-mostra-arrivati"> Mostra ordini gi&agrave; arrivati</label>
                 </div>
                 <div class="mac-legenda">

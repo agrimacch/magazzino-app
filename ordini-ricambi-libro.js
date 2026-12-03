@@ -653,6 +653,18 @@ async function orAddSalva() {
         orRighe.push(data || Object.assign({ id: Date.now() }, riga));
         esito.innerHTML = '<div class="or-ok">&#10004; Aggiunto: ' + qta + ' ' + orEsc(riga.codice || '') + ' ' + orEsc(riga.descrizione || '') + '. Puoi aggiungerne un altro.</div>';
     }
+    // articolo senza fornitore nella scheda: gli scrivo questo fornitore (nei due posti)
+    if (orAddScelta && f !== OR_SENZA_FORNITORE) {
+        const c = orAddScelta;
+        const senza = [];
+        if (c.a && !c.a.fornitore) senza.push(['articoli', c.a]);
+        if (c.s && !c.s.fornitore) senza.push(['ricambi_stock', c.s]);
+        for (const x of senza) {
+            const up = await supabaseClient.from(x[0]).update({ fornitore: f }).eq('id', x[1].id);
+            if (!up.error) x[1].fornitore = f;
+        }
+        if (senza.length) esito.innerHTML += '<div class="or-ok">Nella scheda dell\'articolo ora il fornitore &egrave; <strong>' + orEsc(f) + '</strong>.</div>';
+    }
     orAddScelta = null;
     document.getElementById('or-add-cerca').value = '';
     document.getElementById('or-add-scelto').innerHTML = '';
@@ -840,6 +852,28 @@ async function orEliminaProgramma() {
     await orLibroCarica();
 }
 
+// Nuovo fornitore: si apre la sua pagina (vuota). Diventa "vero" appena ha un articolo
+// (Aggiungi articolo scrive il fornitore nella scheda degli articoli che non ne hanno).
+function orNuovoFornitore() {
+    const box = document.getElementById('or-nuovo-forn-box');
+    if (box) { box.classList.toggle('hidden'); if (!box.classList.contains('hidden')) document.getElementById('or-nuovo-forn').focus(); }
+}
+
+function orCreaFornitore() {
+    const campo = document.getElementById('or-nuovo-forn');
+    const f = orCodice(campo.value);
+    if (!f) { campo.focus(); return; }
+    campo.value = '';
+    document.getElementById('or-nuovo-forn-box').classList.add('hidden');
+    orFornitoreScelto = f;
+    orSessione('orFornitore', f);
+    orSessione('orSezione', OR_NORMALE);
+    orSel = {};
+    orLibroRender();
+}
+
+window.orNuovoFornitore = orNuovoFornitore;
+window.orCreaFornitore = orCreaFornitore;
 window.orTab = orTab;
 window.orLibroCarica = orLibroCarica;
 window.orAddCerca = orAddCerca;

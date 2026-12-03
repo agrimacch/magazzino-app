@@ -439,3 +439,8 @@
 /* fase 5: programma da Excel */
 .or-prg-mese { border: 1px solid var(--agd-bordo, #E3E7DF); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; font-size: 13px; }
 .or-prg-mese summary { cursor: pointer; }
+
+/* Nuovo fornitore (barra del libro) */
+.or-nuovo-forn { display: inline-flex; gap: 6px; align-items: center; }
+.or-nuovo-forn.hidden { display: none; }
+.or-nuovo-forn input { width: 200px; margin: 0; }
