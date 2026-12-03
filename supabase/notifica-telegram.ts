@@ -43,10 +43,10 @@ const ICONE: Record<string, string> = {
 
 // Intestazione del messaggio: magazzino (promemoria ordini) o listino vendite
 const TIPI_MAGAZZINO: Record<string, string> = {
-    SOTTOSOGLIA_CONSUMABILI: 'SOTTO SOGLIA - proposta d\'ordine da confermare',
-    ESAURITO_CONSUMABILI: 'ESAURITO - proposta d\'ordine da confermare',
-    ESAURITO_RICAMBI: 'SCORTE ESAURITE - proposta d\'ordine da confermare',
-    SOTTOSOGLIA_SCORTE: 'SCORTE SOTTO SOGLIA - proposta d\'ordine da confermare',
+    SOTTOSOGLIA_CONSUMABILI: 'SOTTO SOGLIA - da ordinare',
+    ESAURITO_CONSUMABILI: 'ESAURITO - da ordinare',
+    ESAURITO_RICAMBI: 'SCORTE ESAURITE - da ordinare',
+    SOTTOSOGLIA_SCORTE: 'SCORTE SOTTO SOGLIA - da ordinare',
     SOTTOSOGLIA_FURGONE: 'FURGONE - ricambio da ricaricare',
 };
 // Questi tipi vanno sul gruppo dei ricambi (se TELEGRAM_CHAT_ID_RICAMBI c'e')

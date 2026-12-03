@@ -19,6 +19,9 @@ create table if not exists public.ricambi_of_fornitori (
     updated_by         text
 );
 
+-- precodice del fornitore (es. STI-): va davanti al nostro codice nella colonna CODICE FORNITORE
+alter table public.ricambi_of_fornitori add column if not exists precodice text;
+
 alter table public.ricambi_of_fornitori enable row level security;
 
 drop policy if exists "ricambi_of_fornitori_tutto" on public.ricambi_of_fornitori;

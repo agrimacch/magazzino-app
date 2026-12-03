@@ -855,6 +855,7 @@ let orColBozza = [];            // colonne nella finestra di impostazione
 
 const OR_COLONNE_ORDINE = [
     { k: 'codice',       t: 'CODICE' },
+    { k: 'codice_fornitore', t: 'CODICE FORNITORE' },   // precodice del fornitore + codice
     { k: 'codice_barre', t: 'CODICE A BARRE' },
     { k: 'descrizione',  t: 'DESCRIZIONE' },
     { k: 'marca',        t: 'MARCA' },
@@ -894,6 +895,10 @@ function orColonneDi(fornitore) {
 // Valore di una colonna per una riga dell'ordine (numeri come numeri)
 function orValore(r, k, of) {
     if (k === 'codice') return r.codice || '';
+    if (k === 'codice_fornitore') {
+        const pre = (orFornConf[of.fornitore] && orFornConf[of.fornitore].precodice) || '';
+        return r.codice ? pre + r.codice : '';
+    }
     if (k === 'descrizione') return r.descrizione || '';
     if (k === 'marca') return r.marca || '';
     if (k === 'quantita') return r.quantita;
@@ -945,7 +950,7 @@ async function orOrdineExcel(id) {
             const k = ws.getColumn(i + 1);
             k.width = c.k === 'descrizione' ? 44 : c.k === 'note' ? 28 : c.k === 'quantita' ? 11 : 18;
             if (c.euro) k.numFmt = '#,##0.00';
-            if (c.k === 'codice' || c.k === 'codice_barre') k.numFmt = '@';
+            if (c.k === 'codice' || c.k === 'codice_barre' || c.k === 'codice_fornitore') k.numFmt = '@';
         });
         if (col.some(c => c.k === 'totale')) {
             const tot = righe.reduce((t, r) => t + (orValore(r, 'totale', of) || 0), 0);
@@ -1023,6 +1028,7 @@ function orApriColonne() {
         .concat(OR_COLONNE_ORDINE.filter(o => !attive.some(c => c.k === o.k)).map(o => ({ k: o.k, t: o.t, on: false })));
     document.getElementById('or-col-fornitore').textContent = f;
     document.getElementById('or-col-intestazione').checked = !!(orFornConf[f] && orFornConf[f].excel_intestazione);
+    document.getElementById('or-col-precodice').value = (orFornConf[f] && orFornConf[f].precodice) || '';
     document.getElementById('or-col-avviso').classList.toggle('hidden', orFornPronto);
     orRenderColonne();
     document.getElementById('or-col-modal').classList.remove('hidden');
@@ -1076,12 +1082,13 @@ async function orSalvaColonne() {
         fornitore: f,
         excel_colonne: scelte,
         excel_intestazione: document.getElementById('or-col-intestazione').checked,
+        precodice: String(document.getElementById('or-col-precodice').value || '').trim().toUpperCase() || null,
         updated_at: new Date().toISOString(),
         updated_by: orUtente()
     };
     const { error } = await supabaseClient.from('ricambi_of_fornitori').upsert([riga], { onConflict: 'fornitore' });
     if (error) {
-        const manca = /ricambi_of_fornitori|does not exist|schema cache/i.test(String(error.message || ''));
+        const manca = /ricambi_of_fornitori|precodice|does not exist|schema cache/i.test(String(error.message || ''));
         await showCustomAlert(manca ? 'Per salvare le colonne va eseguito su Supabase lo script <strong>supabase/ordini-ricambi-3-fornitori.sql</strong>.'
             : 'Errore:<br>' + orEsc(error.message), 'Colonne Excel', '&#10060;');
         return;

@@ -2865,6 +2865,8 @@
             <div id="or-col-avviso" class="mac-info hidden">&#9888;&#65039; Per salvare le colonne va eseguito su Supabase lo script <strong>supabase/ordini-ricambi-3-fornitori.sql</strong>.</div>
             <p class="mac-aiuto">Scegli le colonne che vuole questo fornitore, mettile nell'ordine giusto con le frecce e cambia i titoli come li chiede lui
                 (es. <strong>ART.</strong> invece di CODICE). Il PDF dell'ordine usa le stesse colonne. I prezzi sono netti, IVA esclusa.</p>
+            <label>Precodice del fornitore <small>(es. STI- : va davanti al nostro codice nella colonna CODICE FORNITORE)</small></label>
+            <input type="text" id="or-col-precodice" maxlength="20" placeholder="es. STI-" autocomplete="off">
             <div id="or-col-lista" class="or-col-lista"></div>
             <label class="mac-check"><input type="checkbox" id="or-col-intestazione"> Nell'Excel metti sopra la tabella data, consegna e note dell'ordine</label>
             <div class="modal-buttons">
