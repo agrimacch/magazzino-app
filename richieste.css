@@ -957,3 +957,12 @@ a.int-link-paese {
 
     .rr-tabella tr.cliccabile:active { background: #F3F7EF; }
 }
+
+/* Finestra richiesta da telefono: campo "U __" sopra, i 5 pulsanti U1 U2 U3 U5 - in una riga sotto */
+@media (max-width: 600px) {
+    .rr-urgenza-riga { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .rr-urgenza-campo { width: 140px; }
+    #rr-f-urg-rapide { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 0; }
+    #rr-f-urg-rapide button { min-width: 0; padding-left: 0; padding-right: 0; }
+    #rr-f-tipo button { flex: 1 1 calc(50% - 6px); }
+}

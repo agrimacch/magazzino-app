@@ -287,3 +287,14 @@ td .btn-delete,
         margin: 0;
     }
 }
+
+/* Pulsanti di scelta (Tipo, Urgenza, Esito, colori del planning, furgoni...):
+   con il carattere nuovo (piu' largo) il testo veniva tagliato ("Assistenz").
+   Ora ogni pulsante e' largo quanto il suo testo e, se non c'e' spazio, si va a capo. */
+.int-scelte button {
+    flex: 1 1 auto;
+    white-space: nowrap;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-width: 1px;
+}
