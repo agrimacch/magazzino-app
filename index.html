@@ -291,7 +291,7 @@
                     <p>Listino Agrimacch, listini e cataloghi dei fornitori</p>
                 </div>
 
-                <!-- Card ORDINI (contiene: Buoni Regalo, Ordini Clienti, Ordini Fornitore) - visibile se si vede almeno una delle tre -->
+                <!-- Card ORDINI (contiene: Buoni Regalo, Ordini Clienti, Ordini Fornitore, Ordini Ricambi) - visibile se si vede almeno una -->
                 <div class="dashboard-card" id="dashboard-ordini-card" onclick="openSection('ordini')" style="display: none;">
                     <span class="card-icon" data-emoji="&#128722;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h12L22 7H6"/></svg></span>
                     <h3>Ordini</h3>
@@ -350,13 +350,6 @@
                         <span class="card-icon" data-emoji="&#128295;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>
                         <h3>Scorte</h3>
                         <p>Scorte di magazzino: import Excel e movimenti</p>
-                    </div>
-
-                    <!-- Card Ordini Ricambi (dic 2026): admin e operatori (OR_RUOLI) -->
-                    <div class="dashboard-card" id="magazzino-ordini-ricambi-card" onclick="openSection('ordini-ricambi')" style="display: none;">
-                        <span class="card-icon" data-emoji="&#128203;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="M8.5 12h7M8.5 16h5"/></svg></span>
-                        <h3>Ordini Ricambi</h3>
-                        <p>Ordini ai fornitori di consumabili, ricambi e scorte; Excel per fornitore</p>
                     </div>
 
                     <!-- Card Inventario Macchine (admin e operatori) -->
@@ -511,6 +504,13 @@
                         <span class="card-icon" data-emoji="&#128666;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/><path d="M4 14v6h16v-6"/></svg></span>
                         <h3>Ordini Fornitore</h3>
                         <p>Il libro degli ordini ai fornitori, diviso per marchio</p>
+                    </div>
+
+                    <!-- Card Ordini Ricambi (dic 2026): admin e operatori (OR_RUOLI) -->
+                    <div class="dashboard-card" id="ordini-ricambi-card" onclick="openSection('ordini-ricambi')" style="display: none;">
+                        <span class="card-icon" data-emoji="&#128203;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="M8.5 12h7M8.5 16h5"/></svg></span>
+                        <h3>Ordini Ricambi</h3>
+                        <p>Il libro degli ordini dei ricambi ai fornitori, diviso per fornitore</p>
                     </div>
 
                     <!-- Card Contanti (v8.3.0, contanti-functions.js): admin e operatori -->
@@ -1848,8 +1848,8 @@
         <div id="section-ordini-ricambi" class="section-container hidden">
             <div class="back-to-dashboard">
                 <div class="back-buttons">
-                    <button onclick="openSection('magazzino')" class="btn-back">
-                        <span class="agd-i" data-emoji="&#8592;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span> Torna a Magazzino
+                    <button onclick="openSection('ordini')" class="btn-back">
+                        <span class="agd-i" data-emoji="&#8592;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></span> Torna a Ordini
                     </button>
                     <button onclick="backToDashboard()" class="btn-back btn-dashboard">
                         <span class="agd-i" data-emoji="&#127968;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span> Dashboard
@@ -2851,6 +2851,26 @@
                 <button type="button" class="btn-primary" onclick="orSalvaProgramma()">Salva</button>
                 <button type="button" class="btn-secondary" onclick="orChiudiProgramma()">Annulla</button>
                 <button type="button" id="or-sez-elimina" class="btn-danger hidden" onclick="orEliminaProgramma()">Elimina</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ORDINI RICAMBI (fase 2b): colonne dell'Excel dell'ordine per fornitore -->
+    <div id="or-col-modal" class="modal hidden">
+        <div class="modal-content mac-modal-content">
+            <div class="modal-header">
+                <h3>Colonne Excel - <span id="or-col-fornitore"></span></h3>
+                <button type="button" class="modal-close" onclick="orChiudiColonne()">&times;</button>
+            </div>
+            <div id="or-col-avviso" class="mac-info hidden">&#9888;&#65039; Per salvare le colonne va eseguito su Supabase lo script <strong>supabase/ordini-ricambi-3-fornitori.sql</strong>.</div>
+            <p class="mac-aiuto">Scegli le colonne che vuole questo fornitore, mettile nell'ordine giusto con le frecce e cambia i titoli come li chiede lui
+                (es. <strong>ART.</strong> invece di CODICE). Il PDF dell'ordine usa le stesse colonne. I prezzi sono netti, IVA esclusa.</p>
+            <div id="or-col-lista" class="or-col-lista"></div>
+            <label class="mac-check"><input type="checkbox" id="or-col-intestazione"> Nell'Excel metti sopra la tabella data, consegna e note dell'ordine</label>
+            <div class="modal-buttons">
+                <button type="button" class="btn-primary" onclick="orSalvaColonne()">Salva</button>
+                <button type="button" class="btn-secondary" onclick="orChiudiColonne()">Annulla</button>
+                <button type="button" class="btn-back" onclick="orColPredefinite()">Colonne di partenza</button>
             </div>
         </div>
     </div>

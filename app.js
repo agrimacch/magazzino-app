@@ -84,7 +84,7 @@ function sezioneConsentita(sectionName) {
     // Ordini > Ordini Macchine: ORDINI_RUOLI in ordini-macchine-functions.js (admin e operatori)
     if (sectionName === 'ordini-macchine') return typeof omPuoVedere === 'function' && omPuoVedere();
     // Menu Ordini: visibile se si vede almeno una sezione dentro (Buoni Regalo, Ordini Clienti, Ordini Macchine)
-    if (sectionName === 'ordini') return ['buoni-regalo', 'ordini-clienti', 'ordini-macchine', 'contanti'].some(sezioneConsentita);
+    if (sectionName === 'ordini') return ['buoni-regalo', 'ordini-clienti', 'ordini-macchine', 'ordini-ricambi', 'contanti'].some(sezioneConsentita);
     if (currentUserRole === 'tecnico') return SEZIONI_TECNICI.includes(sectionName);
     if (SEZIONI_MACCHINE.includes(sectionName)) return typeof macPuoGestire === 'function' && macPuoGestire();
     if (ADMIN_ONLY_SECTIONS.includes(sectionName)) return currentUserRole === 'admin';
@@ -909,8 +909,8 @@ function applyRolePermissions() {
         macchineCard.style.display = sezioneConsentita('inventario-macchine') ? 'flex' : 'none';
     }
 
-    // Card Ordini Ricambi (dentro Magazzino): OR_RUOLI
-    const ordiniRicambiCard = document.getElementById('magazzino-ordini-ricambi-card');
+    // Card Ordini Ricambi (dentro Ordini): OR_RUOLI
+    const ordiniRicambiCard = document.getElementById('ordini-ricambi-card');
     if (ordiniRicambiCard) {
         ordiniRicambiCard.style.display = sezioneConsentita('ordini-ricambi') ? 'flex' : 'none';
     }

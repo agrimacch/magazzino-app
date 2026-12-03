@@ -14,10 +14,10 @@
     // Sezione aperta -> voce del menu (ricavato dai pulsanti "Torna a...")
     const AGD_GRUPPI = {
         'magazzino': 'magazzino', 'consumabili': 'magazzino', 'ricambi': 'magazzino',
-        'inventario-macchine': 'magazzino', 'mezzi': 'magazzino', 'ordini-ricambi': 'magazzino', 'scanner': 'magazzino',
+        'inventario-macchine': 'magazzino', 'mezzi': 'magazzino', 'scanner': 'magazzino',
         'vendite': 'vendite', 'listino-vendite': 'vendite', 'listini-fornitori': 'vendite',
         'listini-prezzi': 'vendite', 'cartellini': 'vendite',
-        'ordini': 'ordini', 'ordini-clienti': 'ordini', 'ordini-macchine': 'ordini',
+        'ordini': 'ordini', 'ordini-clienti': 'ordini', 'ordini-macchine': 'ordini', 'ordini-ricambi': 'ordini',
         'buoni-regalo': 'ordini', 'contanti': 'ordini',
         'assistenza': 'assistenza', 'interventi-esterni': 'assistenza', 'richieste-robot': 'assistenza',
         'organizzazione-robot': 'assistenza', 'richieste-interventi': 'assistenza', 'richieste-tagliandi': 'assistenza',

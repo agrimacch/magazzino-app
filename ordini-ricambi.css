@@ -350,3 +350,35 @@
 @media (max-width: 768px) {
     .or-qta { width: 60px !important; }
 }
+
+/* fase 2b: PDF / Excel dell'ordine e finestra Colonne Excel */
+.or-of-doc { display: inline-flex; gap: 10px; margin-left: 8px; }
+.or-col-lista { margin: 8px 0 12px; border: 1px solid var(--agd-bordo, #E3E7DF); border-radius: 8px; }
+.or-col-riga {
+    display: grid;
+    grid-template-columns: 24px 1fr 110px 34px 34px;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--agd-bordo, #E3E7DF);
+}
+.or-col-riga:last-child { border-bottom: none; }
+.or-col-riga input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+.or-col-riga input[type="text"] { margin: 0; padding: 6px 8px; font-weight: 700; }
+.or-col-riga small { color: var(--gray, #6B7280); font-size: 11px; white-space: nowrap; }
+.or-col-spenta input[type="text"] { opacity: 0.45; font-weight: 400; }
+.or-col-sposta {
+    border: 1px solid var(--agd-bordo, #E3E7DF);
+    background: #fff;
+    border-radius: 6px;
+    height: 30px;
+    cursor: pointer;
+    font-size: 11px;
+}
+.or-col-sposta:disabled { opacity: 0.35; cursor: default; }
+@media (max-width: 768px) {
+    .or-col-riga { grid-template-columns: 24px 1fr 34px 34px; }
+    .or-col-riga small { display: none; }
+}
+#or-col-modal .mac-check { display: flex; align-items: center; gap: 8px; margin: 4px 0 16px; }
+.or-col-riga small { overflow: hidden; text-overflow: ellipsis; }

@@ -11,6 +11,8 @@
 // - "Gia' in ordine": se lo stesso codice e' in un ordine non ancora arrivato si vede subito.
 // Tabelle: ricambi_of_sezioni, ricambi_of_ordini, ricambi_of_righe
 // (script supabase/ordini-ricambi-2-ordini.sql). Usa ordini-ricambi-functions.js.
+// Fase 2b (in fondo): PDF ed Excel dell'ordine con le colonne del fornitore (ricambi_of_fornitori,
+// script supabase/ordini-ricambi-3-fornitori.sql).
 // ============================================================
 
 const OR_NORMALE = 'NORMALE';
@@ -90,6 +92,7 @@ async function orLibroCarica() {
         orLibroPronto = false;
         orSezioni = []; orOrdini = []; orRighe = [];
     }
+    if (orLibroPronto) await orCaricaFornConf();
     orLibroCaricato = true;
     orLibroRender();
 }
@@ -218,7 +221,9 @@ function orHtmlFornitore(fornitore) {
     if (sezione !== OR_NORMALE && !sezScelta) { sezione = OR_NORMALE; orSessione('orSezione', OR_NORMALE); }
     const sezId = sezScelta ? sezScelta.id : null;
 
-    let html = '<div class="om-testa"><h3 class="mac-evidenziatore">&#127970; ' + orEsc(fornitore) + '</h3></div>';
+    let html = '<div class="om-testa"><h3 class="mac-evidenziatore">&#127970; ' + orEsc(fornitore) + '</h3>' +
+        (orLibroPronto ? '<div class="om-forn-marchi"><button type="button" class="mac-link" data-or-azione="colonne" title="Colonne dell\'Excel dell\'ordine come le vuole questo fornitore">&#9881;&#65039; Colonne Excel</button></div>' : '') +
+        '</div>';
     html += '<div class="om-pagine">' +
         '<button type="button" class="om-pagina-btn' + (sezione === OR_NORMALE ? ' active' : '') + '" data-or-sezione="' + OR_NORMALE + '">ORDINI NORMALE' +
             (orDaOrdinare(fornitore, null).length ? ' <span class="om-badge">' + orDaOrdinare(fornitore, null).length + '</span>' : '') + '</button>' +
@@ -295,6 +300,8 @@ function orHtmlOrdiniFatti(fornitore, sezioneId) {
         html += '<div class="om-firma"><span class="om-firma-data">' + orDataCorta(of.data) + ' ' + orEsc(of.operatore || '') + '</span>' +
             (of.consegna ? ' <span class="om-consegna">&#128666; ' + orEsc(of.consegna) + '</span>' : '') +
             (of.note ? ' <span class="om-of-note">' + orEsc(of.note) + '</span>' : '') +
+            '<span class="or-of-doc"><button type="button" class="mac-link" data-or-pdf="' + of.id + '">&#128196; PDF</button>' +
+            '<button type="button" class="mac-link" data-or-xls="' + of.id + '">&#128202; Excel</button></span>' +
             '<button type="button" class="mac-link om-of-modifica" data-or-of="' + of.id + '">&#9997;&#65039; modifica</button></div>';
         html += '</div>';
     });
@@ -369,7 +376,7 @@ function orHtmlDaOrdinare(fornitore, sezione) {
 document.addEventListener('click', function (e) {
     const sez = document.getElementById('section-ordini-ricambi');
     if (!sez || !sez.contains(e.target)) return;
-    const t = e.target.closest('[data-or-fornitore],[data-or-sezione],[data-or-azione],[data-or-of],[data-or-togli],[data-or-dest],[data-or-tab]');
+    const t = e.target.closest('[data-or-fornitore],[data-or-sezione],[data-or-azione],[data-or-of],[data-or-togli],[data-or-dest],[data-or-tab],[data-or-pdf],[data-or-xls]');
     if (!t) return;
     if (t.dataset.orTab) { orTab(t.dataset.orTab); return; }
     if (t.dataset.orFornitore !== undefined) {
@@ -381,6 +388,8 @@ document.addEventListener('click', function (e) {
     }
     if (t.dataset.orSezione !== undefined) { orSessione('orSezione', t.dataset.orSezione); orSel = {}; orLibroRender(); return; }
     if (t.dataset.orOf) { orApriOrdine(Number(t.dataset.orOf)); return; }
+    if (t.dataset.orPdf) { orOrdinePdf(Number(t.dataset.orPdf)); return; }
+    if (t.dataset.orXls) { orOrdineExcel(Number(t.dataset.orXls)); return; }
     if (t.dataset.orTogli) { orTogliRiga(Number(t.dataset.orTogli)); return; }
     if (t.dataset.orDest) { orCambiaDestinazione(Number(t.dataset.orDest)); return; }
     const az = t.dataset.orAzione;
@@ -389,6 +398,7 @@ document.addEventListener('click', function (e) {
     else if (az === 'sposta') orSpostaDaOrdinare();
     else if (az === 'nuovo-programma') orApriProgramma(null);
     else if (az === 'modifica-programma') orApriProgramma(orSezione(orSessione('orSezione')));
+    else if (az === 'colonne') orApriColonne();
 });
 
 document.addEventListener('change', function (e) {
@@ -820,3 +830,261 @@ window.orEliminaOrdine = orEliminaOrdine;
 window.orSalvaProgramma = orSalvaProgramma;
 window.orChiudiProgramma = orChiudiProgramma;
 window.orEliminaProgramma = orEliminaProgramma;
+
+// ============================================================
+// FASE 2b: PDF ED EXCEL DELL'ORDINE, COLONNE PER FORNITORE
+// Ogni fornitore puo' volere l'Excel con le sue colonne (quali, in che ordine,
+// con che titolo): si impostano con "Colonne Excel" nella pagina del fornitore
+// e si salvano in ricambi_of_fornitori (script supabase/ordini-ricambi-3-fornitori.sql).
+// Il PDF usa le stesse colonne, con l'intestazione dell'azienda.
+// ============================================================
+let orFornConf = {};            // fornitore -> riga di ricambi_of_fornitori
+let orFornPronto = false;
+let orColBozza = [];            // colonne nella finestra di impostazione
+
+const OR_COLONNE_ORDINE = [
+    { k: 'codice',       t: 'CODICE' },
+    { k: 'codice_barre', t: 'CODICE A BARRE' },
+    { k: 'descrizione',  t: 'DESCRIZIONE' },
+    { k: 'marca',        t: 'MARCA' },
+    { k: 'quantita',     t: 'QUANTIT\u00C0', num: true },
+    { k: 'prezzo',       t: 'PREZZO NETTO \u20AC', num: true, euro: true },
+    { k: 'totale',       t: 'TOTALE \u20AC', num: true, euro: true },
+    { k: 'consegna',     t: 'CONSEGNA' },
+    { k: 'note',         t: 'NOTE' }
+];
+const OR_COLONNE_PREDEFINITE = ['codice', 'descrizione', 'quantita', 'note'];
+
+async function orCaricaFornConf() {
+    try {
+        const { data, error } = await supabaseClient.from('ricambi_of_fornitori').select('*');
+        if (error) throw error;
+        orFornConf = {};
+        (data || []).forEach(x => { orFornConf[x.fornitore] = x; });
+        orFornPronto = true;
+    } catch (e) {
+        orFornPronto = false;
+        orFornConf = {};
+    }
+}
+
+function orColonneDi(fornitore) {
+    const c = orFornConf[fornitore];
+    const salvate = c && Array.isArray(c.excel_colonne) ? c.excel_colonne : null;
+    if (salvate && salvate.length) {
+        return salvate.map(x => {
+            const base = OR_COLONNE_ORDINE.find(o => o.k === x.k);
+            return base ? Object.assign({}, base, { t: x.t || base.t }) : null;
+        }).filter(Boolean);
+    }
+    return OR_COLONNE_PREDEFINITE.map(k => Object.assign({}, OR_COLONNE_ORDINE.find(o => o.k === k)));
+}
+
+// Valore di una colonna per una riga dell'ordine (numeri come numeri)
+function orValore(r, k, of) {
+    if (k === 'codice') return r.codice || '';
+    if (k === 'descrizione') return r.descrizione || '';
+    if (k === 'marca') return r.marca || '';
+    if (k === 'quantita') return r.quantita;
+    if (k === 'prezzo') return (r.prezzo === null || r.prezzo === undefined) ? null : Number(r.prezzo);
+    if (k === 'totale') return (r.prezzo === null || r.prezzo === undefined) ? null : Math.round(Number(r.prezzo) * r.quantita * 100) / 100;
+    if (k === 'consegna') return of.consegna || '';
+    if (k === 'note') return r.note || '';
+    if (k === 'codice_barre') {
+        const a = orArticoloDi(r) || orScortaDi(r);
+        return a && a.codice_barre ? String(a.codice_barre) : '';
+    }
+    return '';
+}
+
+function orNomeFileOrdine(of, est) {
+    const pulito = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    return 'ORDINE_' + pulito(of.fornitore) + '_' + String(of.data).slice(0, 10) + (of.consegna ? '_' + pulito(of.consegna) : '') + '.' + est;
+}
+
+// ---------- Excel dell'ordine ----------
+async function orOrdineExcel(id) {
+    const of = orOrdini.find(o => o.id === id);
+    if (!of) return;
+    const righe = orRigheOrdine(of);
+    const col = orColonneDi(of.fornitore);
+    const conf = orFornConf[of.fornitore] || {};
+    const testa = [];
+    if (conf.excel_intestazione) {
+        const az = (typeof aziendaDati !== 'undefined' && aziendaDati && aziendaDati.ragione_sociale) ? String(aziendaDati.ragione_sociale).toUpperCase() : 'AGRIMACCH';
+        testa.push(['ORDINE ' + az + ' A ' + of.fornitore]);
+        testa.push(['DATA: ' + orDataCorta(of.data) + (of.operatore ? '   RIF.: ' + of.operatore : '') + (of.consegna ? '   ' + of.consegna : '')]);
+        if (of.note) testa.push(['NOTE: ' + of.note]);
+        testa.push([]);
+    }
+    const nome = orNomeFileOrdine(of, 'xlsx');
+    try {
+        const ExcelJS = await orCaricaExcelJS();
+        const wb = new ExcelJS.Workbook();
+        const ws = wb.addWorksheet('ORDINE');
+        testa.forEach((r, i) => { const x = ws.addRow(r); if (i === 0) x.getCell(1).font = { bold: true, size: 13 }; });
+        const rigaTitoli = ws.addRow(col.map(c => c.t));
+        rigaTitoli.eachCell(c => {
+            c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2F5D2B' } };
+            c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        });
+        righe.forEach(r => ws.addRow(col.map(c => { const v = orValore(r, c.k, of); return v === null ? '' : v; })));
+        col.forEach((c, i) => {
+            const k = ws.getColumn(i + 1);
+            k.width = c.k === 'descrizione' ? 44 : c.k === 'note' ? 28 : c.k === 'quantita' ? 11 : 18;
+            if (c.euro) k.numFmt = '#,##0.00';
+            if (c.k === 'codice' || c.k === 'codice_barre') k.numFmt = '@';
+        });
+        if (col.some(c => c.k === 'totale')) {
+            const tot = righe.reduce((t, r) => t + (orValore(r, 'totale', of) || 0), 0);
+            const fine = col.map(c => c.k === 'totale' ? Math.round(tot * 100) / 100 : '');
+            const iTot = col.findIndex(c => c.k === 'totale');
+            if (iTot > 0) fine[iTot - 1] = 'TOTALE';
+            const x = ws.addRow(fine);
+            x.font = { bold: true };
+        }
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = nome;
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 1500);
+    } catch (e) {
+        console.warn('Excel con colori non disponibile, scarico semplice:', e);
+        const aoa = testa.concat([col.map(c => c.t)]).concat(righe.map(r => col.map(c => { const v = orValore(r, c.k, of); return v === null ? '' : v; })));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'ORDINE');
+        XLSX.writeFile(wb, nome);
+    }
+}
+
+// ---------- PDF dell'ordine (stesse colonne, intestazione dell'azienda) ----------
+function orOrdinePdf(id) {
+    const of = orOrdini.find(o => o.id === id);
+    if (!of) return;
+    if (typeof rptCreaPdfBlob !== 'function' || typeof pdfApriInScheda !== 'function') {
+        showCustomAlert('Il PDF non &egrave; disponibile in questa pagina.', 'PDF', '&#9888;&#65039;');
+        return;
+    }
+    const righe = orRigheOrdine(of);
+    const col = orColonneDi(of.fornitore);
+    const fmt = (c, v) => {
+        if (v === null || v === undefined || v === '') return '';
+        if (c.euro) return Number(v).toFixed(2).replace('.', ',');
+        return orEsc(v);
+    };
+    const pezzi = righe.reduce((t, r) => t + (r.quantita || 0), 0);
+    const kpi = [{ e: 'Righe', v: righe.length }, { e: 'Pezzi', v: pezzi }];
+    let totale = null;
+    if (col.some(c => c.k === 'totale' || c.k === 'prezzo')) {
+        totale = righe.reduce((t, r) => t + (orValore(r, 'totale', of) || 0), 0);
+        kpi.push({ e: 'Totale netto', v: totale.toFixed(2).replace('.', ',') + ' &euro;' });
+    }
+    const sezione = {
+        titolo: 'Articoli ordinati',
+        colonne: col.map(c => ({ t: orEsc(c.t), num: !!c.num, w: c.k === 'descrizione' ? '40%' : undefined })),
+        righe: righe.map(r => col.map(c => fmt(c, orValore(r, c.k, of))))
+    };
+    if (col.some(c => c.k === 'totale')) {
+        sezione.totale = col.map(c => c.k === 'totale' ? fmt(c, totale) : c.k === 'descrizione' ? '<strong>TOTALE</strong>' : '');
+    }
+    const sez = of.sezione_id ? orSezione(of.sezione_id) : null;
+    const doc = {
+        titolo: 'Ordine a ' + orEsc(of.fornitore),
+        sottotitolo: 'del ' + orDataCorta(of.data) + (of.operatore ? ' &middot; rif. ' + orEsc(of.operatore) : '') +
+            (sez ? ' &middot; ' + orEsc(sez.nome) : '') + (of.consegna ? ' &middot; ' + orEsc(of.consegna) : ''),
+        kpi: kpi,
+        nota: of.note ? orEsc(of.note) : '',
+        sezioni: [sezione]
+    };
+    pdfApriInScheda(() => rptCreaPdfBlob(doc), orNomeFileOrdine(of, 'pdf'));
+}
+
+// ---------- Finestra: colonne dell'Excel del fornitore ----------
+function orApriColonne() {
+    const f = orSessione('orFornitore');
+    if (!f) return;
+    const attive = orColonneDi(f);
+    orColBozza = attive.map(c => ({ k: c.k, t: c.t, on: true }))
+        .concat(OR_COLONNE_ORDINE.filter(o => !attive.some(c => c.k === o.k)).map(o => ({ k: o.k, t: o.t, on: false })));
+    document.getElementById('or-col-fornitore').textContent = f;
+    document.getElementById('or-col-intestazione').checked = !!(orFornConf[f] && orFornConf[f].excel_intestazione);
+    document.getElementById('or-col-avviso').classList.toggle('hidden', orFornPronto);
+    orRenderColonne();
+    document.getElementById('or-col-modal').classList.remove('hidden');
+}
+
+function orChiudiColonne() {
+    document.getElementById('or-col-modal').classList.add('hidden');
+}
+
+function orRenderColonne() {
+    const box = document.getElementById('or-col-lista');
+    box.innerHTML = orColBozza.map((c, i) => {
+        const base = OR_COLONNE_ORDINE.find(o => o.k === c.k);
+        return '<div class="or-col-riga' + (c.on ? '' : ' or-col-spenta') + '">' +
+            '<input type="checkbox" ' + (c.on ? 'checked ' : '') + 'onchange="orColCambia(' + i + ', \'on\', this.checked)" aria-label="Usa la colonna">' +
+            '<input type="text" value="' + orEsc(c.t) + '" onchange="orColCambia(' + i + ', \'t\', this.value)" aria-label="Titolo della colonna">' +
+            '<small>' + orEsc(base ? base.t : c.k) + '</small>' +
+            '<button type="button" class="or-col-sposta" onclick="orColSposta(' + i + ', -1)"' + (i === 0 ? ' disabled' : '') + ' title="Su">&#9650;</button>' +
+            '<button type="button" class="or-col-sposta" onclick="orColSposta(' + i + ', 1)"' + (i === orColBozza.length - 1 ? ' disabled' : '') + ' title="Gi&ugrave;">&#9660;</button>' +
+        '</div>';
+    }).join('');
+}
+
+function orColCambia(i, campo, valore) {
+    if (!orColBozza[i]) return;
+    orColBozza[i][campo] = campo === 't' ? String(valore || '').trim().toUpperCase() : !!valore;
+    if (campo === 'on') orRenderColonne();
+}
+
+function orColSposta(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= orColBozza.length) return;
+    const x = orColBozza[i]; orColBozza[i] = orColBozza[j]; orColBozza[j] = x;
+    orRenderColonne();
+}
+
+function orColPredefinite() {
+    orColBozza = OR_COLONNE_PREDEFINITE.map(k => { const o = OR_COLONNE_ORDINE.find(x => x.k === k); return { k: o.k, t: o.t, on: true }; })
+        .concat(OR_COLONNE_ORDINE.filter(o => OR_COLONNE_PREDEFINITE.indexOf(o.k) === -1).map(o => ({ k: o.k, t: o.t, on: false })));
+    orRenderColonne();
+}
+
+async function orSalvaColonne() {
+    const f = orSessione('orFornitore');
+    const scelte = orColBozza.filter(c => c.on).map(c => {
+        const base = OR_COLONNE_ORDINE.find(o => o.k === c.k);
+        return { k: c.k, t: c.t || (base ? base.t : c.k) };
+    });
+    if (!scelte.length) { await showCustomAlert('Scegli almeno una colonna.', 'Colonne Excel', '&#9888;&#65039;'); return; }
+    const riga = {
+        fornitore: f,
+        excel_colonne: scelte,
+        excel_intestazione: document.getElementById('or-col-intestazione').checked,
+        updated_at: new Date().toISOString(),
+        updated_by: orUtente()
+    };
+    const { error } = await supabaseClient.from('ricambi_of_fornitori').upsert([riga], { onConflict: 'fornitore' });
+    if (error) {
+        const manca = /ricambi_of_fornitori|does not exist|schema cache/i.test(String(error.message || ''));
+        await showCustomAlert(manca ? 'Per salvare le colonne va eseguito su Supabase lo script <strong>supabase/ordini-ricambi-3-fornitori.sql</strong>.'
+            : 'Errore:<br>' + orEsc(error.message), 'Colonne Excel', '&#10060;');
+        return;
+    }
+    orFornConf[f] = Object.assign({}, orFornConf[f] || {}, riga);
+    orFornPronto = true;
+    orChiudiColonne();
+}
+
+window.orOrdineExcel = orOrdineExcel;
+window.orOrdinePdf = orOrdinePdf;
+window.orApriColonne = orApriColonne;
+window.orChiudiColonne = orChiudiColonne;
+window.orColCambia = orColCambia;
+window.orColSposta = orColSposta;
+window.orColPredefinite = orColPredefinite;
+window.orSalvaColonne = orSalvaColonne;
