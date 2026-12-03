@@ -863,3 +863,97 @@ a.int-link-paese {
 
 .int-link-agganciata[onclick] { cursor: pointer; font-size: 14px; }
 .int-tel-segno { font-size: 13px; }
+
+/* ============================================================ */
+/* TELEFONO (anche in orizzontale, fino a 932px) - dic 2026      */
+/* Le richieste diventano SCHEDE invece della tabella larga:     */
+/* cliente + tipo + esito, indirizzo (Maps), telefono (chiama),  */
+/* urgenza/scadenza, note, data e operatore. Tocco = modifica,   */
+/* come prima (stesso onclick della riga). Solo aspetto.          */
+/* ============================================================ */
+@media (max-width: 932px) {
+    .rr-tabella-box {
+        max-height: none !important;      /* rrAdattaAltezza() la imposta per la tabella da PC */
+        min-height: 0;
+        overflow: visible;
+        border: none;
+        background: transparent;
+    }
+
+    .rr-tabella {
+        display: block;
+        min-width: 0 !important;
+        width: 100%;
+        table-layout: auto;
+        font-size: 14px;
+    }
+    .rr-tabella colgroup,
+    .rr-tabella thead { display: none; }
+
+    .rr-tabella tbody {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 10px;
+    }
+
+    .rr-tabella tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "cli  tipo esito"
+            "ind  ind  ind"
+            "tel  urg  urg"
+            "note note note"
+            "data data op";
+        column-gap: 8px;
+        row-gap: 5px;
+        padding: 12px 14px;
+        background: #FFFFFF;
+        border: 1px solid #E3E7DF;
+        border-radius: 10px;
+    }
+
+    .rr-tabella td {
+        display: block;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        width: auto !important;
+        min-width: 0 !important;
+        white-space: normal !important;
+        text-align: left !important;
+    }
+    .rr-tabella td:empty { display: none; }
+
+    .rr-tabella td.rr-c-cliente { grid-area: cli; font-size: 15px; }
+    .rr-tabella td.rr-c-tipo { grid-area: tipo; align-self: start; }
+    .rr-tabella td.rr-c-esito { grid-area: esito; align-self: start; }
+    .rr-tabella td.rr-c-ind { grid-area: ind; }
+    .rr-tabella td.rr-c-tel { grid-area: tel; }
+    .rr-tabella td.rr-c-urg { grid-area: urg; text-align: right !important; }
+    .rr-tabella td.rr-c-note { grid-area: note; font-size: 13px; color: #3A4436; }
+    .rr-tabella td.rr-c-data { grid-area: data; font-size: 12px; color: #5B6457; }
+    .rr-tabella td.rr-c-op { grid-area: op; font-size: 12px; color: #5B6457; text-align: right !important; font-weight: 600; }
+    .rr-tabella td.rr-c-data::before { content: 'Richiesta del '; }
+    .rr-tabella td.rr-c-op::before { content: 'Op. '; font-weight: 400; }
+
+    /* telefono e indirizzo comodi da toccare */
+    .rr-tabella td.rr-c-tel a,
+    .rr-tabella td.rr-c-ind a { display: inline-block; padding: 3px 0; font-weight: 600; font-size: 14px !important; }
+    .rr-tabella td.rr-c-tel a { font-size: 15px !important; }
+
+    /* esito: pastiglia colorata come la casella della tabella */
+    .rr-tabella td.rr-c-esito .rr-esito { display: inline-block; min-width: 30px; padding: 2px 8px; border-radius: 10px; text-align: center; }
+    .rr-tabella tr.esito-ok  td.rr-c-esito .rr-esito { background: #bbf7d0; }
+    .rr-tabella tr.esito-nr  td.rr-c-esito .rr-esito { background: #fbcfe8; }
+    .rr-tabella tr.esito-org td.rr-c-esito .rr-esito { background: #fef9c3; }
+    .rr-tabella tr.esito-no  td.rr-c-esito .rr-esito { background: #fee2e2; }
+
+    /* scadenze: bordo colorato a sinistra della scheda */
+    .rr-tabella tr.scad-scaduta { border-left: 5px solid #dc2626; background: #fef2f2; }
+    .rr-tabella tr.scad-oggi    { border-left: 5px solid #ea580c; }
+    .rr-tabella tr.scad-domani  { border-left: 5px solid #f59e0b; }
+
+    .rr-tabella tr.cliccabile:active { background: #F3F7EF; }
+}

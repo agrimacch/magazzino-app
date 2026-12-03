@@ -224,3 +224,29 @@ html {
         min-width: 0;
     }
 }
+
+/* ============================================================ */
+/* A TUTTA LARGHEZZA (dic 2026): dentro l'app la pagina non ha   */
+/* piu' il margine di 12px ai lati (style.css, body), cosi'      */
+/* intestazione, barra "Torna a..." e schede arrivano ai bordi.  */
+/* Il margine resta dentro i contenuti. Sul login non cambia.     */
+/* ============================================================ */
+body:has(#main-screen.active) {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+}
+
+@media (max-width: 768px) {
+    #main-screen .dashboard-container { padding-left: 14px; padding-right: 14px; }
+    #main-screen .back-to-dashboard { padding-left: 14px; padding-right: 14px; }
+}
+
+/* Schermi bassi (telefono in orizzontale): intestazione e barra "Torna a..."
+   NON restano ferme in alto, altrimenti occupano meta' dello schermo */
+@media (max-height: 500px) {
+    #main-screen > header,
+    #main-screen .back-to-dashboard { position: static; }
+    #int-pennello-avviso,
+    .int-giorni-tab { top: 0; }
+    html { scroll-padding-top: 0; }
+}
