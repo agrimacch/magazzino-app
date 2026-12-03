@@ -2043,8 +2043,8 @@ const LISTINO_NOTIFICHE_TIPI = {
     CANCELLATO: 'Spostato nei cancellati',
     RIPRISTINATO: 'Ripristinato',
     IMPORT: 'Import Excel',
-    SOTTOSOGLIA_CONSUMABILI: 'Sotto soglia - consumabili',
-    ESAURITO_CONSUMABILI: 'Esaurito - consumabili',
+    SOTTOSOGLIA_CONSUMABILI: 'Sotto soglia - consumabili e ricambi',
+    ESAURITO_CONSUMABILI: 'Esaurito - consumabili e ricambi',
     ESAURITO_RICAMBI: 'Esaurito - ricambi stock',
     SOTTOSOGLIA_FURGONE: 'Furgone da ricaricare'
 };

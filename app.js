@@ -2190,7 +2190,7 @@ async function generateGeneralOrderReport(dateFrom, dateTo) {
     });
     
     let html = `
-        <h3>&#128202; REPORT GENERALE CONSUMABILI</h3>
+        <h3>&#128202; REPORT GENERALE CONSUMABILI E RICAMBI</h3>
         <p><strong>Periodo:</strong> ${dateFrom || 'Inizio'} &#8594; ${dateTo || 'Oggi'}</p>
         <p><strong>Data Generazione:</strong> ${new Date().toLocaleString('it-IT')}</p>
         <hr>
@@ -2223,9 +2223,9 @@ async function generateGeneralOrderReport(dateFrom, dateTo) {
     
     // Documento PDF (stile report)
     reportDocPdf = {
-        nome: rptNomeFile(['REPORT CONSUMABILI GENERALE', dateFrom, dateTo]),
+        nome: rptNomeFile(['REPORT CONSUMABILI E RICAMBI GENERALE', dateFrom, dateTo]),
         doc: {
-            titolo: 'Report generale consumabili',
+            titolo: 'Report generale consumabili e ricambi',
             sottotitolo: 'Movimenti ' + rptPeriodoTesto(dateFrom, dateTo) + ' &middot; creato il ' + rptOggiTesto(),
             kpi: [
                 { e: 'Fornitori', v: Object.keys(supplierData).length },
@@ -2359,9 +2359,9 @@ async function generateSupplierOrderReport(supplier, dateFrom, dateTo) {
     
     // Documento PDF (stile report)
     reportDocPdf = {
-        nome: rptNomeFile(['REPORT CONSUMABILI', supplier, dateFrom, dateTo]),
+        nome: rptNomeFile(['REPORT CONSUMABILI E RICAMBI', supplier, dateFrom, dateTo]),
         doc: {
-            titolo: 'Report consumabili &middot; ' + rptEsc(supplier),
+            titolo: 'Report consumabili e ricambi &middot; ' + rptEsc(supplier),
             sottotitolo: 'Movimenti ' + rptPeriodoTesto(dateFrom, dateTo) + ' &middot; creato il ' + rptOggiTesto(),
             kpi: [
                 { e: 'Articoli', v: supplierArticles.length },

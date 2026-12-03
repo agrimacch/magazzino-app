@@ -281,7 +281,7 @@
                 <div class="dashboard-card" id="dashboard-magazzino-card" onclick="openSection('magazzino')">
                     <span class="card-icon" data-emoji="&#127981;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span>
                     <h3>Magazzino</h3>
-                    <p>Consumabili, ricambi stock, macchine e scanner</p>
+                    <p>Consumabili e ricambi, ricambi stock, macchine e scanner</p>
                 </div>
 
                 <!-- Card LISTINI VENDITE (contiene: Cataloghi Fornitori, Listini Fornitori, Listino Agrimacch) -->
@@ -341,8 +341,8 @@
                     <!-- Card Inventario Consumabili -->
                     <div class="dashboard-card" onclick="openSection('consumabili')">
                         <span class="card-icon" data-emoji="&#128230;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17.5l9 5 9-5" opacity="0"/></svg></span>
-                        <h3>Inventario Consumabili</h3>
-                        <p>Gestisci articoli consumabili, carichi e scarichi</p>
+                        <h3>Consumabili e Ricambi</h3>
+                        <p>Gestisci consumabili e ricambi, carichi e scarichi</p>
                     </div>
 
                     <!-- Card Inventario Ricambi -->
@@ -1514,7 +1514,7 @@
                             </div>
                             <p class="mac-aiuto">Non c'&egrave; nel Listino Agrimacch? Sotto i risultati compaiono anche gli articoli dei <strong>listini fornitori</strong>: scegliendolo l'app controlla i doppioni, lo crea nel Listino Agrimacch (con i prezzi del fornitore) e lo aggiunge all'ordine.</p>
                             <!-- v8.14.0: righe dall'Inventario Consumabili (dalle scorte = scarico; esposto = niente scarico) -->
-                            <label>Aggiungi consumabile / accessorio <small>(olio, lame, accessori... dall'Inventario Consumabili)</small></label>
+                            <label>Aggiungi consumabile / accessorio <small>(olio, lame, accessori... da Consumabili e Ricambi)</small></label>
                             <div class="mac-picker ord-cons-picker">
                                 <div class="mac-matr-riga">
                                     <input type="text" id="ord-cons-search" placeholder="&#128269; Cerca nome, codice o marca..." autocomplete="off">
@@ -1610,7 +1610,7 @@
                         <span class="agd-i" data-emoji="&#127968;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span> Dashboard
                     </button>
                 </div>
-                <h2 class="section-title"><span class="agd-i" data-emoji="&#128230;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span> Inventario Consumabili</h2>
+                <h2 class="section-title"><span class="agd-i" data-emoji="&#128230;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span> Consumabili e Ricambi</h2>
             </div>
 
             <!-- Navigazione tab Consumabili -->
@@ -1744,7 +1744,7 @@
             <!-- TAB: MOVIMENTI CONSUMABILI -->
             <div id="tab-movimenti" class="tab-content">
                 <div class="container">
-                    <h2>Storico Movimenti Consumabili</h2>
+                    <h2>Storico Movimenti Consumabili e Ricambi</h2>
                     <div class="filters-bar">
                         <select id="filter-movement-type">
                             <option value="">Tutti i tipi</option>
@@ -1780,7 +1780,7 @@
             <div id="tab-report" class="tab-content">
                 <div class="container">
                     <div class="card">
-                        <h2>&#128202; Report Consumabili</h2>
+                        <h2>&#128202; Report Consumabili e Ricambi</h2>
                         <p style="color: var(--gray); font-size: 14px; margin-bottom: 20px;">
                             Analizza quanto materiale hai ordinato (caricato) e venduto (scaricato) per programmare ordini futuri.
                         </p>
@@ -2120,7 +2120,7 @@
             <div class="container">
                 <div class="card">
                     <p style="font-size: 13px; color: var(--gray); margin-bottom: 15px;">
-                        Lo scanner cerca sia negli <strong>Articoli Consumabili</strong> che nei <strong>Ricambi</strong>
+                        Lo scanner cerca sia in <strong>Consumabili e Ricambi</strong> che nei <strong>Ricambi Stock</strong>
                     </p>
                     <div id="scanner-container">
                         <div id="reader"></div>
