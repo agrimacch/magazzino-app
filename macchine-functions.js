@@ -1702,7 +1702,8 @@ function macInAttesa(articoloId) {
 // v8.4.0: netto d'acquisto scritto nell'ordine al fornitore (macchine_pezzi.netto_ordine) della prima macchina
 // ordinata che arriva per questo articolo: { netto, of } oppure null. Al carico si propone al posto del netto 1.
 function macNettoOrdine(articoloId) {
-    const p = macInAttesa(articoloId).find(x => x.stato === 'ORDINATA' && x.netto_ordine !== null && x.netto_ordine !== undefined);
+    // dic 2026: le macchine in sconto merce (netto 0) non danno il prezzo da proporre
+    const p = macInAttesa(articoloId).find(x => x.stato === 'ORDINATA' && !x.sconto_merce && x.netto_ordine !== null && x.netto_ordine !== undefined);
     return p ? { netto: Number(p.netto_ordine), of: typeof macOf === 'function' ? macOf(p.ordine_fornitore_id) : null } : null;
 }
 function macNettoProposto(a) {
@@ -2210,7 +2211,8 @@ async function macProponiNetto1(voci, dettaglio) {
         if (!a || macIsSet(a.id) || viste[a.id]) continue;
         viste[a.id] = true;
         const n = v.netto;
-        if (n === null || n === undefined || isNaN(n) || listinoStessoNumero(a.netto_1, n)) continue;
+        // dic 2026: netto 0 (sconto merce) non si propone mai per il listino
+        if (n === null || n === undefined || isNaN(n) || !Number(n) || listinoStessoNumero(a.netto_1, n)) continue;
         if (!window.confirm(macNome(a) + ': hai caricato a EUR ' + String(n).replace('.', ',') +
             (a.netto_1 !== null && a.netto_1 !== undefined ? ', nel listino il netto 1 e\' EUR ' + String(a.netto_1).replace('.', ',') : ', nel listino il netto 1 e\' vuoto') + '.\n\n' +
             'Aggiorno il NETTO 1 del listino a EUR ' + String(n).replace('.', ',') + '?\n' +
