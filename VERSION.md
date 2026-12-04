@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.0.0 - 2026-12-04 (PRODUZIONE)
+sconto merce
+
 ## v8.10.9 - 2026-12-04 (PRODUZIONE)
 matricole in magazzino no a easy
 
