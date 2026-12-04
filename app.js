@@ -388,9 +388,25 @@ let inattUltima = Date.now();
 let inattUltimaScritta = 0;
 let inattAvviata = false;
 
-// PC = nessun puntatore "a dito" (telefoni, tablet e PC con schermo touch sono esclusi)
+// PC = non e' un telefono o un tablet. dic 2026: prima i PC con lo schermo touch (molti portatili Windows)
+// venivano scambiati per tablet e non uscivano mai: ora conta il tipo di dispositivo, non il touch.
 function inattSuPC() {
-    try { return !window.matchMedia('(any-pointer: coarse)').matches && !(navigator.maxTouchPoints > 0); } catch (e) { return false; }
+    try {
+        const ua = navigator.userAgent || '';
+        if (/Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle/i.test(ua)) return false;
+        if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return false;   // iPad che si presenta come Mac
+        return true;
+    } catch (e) { return false; }
+}
+
+// dic 2026: all'apertura dell'app. Se da PC l'ultima attivita' salvata e' di piu' di INATTIVITA_MINUTI fa
+// (pagina o browser chiusi da ore), la sessione salvata non vale: si esce e si torna al login.
+// Prima il controllo girava solo con la pagina aperta, e riaprendo si entrava senza login.
+function inattScaduta() {
+    if (!inattSuPC()) return false;
+    let ultima = 0;
+    try { ultima = Number(localStorage.getItem(INATT_CHIAVE)) || 0; } catch (e) { ultima = 0; }
+    return ultima > 0 && Date.now() - ultima >= INATTIVITA_MINUTI * 60000;
 }
 
 function inattAttivita() {
@@ -757,7 +773,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.removeEventListener('touchstart', initAudio);
     }, { once: true });
     
-    const session = await authRecuperaSessione();
+    let session = await authRecuperaSessione();
+    // dic 2026: PC fermo da piu' di 60 minuti (anche a pagina chiusa) = si rifa' il login
+    if (session && inattScaduta()) {
+        authLogoutVolontario = true;
+        try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { /* niente */ }
+        authLogoutVolontario = false;
+        session = null;
+        try { sessionStorage.setItem('uscitaInattivita', '1'); } catch (e) { /* niente */ }
+    }
     
     if (session) {
         currentUser = session.user;
