@@ -55,6 +55,12 @@ const MAC_STATI = {
 const MAC_ORDINE_STATI = ['DA_ORDINARE', 'ORDINATA', 'IN_CASA', 'CONSEGNATA'];
 const MAC_MAX_QTA = 50;
 
+// dic 2026: macchina in SCONTO MERCE (data gratis dal fornitore): netto 0, quadratino con il buco bianco.
+// Colonna macchine_pezzi.sconto_merce (supabase/macchine-sconto-merce.sql): se manca, la funzione resta spenta.
+function macScontoPronto() {
+    return macPezzi.some(p => Object.prototype.hasOwnProperty.call(p, 'sconto_merce'));
+}
+
 // v8.4.0: macchina in conto esposizione presso un collaboratore (resta nostra, non vendibile)
 function macInEsposizione(p) {
     return !!(p && p.stato === 'IN_CASA' && !p.cliente && p.esposizione_id);
@@ -1179,10 +1185,11 @@ function macSlotHtml(p) {
         p.ddt_numero ? 'Arrivata con ' + macDdtDiPezzo(p) : '',
         p.set_id ? 'Venduta nel ' + macNome(macArticolo(p.set_id)) : '',
         (p.ordine_id && typeof ordNumeroDiPezzo === 'function' && ordNumeroDiPezzo(p)) ? 'Ordine N. ' + ordNumeroDiPezzo(p) : '',
-        p.note ? 'Note: ' + p.note : ''
+        p.note ? 'Note: ' + p.note : '',
+        p.sconto_merce ? 'IN SCONTO MERCE (arrivata gratis, netto 0)' : ''
     ].filter(Boolean).join('\n');
     return '<button type="button" class="mac-slot" data-pezzo="' + p.id + '" title="' + macEsc(titolo) + '">' +
-        '<span class="mac-quadro ' + (espo ? 'st-esposizione' : st.classe) + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
+        '<span class="mac-quadro ' + (espo ? 'st-esposizione' : st.classe) + (p.sconto_merce && !espo ? ' mac-q-sconto' : '') + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
         '<span class="mac-nome' + (disponibile || inArrivoLibera || daOrdinareMagazzino ? ' mac-nome-libera' : '') + (espo ? ' mac-nome-espo' : '') + '">' +
             (espo ? macEsc(macEspNomeBreve(p)) : disponibile ? 'disponibile' : inArrivoLibera ? 'in arrivo' : daOrdinareMagazzino ? 'da ordinare' : macEsc(p.cliente || '')) +
             (p.set_id ? '<span class="mac-tag-set">SET</span>' : '') +
@@ -1437,6 +1444,8 @@ function macApriPezzo(id) {
     }
     document.getElementById('mac-pezzo-netto').value = listinoNumeroPerForm(p.netto_carico);
     document.getElementById('mac-pezzo-note').value = p.note || '';
+    const sc = document.getElementById('mac-pezzo-sconto');
+    if (sc) { sc.checked = !!p.sconto_merce; document.getElementById('mac-pezzo-sconto-box').classList.toggle('hidden', !macScontoPronto()); }
     document.getElementById('mac-pezzo-qta-box').classList.add('hidden');
     document.getElementById('mac-pezzo-elimina').classList.remove('hidden');
     macPezzoAggiornaArticolo();
@@ -1580,13 +1589,19 @@ async function macSalvaPezzo(e) {
         } else {
             // MODIFICA
             const agg = { stato: stato, cliente: cliente, matricola: matricola, netto_carico: netto, note: note, updated_at: adesso, updated_by: utente };
+            // dic 2026: sconto merce = arrivata gratis, netto 0
+            const scEl = document.getElementById('mac-pezzo-sconto');
+            if (scEl && macScontoPronto()) {
+                agg.sconto_merce = scEl.checked;
+                if (scEl.checked) { agg.netto_carico = 0; agg.netto_ordine = 0; }
+            }
             const eraInCasa = p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA';
             const oraInCasa = stato === 'IN_CASA' || stato === 'CONSEGNATA';
             if (oraInCasa && !eraInCasa) agg.data_carico = adesso;
             if (!oraInCasa) agg.data_carico = null;
             if (stato === 'CONSEGNATA' && p.stato !== 'CONSEGNATA') agg.data_consegna = adesso;
             if (stato !== 'CONSEGNATA') agg.data_consegna = null;
-            if (oraInCasa && agg.netto_carico === null && a) agg.netto_carico = a.netto_1;
+            if (oraInCasa && agg.netto_carico === null && a && !agg.sconto_merce) agg.netto_carico = a.netto_1;
             // Tornata da ordinare: non e' piu' legata all'ordine al fornitore
             if (stato === 'DA_ORDINARE' && p.ordine_fornitore_id) agg.ordine_fornitore_id = null;
             // v8.4.0: assegnata a un cliente o non piu' in casa = non e' piu' in esposizione
@@ -1602,6 +1617,7 @@ async function macSalvaPezzo(e) {
             if ((p.matricola || '') !== (matricola || '')) cambi.push('MATRICOLA ' + (matricola || 'TOLTA'));
             if (!listinoStessoNumero(p.netto_carico, agg.netto_carico)) cambi.push('NETTO ' + (agg.netto_carico === null ? '-' : agg.netto_carico));
             if ((p.note || '') !== (note || '')) cambi.push('NOTE');
+            if (agg.sconto_merce !== undefined && !!p.sconto_merce !== agg.sconto_merce) cambi.push(agg.sconto_merce ? 'IN SCONTO MERCE' : 'NON PIU\' IN SCONTO MERCE');
             if (cambi.length) {
                 await macRegistra([{
                     pezzo_id: p.id, articolo_id: p.articolo_id, tipo: 'MODIFICA', stato_prima: p.stato, stato_dopo: stato,
@@ -2012,14 +2028,22 @@ async function macCaricaPezzi(opz) {
     const attesa = piano.arrivati;
     const log = [];
     const caricati = [];   // v8.9.0: macchine entrate in casa con questo carico (per EASY)
+    // dic 2026: SCONTO MERCE. Le macchine in sconto merce di questo carico (anche quelle "libere" tolte
+    // perche' la macchina va a un cliente in attesa) passano alle macchine che arrivano: netto 0.
+    const nSconto = piano.arrivati.concat(piano.togliLibere).filter(p => p.sconto_merce).length;
+    const scontoSu = new Set(piano.arrivati.slice()
+        .sort((x, y) => (y.sconto_merce ? 1 : 0) - (x.sconto_merce ? 1 : 0) || (x.cliente ? 1 : 0) - (y.cliente ? 1 : 0))
+        .slice(0, nSconto));
 
     // 1. In attesa: diventano IN CASA (con cliente = assegnate, senza cliente = disponibili)
     for (let i = 0; i < attesa.length; i++) {
         const p = attesa[i];
         const statoPrima = p.stato;
         // v8.4.0: opz.nettoOrdine = ogni macchina ordinata prende il netto del suo ordine (se c'e')
-        const nettoP = opz.nettoOrdine && p.netto_ordine !== null && p.netto_ordine !== undefined ? Number(p.netto_ordine) : opz.netto;
+        const sconto = scontoSu.has(p);
+        const nettoP = sconto ? 0 : (opz.nettoOrdine && p.netto_ordine !== null && p.netto_ordine !== undefined ? Number(p.netto_ordine) : opz.netto);
         const agg = { stato: 'IN_CASA', data_carico: adesso, netto_carico: nettoP, updated_at: adesso, updated_by: utente };
+        if (sconto || p.sconto_merce) agg.sconto_merce = sconto;
         if (ddt) Object.assign(agg, ddt);
         if (matricole[i]) agg.matricola = matricole[i];
         const passa = piano.passaggi.find(x => x.pezzo === p);
@@ -2032,7 +2056,7 @@ async function macCaricaPezzi(opz) {
         log.push({
             pezzo_id: p.id, articolo_id: opz.art.id, tipo: 'CARICO', stato_prima: statoPrima, stato_dopo: 'IN_CASA',
             cliente: p.cliente, matricola: p.matricola, netto: nettoP,
-            dettaglio: (p.cliente ? 'ARRIVATA PER ' + p.cliente : 'ARRIVATA (ORDINATA AL FORNITORE) - DISPONIBILE') + extra
+            dettaglio: (p.cliente ? 'ARRIVATA PER ' + p.cliente : 'ARRIVATA (ORDINATA AL FORNITORE) - DISPONIBILE') + (sconto ? ' - IN SCONTO MERCE' : '') + extra
         });
     }
 

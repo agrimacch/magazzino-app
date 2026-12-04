@@ -560,6 +560,7 @@ function omHtmlOf(lista) {
             '<span class="om-riga-testo"><strong class="om-qta">' + g.pezzi.length + '</strong> ' +
                 omDescrizioneHtml(a) +
                 (arrivate.length && !tutto ? ' <span class="om-arrivate">(arrivat' + (arrivate.length === 1 ? 'a 1' : 'e ' + arrivate.length) + ' su ' + g.pezzi.length + ')</span>' : '') +
+                (g.pezzi.some(p => p.sconto_merce) ? ' <span class="om-tag-sconto">' + (g.pezzi.filter(p => p.sconto_merce).length === g.pezzi.length ? 'sconto merce' : 'di cui ' + g.pezzi.filter(p => p.sconto_merce).length + ' in sconto merce') + '</span>' : '') +
                 omPrezzoRigaHtml(g.pezzi) +
                 ((conCliente.length || libere) ? '<span class="om-clienti">' + omClienteTesto(conCliente) +
                     (libere ? (conCliente.length ? ' &middot; ' : '') + '<em>' + libere + ' in arrivo ' + (libere === 1 ? 'libera' : 'libere') + '</em>' : '') + '</span>' : '') +
@@ -694,13 +695,16 @@ async function omOfSalvaNetti(netti, ordini) {
     if (!ids.length) return;
     // direttamente sul database: le righe libere appena create non sono ancora in memoria
     for (const id of Object.keys(netti)) {
-        const { error } = await supabaseClient.from('macchine_pezzi').update({ netto_ordine: netti[id] })
+        // dic 2026: le macchine in sconto merce restano a netto 0
+        let q = supabaseClient.from('macchine_pezzi').update({ netto_ordine: netti[id] })
             .eq('articolo_id', Number(id)).eq('stato', 'ORDINATA').in('ordine_fornitore_id', ids);
+        if (typeof macScontoPronto === 'function' && macScontoPronto()) q = q.eq('sconto_merce', false);
+        const { error } = await q;
         if (error) {
             if (/netto_ordine/i.test(error.message || '')) throw new Error('Manca la colonna del prezzo: esegui su Supabase lo script supabase/ordini-fornitore-prezzi.sql');
             throw error;
         }
-        macPezzi.forEach(p => { if (p.articolo_id === Number(id) && p.stato === 'ORDINATA' && ids.indexOf(p.ordine_fornitore_id) !== -1) p.netto_ordine = netti[id]; });
+        macPezzi.forEach(p => { if (p.articolo_id === Number(id) && p.stato === 'ORDINATA' && !p.sconto_merce && ids.indexOf(p.ordine_fornitore_id) !== -1) p.netto_ordine = netti[id]; });
     }
 }
 
@@ -787,9 +791,12 @@ function omRenderOfRighe() {
         return;
     }
     box.innerHTML = omOfRighe.map((r, i) =>
-        '<div class="mac-set-riga">' +
+        '<div class="mac-set-riga' + (r.sconto ? ' om-of-riga-sconto' : '') + '">' +
             '<input type="number" class="mac-set-qta" min="1" max="' + MAC_MAX_QTA + '" value="' + r.n + '" data-om-of-qta="' + i + '" inputmode="numeric">' +
             '<span class="mac-set-riga-nome">' + macNomeHtml(r.art) + (macIsSet(r.art.id) ? ' <small>(set: ' + macEsc(macDescrizioneComponenti(r.art.id)) + ')</small>' : '') + '</span>' +
+            // dic 2026: sconto merce (arriva gratis, netto 0)
+            '<label class="om-of-sconto" title="Il fornitore la d&agrave; gratis: arriva con netto 0 e nel quaderno ha il quadratino con il buco bianco">' +
+                '<input type="checkbox" data-om-of-sconto="' + i + '"' + (r.sconto ? ' checked' : '') + '> sconto merce</label>' +
             '<button type="button" class="mac-set-togli" data-om-of-togli="' + i + '" title="Togli">&times;</button>' +
         '</div>'
     ).join('');
@@ -865,7 +872,7 @@ async function omOfVeloceAggiungi() {
 
 function omOfAggiungiArticolo(a) {
     document.getElementById('om-of-art-search').value = '';
-    const r = omOfRighe.find(x => x.art.id === a.id);
+    const r = omOfRighe.find(x => x.art.id === a.id && !x.sconto);
     if (r) r.n++;
     else omOfRighe.push({ art: a, n: 1 });
     omRenderOfRighe();
@@ -906,8 +913,8 @@ async function omSalvaFinestraOf() {
             // macchine in piu' (quante > richieste) + altri modelli aggiunti: stesse righe libere dell'ordine
             const libere = omExtraSelezione(marchio);
             omOfRighe.forEach(r => {
-                const x = libere.find(e => e.art.id === r.art.id);
-                if (x) x.n += r.n; else libere.push({ art: r.art, n: r.n });
+                const x = r.sconto ? null : libere.find(e => e.art.id === r.art.id && !e.sconto);
+                if (x) x.n += r.n; else libere.push({ art: r.art, n: r.n, sconto: !!r.sconto });
             });
             let creati = [];
             if (ancora.length) {
@@ -1194,7 +1201,9 @@ async function omAggiungiRigheLibere(of, righe) {
             : [{ art: r.art, n: r.n }];
         elenco.forEach(x => {
             for (let k = 0; k < x.n; k++) {
-                nuovi.push({ articolo_id: x.art.id, stato: 'ORDINATA', cliente: null, ordine_fornitore_id: of.id, updated_at: adesso, updated_by: utente });
+                const nuovo = { articolo_id: x.art.id, stato: 'ORDINATA', cliente: null, ordine_fornitore_id: of.id, updated_at: adesso, updated_by: utente };
+                if (r.sconto) { nuovo.sconto_merce = true; nuovo.netto_ordine = 0; }   // dic 2026: sconto merce
+                nuovi.push(nuovo);
             }
         });
     });
@@ -1206,7 +1215,7 @@ async function omAggiungiRigheLibere(of, righe) {
         pezzo_id: p.id, articolo_id: p.articolo_id, tipo: 'ORDINE', stato_prima: null, stato_dopo: 'ORDINATA',
         cliente: null, matricola: null, netto: null,
         dettaglio: 'ORDINE FORNITORE ' + macDataCorta(of.data) + ' ' + of.operatore + (sez ? ' - ' + sez.nome : '') +
-            (of.consegna ? ' - ' + of.consegna : '') + ' - IN ARRIVO LIBERA'
+            (of.consegna ? ' - ' + of.consegna : '') + ' - IN ARRIVO LIBERA' + (p.sconto_merce ? ' - IN SCONTO MERCE' : '')
     })));
 }
 
@@ -2035,6 +2044,17 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('om-of-elimina').addEventListener('click', omEliminaOf);
     const righe = document.getElementById('om-of-righe');
     righe.addEventListener('change', (e) => {
+        if (e.target.dataset.omOfSconto !== undefined) {
+            const rs = omOfRighe[parseInt(e.target.dataset.omOfSconto, 10)];
+            if (rs && e.target.checked && typeof macScontoPronto === 'function' && !macScontoPronto()) {
+                e.target.checked = false;
+                showCustomAlert('Per lo sconto merce esegui su Supabase lo script <strong>supabase/macchine-sconto-merce.sql</strong>.', 'Sconto merce', '&#8505;&#65039;');
+                return;
+            }
+            if (rs) rs.sconto = e.target.checked;
+            omRenderOfRighe();
+            return;
+        }
         const i = e.target.dataset.omOfQta;
         if (i === undefined) return;
         const r = omOfRighe[parseInt(i, 10)];

@@ -1042,6 +1042,7 @@
                         <span><span class="mac-quadro st-ordinata"></span> + nome = ordinata (senza nome = in arrivo libera)</span>
                         <span><span class="mac-quadro st-incasa"></span> + nome = in casa per il cliente</span>
                         <span><span class="mac-quadro st-incasa"></span> senza nome = disponibile</span>
+                        <span><span class="mac-quadro st-incasa mac-q-sconto"></span> = in sconto merce (gratis)</span>
                         <span><span class="mac-quadro st-esposizione"></span> nome = in conto esposizione presso quel collaboratore (nostra, non vendibile)</span>
                         <span><span class="mac-quadro st-consegnata">&#10005;</span> = consegnata</span>
                     </div>
@@ -3138,6 +3139,10 @@
                     <label>Netto &#8364; <small>(netto 1 al carico, serve per il valore di magazzino)</small></label>
                     <input type="text" inputmode="decimal" id="mac-pezzo-netto" placeholder="es. 284,50">
                 </div>
+                <!-- dic 2026: sconto merce (macchine-functions.js, colonna macchine_pezzi.sconto_merce) -->
+                <label id="mac-pezzo-sconto-box" class="mac-check mac-pezzo-sconto hidden">
+                    <input type="checkbox" id="mac-pezzo-sconto"> In <strong>sconto merce</strong> (data gratis dal fornitore: netto 0, non pesa nel valore di magazzino)
+                </label>
 
                 <label>Note</label>
                 <input type="text" id="mac-pezzo-note">

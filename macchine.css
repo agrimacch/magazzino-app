@@ -2797,3 +2797,27 @@
 }
 .mac-ed-cambio label { margin: 0; font-size: 12px; }
 .mac-ed-cambio select { width: auto; min-width: 160px; margin: 0; }
+
+/* dic 2026: SCONTO MERCE - quadratino con il buco bianco al centro (macchina arrivata gratis) */
+.mac-quadro.mac-q-sconto {
+    background-image: radial-gradient(circle, white 0, white 32%, transparent 34%);
+}
+.mac-quadro.st-ordinata.mac-q-sconto {
+    background: radial-gradient(circle, transparent 0, transparent 30%, transparent 34%),
+                linear-gradient(to bottom left, var(--mac-verde-scuro) 0, var(--mac-verde-scuro) 34%, white 34%);
+}
+.mac-pezzo-sconto { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px; font-size: 13px; }
+.mac-pezzo-sconto input { width: auto; margin: 0; }
+.om-of-sconto { display: inline-flex; align-items: center; gap: 4px; margin: 0 6px; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.om-of-sconto input { width: auto; margin: 0; }
+.om-of-riga-sconto { background: #F0F7EE; }
+.om-tag-sconto {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #EEF6EC;
+    border: 1px solid #B7D3B0;
+    color: #2F5D2B;
+    font-size: 11px;
+    font-weight: 700;
+}
