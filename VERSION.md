@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.10.9 - 2026-12-04 (PRODUZIONE)
+matricole in magazzino no a easy
+
 ## v8.10.8 - 2026-12-04 (PRODUZIONE)
 REPORT ORDINI
 

@@ -376,8 +376,10 @@ function macDdtDiPezzo(p) {
 }
 
 // ---------- Carico verso EASY (v8.9.0) ----------
-// Ogni macchina caricata diventa una richiesta in easy_coda (tipo CARICO); il ponte la manda a EASY (POST /erp/coda).
+// Ogni macchina caricata PER UN CLIENTE diventa una richiesta in easy_coda (tipo CARICO); il ponte la manda a EASY (POST /erp/coda).
 // Anche quando un ordine prende una macchina gia' in casa (richiesta "per il cliente", vedi ordini-functions.js).
+// v8.10.9: le macchine caricate per il magazzino (senza cliente) NON vanno piu' a EASY: la matricola parte solo
+// quando la macchina e' venduta con un ordine.
 // id_cliente lo mette la funzione server-ponte al momento dell'invio (cliente EASY dell'ordine).
 let macEasyNonDisponibile = false;
 
@@ -403,9 +405,10 @@ async function macEasyAccoda(pezzi) {
     let messe = 0;
     for (const p of pezzi || []) {
         if (!p || !p.id) continue;
+        if (!p.cliente) continue;   // v8.10.9: solo macchine vendute a un cliente (niente carichi a magazzino)
         const { error } = await supabaseClient.from('easy_coda').insert([{
             tipo: 'CARICO', dati: macEasyDatiPezzo(p), pezzo_id: p.id, ordine_id: p.ordine_id || null,
-            per_cliente: !!p.cliente, created_by: macUtente()
+            per_cliente: true, created_by: macUtente()
         }]);
         if (!error) { messe++; continue; }
         if (error.code === '23505') continue;   // richiesta gia' fatta per questa macchina
@@ -2074,7 +2077,7 @@ async function macCaricaPezzi(opz) {
         });
     }
     await macRegistra(log);
-    // v8.9.0: a EASY (non il carico iniziale: quelle macchine c'erano gia')
+    // v8.9.0: a EASY (non il carico iniziale: quelle macchine c'erano gia'). v8.10.9: solo quelle per un cliente
     if (opz.dettaglio !== 'CARICO INIZIALE') await macEasyAccoda(caricati).catch(e => console.warn('EASY:', e.message));
     // Report del carico (montata / in scatola / in casa)
     if (macArrivi) {
