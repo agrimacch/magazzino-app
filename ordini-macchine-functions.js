@@ -721,8 +721,49 @@ async function omOfSalvaCodici(codici) {
     }
 }
 
+// dic 2026: sconto merce anche sulle macchine dei clienti ("Segna come ordinate") e su quelle
+// di un ordine gia' fatto ("modifica", solo se non ancora arrivate). id pezzo -> true/false
+let omOfScontoSel = {};
+
+function omOfScontoPezziHtml(pezzi) {
+    if (!pezzi.length) return '';
+    return '<div class="om-of-sc-pezzi">' + pezzi.map(p =>
+        '<label class="om-of-sconto' + (omOfScontoSel[p.id] ? ' om-of-sc-on' : '') + '" title="Il fornitore la d&agrave; gratis: arriva con netto 0 e nel quaderno ha il quadratino con il buco bianco">' +
+            '<input type="checkbox" data-om-of-sc-pezzo="' + p.id + '"' + (omOfScontoSel[p.id] ? ' checked' : '') + '> sconto merce' +
+            (pezzi.length > 1 || p.cliente ? ' <small>&middot; ' + omClienteTesto([p]).replace(/^1x /, '') + '</small>' : '') +
+        '</label>').join('') + '</div>';
+}
+
+// Pezzi di un ordine gia' fatto che si possono ancora mettere/togliere dallo sconto merce
+function omOfPezziModificabili(of) {
+    const ids = omOrdiniGruppo(of).map(o => o.id);
+    return macPezzi.filter(p => p.stato === 'ORDINATA' && ids.indexOf(p.ordine_fornitore_id) !== -1);
+}
+
+// Scrive su Supabase i cambi di sconto merce (prima dei netti: il netto non va sulle macchine in sconto)
+async function omOfSalvaSconti() {
+    const metti = [], togli = [];
+    Object.keys(omOfScontoSel).forEach(id => {
+        const p = macPezzi.find(x => x.id === Number(id));
+        if (!p) return;
+        if (omOfScontoSel[id] && !p.sconto_merce) metti.push(p);
+        if (!omOfScontoSel[id] && p.sconto_merce) togli.push(p);
+    });
+    if (metti.length) {
+        const { error } = await supabaseClient.from('macchine_pezzi').update({ sconto_merce: true, netto_ordine: 0 }).in('id', metti.map(p => p.id));
+        if (error) throw error;
+        metti.forEach(p => { p.sconto_merce = true; p.netto_ordine = 0; });
+    }
+    if (togli.length) {
+        const { error } = await supabaseClient.from('macchine_pezzi').update({ sconto_merce: false, netto_ordine: null }).in('id', togli.map(p => p.id));
+        if (error) throw error;
+        togli.forEach(p => { p.sconto_merce = false; p.netto_ordine = null; });
+    }
+}
+
 function omApriFinestraOf(modo, marchio, pezzi) {
     omFinestraModo = modo;
+    omOfScontoSel = {};
     omFinestraPezzi = pezzi || [];
     omOfPrezzi = {};
     const of = omOfInModifica;
@@ -752,8 +793,17 @@ function omApriFinestraOf(modo, marchio, pezzi) {
             const x = g.art ? extra.find(e => e.art.id === g.art.id) : null;
             return '<li><strong>' + (g.pezzi.length + (x ? x.n : 0)) + '</strong> ' + macEsc(g.art ? macNome(g.art) : '-') +
                 (g.art && g.art.codice_articolo ? ' <small>(' + macEsc(g.art.codice_articolo) + ')</small>' : '') + ' &mdash; ' + omClienteTesto(g.pezzi.slice().sort(macConfrontaAttesa)) +
-                (x ? ' &middot; <em>' + x.n + ' per il magazzino (in arrivo ' + (x.n === 1 ? 'libera' : 'libere') + ')</em>' : '') + '</li>';
+                (x ? ' &middot; <em>' + x.n + ' per il magazzino (in arrivo ' + (x.n === 1 ? 'libera' : 'libere') + ')</em>' : '') +
+                omOfScontoPezziHtml(g.pezzi) + '</li>';
         }).join('') + '</ul>';
+        riep.classList.remove('hidden');
+    } else if (modo === 'modifica' && omOfPezziModificabili(of).length) {
+        const daArrivare = omOfPezziModificabili(of);
+        daArrivare.forEach(p => { omOfScontoSel[p.id] = !!p.sconto_merce; });
+        riep.innerHTML = '<strong>Macchine di questo ordine ancora da arrivare:</strong><ul>' + omPerArticolo(daArrivare).map(g =>
+            '<li><strong>' + g.pezzi.length + '</strong> ' + macEsc(g.art ? macNome(g.art) : '-') +
+                (g.art && g.art.codice_articolo ? ' <small>(' + macEsc(g.art.codice_articolo) + ')</small>' : '') +
+                omOfScontoPezziHtml(g.pezzi) + '</li>').join('') + '</ul>';
         riep.classList.remove('hidden');
     } else {
         riep.innerHTML = '';
@@ -933,6 +983,7 @@ async function omSalvaFinestraOf() {
                 }
             }
             if (libere.length) await omRigheLiberePerMarchio(libere, base, creati);
+            await omOfSalvaSconti();
             creati.forEach(o => ordiniFatti.push(o));
             omSelezione = {};
         } else if (omFinestraModo === 'nuovo') {
@@ -956,6 +1007,7 @@ async function omSalvaFinestraOf() {
                 }
                 await omRigheLiberePerMarchio(omOfRighe, { sezioneId: sezioneId, data: data, operatore: operatore, consegna: consegna, note: note, gruppo: of.gruppo || null }, gruppo);
             }
+            await omOfSalvaSconti();
             gruppo.forEach(o => ordiniFatti.push(o));
         }
         // v8.4.0: netti sulle macchine dell'ordine e codici nel listino
@@ -2045,6 +2097,18 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('om-of-annulla').addEventListener('click', omChiudiFinestraOf);
     document.getElementById('om-of-salva').addEventListener('click', omSalvaFinestraOf);
     document.getElementById('om-of-elimina').addEventListener('click', omEliminaOf);
+    document.getElementById('om-of-riepilogo').addEventListener('change', (e) => {
+        const id = e.target.dataset.omOfScPezzo;
+        if (id === undefined) return;
+        if (e.target.checked && typeof macScontoPronto === 'function' && !macScontoPronto()) {
+            e.target.checked = false;
+            showCustomAlert('Per lo sconto merce esegui su Supabase lo script <strong>supabase/macchine-sconto-merce.sql</strong>.', 'Sconto merce', '&#8505;&#65039;');
+            return;
+        }
+        omOfScontoSel[id] = e.target.checked;
+        const lab = e.target.closest('label');
+        if (lab) lab.classList.toggle('om-of-sc-on', e.target.checked);
+    });
     const righe = document.getElementById('om-of-righe');
     righe.addEventListener('change', (e) => {
         if (e.target.dataset.omOfSconto !== undefined) {

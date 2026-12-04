@@ -2821,3 +2821,8 @@
     font-size: 11px;
     font-weight: 700;
 }
+
+/* dic 2026: sconto merce sulle macchine dei clienti / dell'ordine gia' fatto */
+.om-of-sc-pezzi { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0 2px; }
+.om-of-sc-pezzi .om-of-sconto { margin: 0; padding: 2px 8px; border: 1px solid #d5e6d0; border-radius: 6px; background: #fff; }
+.om-of-sc-pezzi .om-of-sconto.om-of-sc-on { background: #F0F7EE; border-color: #7bb56f; }
