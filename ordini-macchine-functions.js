@@ -554,7 +554,10 @@ function omHtmlOf(lista) {
         const conCliente = g.pezzi.filter(p => p.cliente);
         const libere = attesa.filter(p => !p.cliente).length;
         const tutto = arrivate.length === g.pezzi.length;
-        const quadro = tutto ? '<span class="mac-quadro om-quadro-ok">&#10003;</span>' : '<span class="mac-quadro st-ordinata"></span>';
+        // dic 2026: riga tutta in sconto merce e arrivata = quadratino verde con il buco bianco
+        const tuttaSconto = g.pezzi.length > 0 && g.pezzi.every(p => p.sconto_merce);
+        const quadro = tutto ? (tuttaSconto ? '<span class="mac-quadro st-incasa mac-q-sconto" title="Arrivata in sconto merce"></span>' : '<span class="mac-quadro om-quadro-ok">&#10003;</span>')
+            : '<span class="mac-quadro st-ordinata"></span>';
         html += '<button type="button" class="om-riga om-riga-of" data-om-riga="' + o.id + '|' + (a ? a.id : 0) + '">' +
             '<span class="om-riga-check">' + quadro + '</span>' +
             '<span class="om-riga-testo"><strong class="om-qta">' + g.pezzi.length + '</strong> ' +
