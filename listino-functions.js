@@ -600,16 +600,14 @@ function renderListino(articoli) {
         return listinoConfronta(a, b);
     });
 
-    let html = '';
-    nomiGruppi.forEach(nome => {
-        const lista = gruppi[nome];
-
-        // ----- Vista PC: tabella completa -----
-        let righe = '';
-        lista.forEach(a => {
-            // Pezzi in casa (inventario macchine), in piccolo accanto al modello
-            const macBadge = (typeof macBadgeListino === 'function') ? macBadgeListino(a) : '';
-            righe +=
+    // dic 2026: si disegna solo la vista che serve (tabella PC oppure schede mobile) e a blocchi
+    // mentre si scorre. Prima ogni filtro ricreava tutto il listino due volte: su iPad Safari
+    // finiva la memoria e chiudeva la pagina ("si e' verificato ripetutamente un problema").
+    const mobile = listinoVistaMobile();
+    const rigaHtml = (a) => {
+        // Pezzi in casa (inventario macchine), in piccolo accanto al modello
+        const macBadge = (typeof macBadgeListino === 'function') ? macBadgeListino(a) : '';
+        return (
                 '<tr>' +
                 '<td>' + listinoVal(a.marchio) + '</td>' +
                 '<td>' + listinoVal(a.alimentazione) + '</td>' +
@@ -633,51 +631,49 @@ function renderListino(articoli) {
                 '<td class="listino-col-azioni">' + (puoBozza ? '<button type="button" class="listino-bozza-btn" data-id="' + a.id + '" title="Aggiungi alla bozza ordine">&#128722;</button>' : '') +
                     '<button type="button" class="listino-edit-btn" data-id="' + a.id + '" title="Modifica">&#9997;&#65039;</button>' +
                     (puoCartellino ? '<button type="button" class="listino-cart-btn" onclick="cartApriDaListino(' + a.id + ')" title="Cartellino negozio">&#128204;</button>' : '') + '</td>' +
-                '</tr>';
-        });
-
-        // ----- Vista mobile: schede compatte -----
-        let schede = '';
-        lista.forEach(a => {
+                '</tr>');
+    };
+    const schedaHtml = (a) => {
             const sotto = [a.alimentazione, a.tipologia_alimentazione].filter(Boolean).map(listinoEsc).join(' &middot; ');
-            const macBadgeMobile = (typeof macBadgeListino === 'function') ? macBadgeListino(a) : '';
-            schede +=
-                '<div class="listino-card">' +
-                    '<div class="listino-card-top">' +
-                        '<div class="listino-card-title">' +
-                            '<span class="listino-card-marchio">' + listinoVal(a.marchio) + '</span> ' +
-                            '<strong>' + listinoVal(a.modello || a.note) + '</strong>' + macBadgeMobile +
-                        '</div>' +
-                        '<div class="listino-card-btns">' +
-                            (puoBozza ? '<button type="button" class="listino-bozza-btn" data-id="' + a.id + '" title="Aggiungi alla bozza ordine">&#128722;</button>' : '') +
-                            '<button type="button" class="listino-edit-btn listino-edit-mobile" data-id="' + a.id + '" title="Modifica">&#9997;&#65039;</button>' +
-                            (puoCartellino ? '<button type="button" class="listino-cart-btn" onclick="cartApriDaListino(' + a.id + ')" title="Cartellino negozio">&#128204;</button>' : '') +
-                            '<button type="button" class="listino-info-btn" data-id="' + a.id + '" title="Informazioni">i</button>' +
-                        '</div>' +
+        const macBadgeMobile = (typeof macBadgeListino === 'function') ? macBadgeListino(a) : '';
+        return (
+            '<div class="listino-card">' +
+                '<div class="listino-card-top">' +
+                    '<div class="listino-card-title">' +
+                        '<span class="listino-card-marchio">' + listinoVal(a.marchio) + '</span> ' +
+                        '<strong>' + listinoVal(a.modello || a.note) + '</strong>' + macBadgeMobile +
                     '</div>' +
-                    (sotto ? '<div class="listino-card-sub">' + sotto + '</div>' : '') +
-                    (a.note && a.modello ? '<div class="listino-card-note">' + listinoEsc(a.note) + '</div>' : '') +
-                    '<div class="listino-card-prezzi">' +
-                        '<div class="listino-prezzo"><span>Promo</span><strong>' + listinoFormatVendita(a.vendita_promo) + '</strong></div>' +
-                        '<div class="listino-prezzo"><span>No promo</span><strong>' + listinoFormatVendita(a.vendita_no_promo) + '</strong></div>' +
-                        '<div class="listino-prezzo"><span>In scatola</span><strong>' + listinoFormatVendita(a.vendita_scatola) + '</strong></div>' +
-                        '<div class="listino-prezzo"><span>Listino</span><strong>' + listinoFormatEuro(a.listino) + '</strong></div>' +
+                    '<div class="listino-card-btns">' +
+                        (puoBozza ? '<button type="button" class="listino-bozza-btn" data-id="' + a.id + '" title="Aggiungi alla bozza ordine">&#128722;</button>' : '') +
+                        '<button type="button" class="listino-edit-btn listino-edit-mobile" data-id="' + a.id + '" title="Modifica">&#9997;&#65039;</button>' +
+                        (puoCartellino ? '<button type="button" class="listino-cart-btn" onclick="cartApriDaListino(' + a.id + ')" title="Cartellino negozio">&#128204;</button>' : '') +
+                        '<button type="button" class="listino-info-btn" data-id="' + a.id + '" title="Informazioni">i</button>' +
                     '</div>' +
-                    (a.scadenza_promo
-                        ? (listinoPromoScaduta(a.scadenza_promo)
-                            ? '<div class="listino-card-scadenza listino-card-scaduta">&#9888;&#65039; PROMO SCADUTA: ' + listinoEsc(a.scadenza_promo) + '</div>'
-                            : '<div class="listino-card-scadenza">&#9200; ' + listinoEsc(a.scadenza_promo) + '</div>')
-                        : '') +
-                '</div>';
-        });
-
-        html +=
-            '<div class="listino-gruppo">' +
-                '<div class="listino-gruppo-header">' +
-                    '<h3>' + listinoEsc(nome) + '</h3>' +
-                    '<span class="listino-gruppo-count">' + lista.length + (lista.length === 1 ? ' articolo' : ' articoli') + '</span>' +
                 '</div>' +
-                '<div class="listino-desktop">' +
+                (sotto ? '<div class="listino-card-sub">' + sotto + '</div>' : '') +
+                (a.note && a.modello ? '<div class="listino-card-note">' + listinoEsc(a.note) + '</div>' : '') +
+                '<div class="listino-card-prezzi">' +
+                    '<div class="listino-prezzo"><span>Promo</span><strong>' + listinoFormatVendita(a.vendita_promo) + '</strong></div>' +
+                    '<div class="listino-prezzo"><span>No promo</span><strong>' + listinoFormatVendita(a.vendita_no_promo) + '</strong></div>' +
+                    '<div class="listino-prezzo"><span>In scatola</span><strong>' + listinoFormatVendita(a.vendita_scatola) + '</strong></div>' +
+                    '<div class="listino-prezzo"><span>Listino</span><strong>' + listinoFormatEuro(a.listino) + '</strong></div>' +
+                '</div>' +
+                (a.scadenza_promo
+                    ? (listinoPromoScaduta(a.scadenza_promo)
+                        ? '<div class="listino-card-scadenza listino-card-scaduta">&#9888;&#65039; PROMO SCADUTA: ' + listinoEsc(a.scadenza_promo) + '</div>'
+                        : '<div class="listino-card-scadenza">&#9200; ' + listinoEsc(a.scadenza_promo) + '</div>')
+                    : '') +
+            '</div>');
+    };
+    const gruppoHtml = (nome, lista) =>
+        '<div class="listino-gruppo">' +
+            '<div class="listino-gruppo-header">' +
+                '<h3>' + listinoEsc(nome) + '</h3>' +
+                '<span class="listino-gruppo-count">' + lista.length + (lista.length === 1 ? ' articolo' : ' articoli') + '</span>' +
+            '</div>' +
+            (mobile
+                ? '<div class="listino-mobile"></div>'
+                : '<div class="listino-desktop">' +
                     '<div class="table-container">' +
                         '<table class="listino-table">' +
                             '<thead><tr>' +
@@ -687,17 +683,88 @@ function renderListino(articoli) {
                                 '<th class="listino-th-netto col-storici">Netto 3</th><th class="col-storici">Note 3</th>' +
                                 '<th>Vend. promo</th><th>Scadenza promo</th><th>In scatola</th><th>No promo</th><th>Listino</th><th></th>' +
                             '</tr></thead>' +
-                            '<tbody>' + righe + '</tbody>' +
+                            '<tbody></tbody>' +
                         '</table>' +
                     '</div>' +
-                '</div>' +
-                '<div class="listino-mobile">' + schede + '</div>' +
-            '</div>';
-    });
+                  '</div>') +
+        '</div>';
 
-    container.innerHTML = html;
+    container.innerHTML = '';
+    listinoRenderAPezzi({
+        container, gruppi, nomi: nomiGruppi, mobile,
+        voce: mobile ? schedaHtml : rigaHtml, gruppoHtml,
+        g: 0, r: 0, dove: null
+    });
     applicaVisibilitaNetti();
 }
+
+// ----- Disegno a blocchi del listino -----
+const LISTINO_BLOCCO = 120;
+let listinoBloccoStato = null;
+
+function listinoVistaMobile() {
+    return !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+}
+
+function listinoRenderAPezzi(stato) {
+    if (listinoBloccoStato && listinoBloccoStato.obs) listinoBloccoStato.obs.disconnect();
+    listinoBloccoStato = stato;
+    listinoAggiungiBlocco(stato);
+}
+
+function listinoAggiungiBlocco(stato) {
+    if (listinoBloccoStato !== stato) return;
+    if (stato.obs) { stato.obs.disconnect(); stato.obs = null; }
+    if (stato.altri) { stato.altri.remove(); stato.altri = null; }
+
+    let fatti = 0;
+    while (stato.g < stato.nomi.length && fatti < LISTINO_BLOCCO) {
+        const nome = stato.nomi[stato.g];
+        const lista = stato.gruppi[nome];
+        if (stato.r === 0) {
+            stato.container.insertAdjacentHTML('beforeend', stato.gruppoHtml(nome, lista));
+            const gruppo = stato.container.lastElementChild;
+            stato.dove = gruppo.querySelector(stato.mobile ? '.listino-mobile' : 'tbody');
+        }
+        const fino = Math.min(lista.length, stato.r + (LISTINO_BLOCCO - fatti));
+        let html = '';
+        for (let i = stato.r; i < fino; i++) html += stato.voce(lista[i]);
+        stato.dove.insertAdjacentHTML('beforeend', html);
+        fatti += fino - stato.r;
+        stato.r = fino;
+        if (stato.r >= lista.length) { stato.g++; stato.r = 0; }
+    }
+
+    if (stato.g >= stato.nomi.length) return;
+    // Ne restano altri: pulsante + caricamento automatico quando ci si avvicina scorrendo
+    let restanti = stato.gruppi[stato.nomi[stato.g]].length - stato.r;
+    for (let i = stato.g + 1; i < stato.nomi.length; i++) restanti += stato.gruppi[stato.nomi[i]].length;
+    const altri = document.createElement('div');
+    altri.className = 'listino-altri';
+    altri.innerHTML = '<button type="button" class="btn-back listino-altri-btn">Mostra altri ' + restanti + ' articoli</button>';
+    altri.querySelector('button').addEventListener('click', () => listinoAggiungiBlocco(stato));
+    stato.container.appendChild(altri);
+    stato.altri = altri;
+    if ('IntersectionObserver' in window) {
+        stato.obs = new IntersectionObserver(voci => {
+            if (voci.some(v => v.isIntersecting)) listinoAggiungiBlocco(stato);
+        }, { rootMargin: '600px 0px' });
+        stato.obs.observe(altri);
+    }
+}
+
+// Se si passa da vista PC a vista mobile (es. iPad ruotato) si ridisegna la vista giusta
+(function () {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const cambia = () => {
+        if (listinoBloccoStato && listinoBloccoStato.mobile !== mq.matches && typeof applyListinoFilters === 'function') {
+            applyListinoFilters();
+        }
+    };
+    if (mq.addEventListener) mq.addEventListener('change', cambia);
+    else if (mq.addListener) mq.addListener(cambia);
+})();
 
 // ========================================
 // POP-UP "i" (MOBILE): NETTO 1 + NOTE 1

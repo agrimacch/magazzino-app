@@ -1099,3 +1099,12 @@
     margin-left: 6px; font-family: 'Roboto Mono', monospace; font-size: 12px; padding: 6px 10px;
     border-radius: 8px; border: 1px solid #c7d7bd; background: #fff; color: #3f5a2c; cursor: pointer;
 }
+
+/* Listino disegnato a blocchi (dic 2026): pulsante per i successivi */
+.listino-altri {
+    text-align: center;
+    padding: 16px 0 24px;
+}
+.listino-altri-btn {
+    min-width: 220px;
+}
