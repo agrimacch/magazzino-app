@@ -404,6 +404,25 @@ function ordRigheOrdine(o) {
     return ordRighe.filter(r => r.ordine_id === o.id).sort((a, b) => a.posizione - b.posizione);
 }
 
+// Ordini che passano i filtri dell'elenco (anno, stato, ricerca). v8.10.8: usata anche dal report
+function ordFiltraOrdini() {
+    const selAnno = document.getElementById('ord-f-anno');
+    const anno = selAnno ? selAnno.value : 'TUTTI';
+    const stato = document.getElementById('ord-f-stato').value;
+    const ricerca = listinoPulisciTesto(document.getElementById('ord-search').value) || '';
+    return ordOrdini.filter(o => {
+        if (anno && anno !== 'TUTTI' && String(o.anno) !== anno) return false;
+        if (stato === 'EASY') { if (!ordEasyDaSistemare(o)) return false; }
+        else if (stato && ordStato(o) !== stato) return false;
+        if (!ricerca) return true;
+        const testo = [ordNumero(o), o.cliente, o.indirizzo, o.telefono, o.note, o.operatore]
+            .concat(ordRigheOrdine(o).map(r => r.descrizione + ' ' + (r.codice || '')))
+            .concat(ordPezziOrdine(o).map(p => p.matricola || ''))
+            .filter(Boolean).join(' ').toUpperCase();
+        return ricerca.split(' ').every(p => testo.indexOf(p) !== -1);
+    }).sort((a, b) => (b.anno - a.anno) || (b.numero - a.numero));
+}
+
 // ========================================
 // ELENCO ORDINI
 // ========================================
@@ -419,20 +438,7 @@ function ordRenderElenco() {
     selAnno.innerHTML = '<option value="TUTTI">Tutti gli anni</option>' + anni.map(a => '<option value="' + a + '">' + a + '</option>').join('');
     selAnno.value = anni.map(String).indexOf(annoScelto) !== -1 || annoScelto === 'TUTTI' ? annoScelto : String(annoCorrente);
 
-    const stato = document.getElementById('ord-f-stato').value;
-    const ricerca = listinoPulisciTesto(document.getElementById('ord-search').value) || '';
-
-    const lista = ordOrdini.filter(o => {
-        if (selAnno.value !== 'TUTTI' && String(o.anno) !== selAnno.value) return false;
-        if (stato === 'EASY') { if (!ordEasyDaSistemare(o)) return false; }   // v8.10.7
-        else if (stato && ordStato(o) !== stato) return false;
-        if (!ricerca) return true;
-        const testo = [ordNumero(o), o.cliente, o.indirizzo, o.telefono, o.note, o.operatore]
-            .concat(ordRigheOrdine(o).map(r => r.descrizione + ' ' + (r.codice || '')))
-            .concat(ordPezziOrdine(o).map(p => p.matricola || ''))
-            .filter(Boolean).join(' ').toUpperCase();
-        return ricerca.split(' ').every(p => testo.indexOf(p) !== -1);
-    }).sort((a, b) => (b.anno - a.anno) || (b.numero - a.numero));
+    const lista = ordFiltraOrdini();
 
     document.getElementById('ord-count').textContent = lista.length + (lista.length === 1 ? ' ordine' : ' ordini');
 
@@ -2580,6 +2586,141 @@ function ordApriDettaglio(id, senzaAggiornareEasy) {
     if (!senzaAggiornareEasy) ordEasyAggiornaDettaglio(id).catch(e => console.warn('EASY:', e.message || e));
 }
 
+// ========================================
+// REPORT ORDINI CLIENTI (v8.10.8): stampa di controllo con i filtri dell'elenco
+// cliente, data, consegna, collegamento EASY, articoli con matricole e carico verso EASY di ogni macchina
+// ========================================
+const ORD_REP_COLORI = { ok: '#15803d', attesa: '#b45309', errore: '#b91c1c', grigio: '#64748b' };
+
+function ordRepColore(testo, colore, grassetto) {
+    return '<span style="color:' + ORD_REP_COLORI[colore] + (grassetto ? ';font-weight:700' : '') + '">' + testo + '</span>';
+}
+
+// Collegamento del cliente con EASY: { ok, testo }
+function ordRepClienteEasy(o) {
+    if (ordMacchinaDaProve(o.cliente)) return { ok: true, prove: true, testo: ordRepColore('MACCHINA DA PROVE', 'grigio') };
+    if (o.easy_anagrafica_id) return { ok: true, testo: ordRepColore('&#10004; EASY n. ' + macEsc(o.easy_anagrafica_id), 'ok') };
+    if (o.easy_richiesta_id) return { ok: false, testo: ordRepColore('&#8987; IN CREAZIONE IN EASY (richiesta n. ' + macEsc(o.easy_richiesta_id) + ')', 'attesa', true) };
+    return { ok: false, testo: ordRepColore('&#10008; DA COLLEGARE A EASY', 'errore', true) };
+}
+
+// Testo breve dello stato EASY di una macchina per la stampa
+function ordRepEasyPezzo(p) {
+    if (!ordEasyCarichi) return ordRepColore('stato EASY non disponibile', 'grigio');
+    const s = ordEasyStatoPezzo(p);
+    if (!s) return ordRepColore('parte al carico', 'grigio');
+    const testi = {
+        INVIATA: ['&#10004; EASY OK' + (s.richiesta && s.richiesta.easy_id ? ' (n. ' + s.richiesta.easy_id + ')' : ''), 'ok'],
+        IN_CODA: ['in partenza', 'attesa'],
+        RIPROVA: ['EASY: sto riprovando', 'attesa'],
+        ATTESA: ['EASY: in attesa (cliente non collegato)', 'attesa'],
+        NON_MANDATA: ['&#10008; EASY: NON MANDATA', 'errore'],
+        ERRORE: ['&#10008; EASY: ERRORE', 'errore']
+    };
+    const x = testi[s.cod] || [s.breve, 'grigio'];
+    if (s.cod === 'ATTESA' && !/cliente/i.test(s.motivo)) x[0] = 'EASY: in attesa';
+    return ordRepColore(x[0], x[1], x[1] !== 'ok');
+}
+
+function ordRepArticoli(o) {
+    const pezzi = ordPezziOrdine(o);
+    return ordRigheOrdine(o).map(r => {
+        const pz = pezzi.filter(p => p.ordine_riga_id === r.id).sort((a, b) => a.id - b.id);
+        let h = '<strong>' + (r.quantita > 1 ? r.quantita + ' x ' : '') + macEsc(r.descrizione) + '</strong>';
+        if (r.disponibilita === 'LIBERA' || r.consumabile_id) return h;
+        if (!pz.length) return h + '<br>' + ordRepColore('nessuna macchina collegata', 'grigio');
+        return h + pz.map(p => {
+            const arrivata = p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA';
+            const st = MAC_STATI[p.stato] ? MAC_STATI[p.stato].etichetta : p.stato;
+            return '<br>&nbsp;&nbsp;&#8226; ' + (p.matricola ? 'MATR. <strong>' + macEsc(p.matricola) + '</strong>'
+                    : ordRepColore(arrivata ? 'SENZA MATRICOLA' : 'matricola al carico', arrivata ? 'errore' : 'grigio', arrivata)) +
+                ' &middot; ' + macEsc(st) + (o.annullato_at ? '' : ' &middot; ' + ordRepEasyPezzo(p));
+        }).join('');
+    }).join('<br>');
+}
+
+// Riassunto dei carichi verso EASY dell'ordine: { testo, daSistemare, ok, arrivate }
+function ordRepCarichi(o) {
+    if (o.annullato_at) return { testo: ordRepColore('annullato', 'grigio'), daSistemare: false };
+    if (!ordEasyCarichi) return { testo: ordRepColore('non disponibile', 'grigio'), daSistemare: false };
+    const stati = ordPezziOrdine(o).map(p => ordEasyStatoPezzo(p)).filter(Boolean);
+    const daArrivare = ordPezziOrdine(o).filter(p => !ordEasyStatoPezzo(p)).length;
+    if (!stati.length) return { testo: ordRepColore(daArrivare ? 'macchine non ancora arrivate' : 'nessuna macchina', 'grigio'), daSistemare: false };
+    const ok = stati.filter(s => s.cod === 'INVIATA').length;
+    const conta = cods => stati.filter(s => cods.indexOf(s.cod) !== -1).length;
+    const parti = [];
+    if (conta(['NON_MANDATA'])) parti.push(ordRepColore(conta(['NON_MANDATA']) + ' non mandate', 'errore', true));
+    if (conta(['ERRORE'])) parti.push(ordRepColore(conta(['ERRORE']) + ' in errore', 'errore', true));
+    if (conta(['ATTESA'])) parti.push(ordRepColore(conta(['ATTESA']) + ' in attesa', 'attesa', true));
+    if (conta(['IN_CODA', 'RIPROVA'])) parti.push(ordRepColore(conta(['IN_CODA', 'RIPROVA']) + ' in partenza', 'attesa'));
+    const testo = (ok === stati.length ? ordRepColore('&#10004; OK ' + ok + '/' + stati.length, 'ok', true)
+        : ordRepColore('OK ' + ok + '/' + stati.length, ok ? 'grigio' : 'errore', true)) +
+        (parti.length ? '<br>' + parti.join('<br>') : '') +
+        (daArrivare ? '<br>' + ordRepColore(daArrivare + ' da arrivare', 'grigio') : '');
+    return { testo: testo, daSistemare: conta(['NON_MANDATA', 'ERRORE', 'ATTESA', 'RIPROVA']) > 0, ok: ok === stati.length };
+}
+
+async function ordReport() {
+    if (!ordCaricati) return;
+    await ordEasyCaricaStati();   // stato EASY aggiornato al momento della stampa
+    const lista = ordFiltraOrdini().slice().sort((a, b) => (a.anno - b.anno) || (a.numero - b.numero));
+    if (!lista.length) {
+        await showCustomAlert('Niente da stampare: nessun ordine con questi filtri.', 'Report ordini', '&#9888;&#65039;');
+        return;
+    }
+    const validi = lista.filter(o => !o.annullato_at);
+    let consegnati = 0, collegati = 0, daCollegare = 0, carichiOk = 0, daSistemare = 0;
+    const righe = lista.map(o => {
+        const st = ordStato(o);
+        const cli = ordRepClienteEasy(o);
+        const car = ordRepCarichi(o);
+        if (!o.annullato_at) {
+            if (st === 'CONSEGNATO') consegnati++;
+            if (cli.ok && !cli.prove) collegati++;
+            if (!cli.ok) daCollegare++;
+            if (car.ok) carichiOk++;
+            if (car.daSistemare) daSistemare++;
+        }
+        const consegna = o.annullato_at ? ordRepColore('ANNULLATO', 'grigio', true)
+            : st === 'CONSEGNATO' ? ordRepColore('&#10004; CONSEGNATO', 'ok', true) + (o.consegnato_at ? '<br>il ' + ordDataIt(ordDataLocaleISO(o.consegnato_at)) : '')
+            : ordRepColore('NON CONSEGNATO', 'attesa', true) + '<br>' + macEsc((ORD_STATI[st] || {}).etichetta || st);
+        return [
+            '<strong>' + ordNumero(o) + '</strong>',
+            ordDataIt(o.data),
+            '<strong>' + macEsc(o.cliente) + '</strong>' + (o.telefono ? '<br><small>' + macEsc(o.telefono) + '</small>' : '') + '<br>' + cli.testo,
+            ordRepArticoli(o),
+            consegna,
+            car.testo
+        ];
+    });
+    const selAnno = document.getElementById('ord-f-anno');
+    const selStato = document.getElementById('ord-f-stato');
+    const ricerca = (document.getElementById('ord-search').value || '').trim();
+    const filtri = [selAnno && selAnno.value !== 'TUTTI' ? 'anno ' + selAnno.value : 'tutti gli anni'];
+    if (selStato && selStato.value) filtri.push('stato: ' + macEsc(selStato.options[selStato.selectedIndex].text));
+    if (ricerca) filtri.push('ricerca &quot;' + macEsc(ricerca) + '&quot;');
+    const doc = {
+        titolo: 'Report ordini clienti',
+        sottotitolo: filtri.join(' &middot; ') + ' &middot; stampato il ' + rptOggiTesto(),
+        kpi: [
+            { e: 'Ordini', v: validi.length + (lista.length > validi.length ? ' <small>(+' + (lista.length - validi.length) + ' annullati)</small>' : '') },
+            { e: 'Consegnati', v: consegnati + ' / ' + validi.length },
+            { e: 'Clienti collegati a EASY', v: collegati },
+            { e: 'Clienti da collegare', v: daCollegare },
+            { e: 'Carichi EASY tutti OK', v: carichiOk },
+            { e: 'Carichi EASY da sistemare', v: daSistemare }
+        ],
+        nota: (ordEasyCarichi ? '' : 'Stato dei carichi EASY non disponibile (tabella easy_coda non leggibile). ') +
+            'Per ogni macchina: matricola, stato in magazzino e carico verso EASY. "Parte al carico" = macchina non ancora arrivata: la richiesta a EASY nasce quando si carica.',
+        sezioni: [{
+            titolo: 'Ordini',
+            colonne: [{ t: 'N.', w: '7%' }, { t: 'Data', w: '8%' }, { t: 'Cliente', w: '22%' }, { t: 'Acquistato e matricole' }, { t: 'Consegna', w: '12%' }, { t: 'Carico EASY', w: '13%' }],
+            righe: righe
+        }]
+    };
+    pdfApriInScheda(() => rptCreaPdfBlob(doc), rptNomeFile(['REPORT ORDINI CLIENTI', selAnno && selAnno.value !== 'TUTTI' ? selAnno.value : '', ordDataLocaleISO(new Date().toISOString())]));
+}
+
 // ---------- Stato verso EASY delle macchine vendute (v8.10.7) ----------
 // Legge da easy_coda le richieste "per il cliente" (tipo CARICO) e le mostra nel dettaglio dell'ordine.
 // Se la tabella non c'e' (script non eseguiti) l'app funziona lo stesso: semplicemente non mostra nulla.
@@ -3899,6 +4040,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Prova collegamento Drive
     document.getElementById('ord-prova-drive').addEventListener('click', ordProvaDrive);
+    document.getElementById('ord-report').addEventListener('click', () => ordReport().catch(e => showCustomAlert('Errore nel report:<br>' + macEsc(e.message || e), 'Errore', '&#10060;')));   // v8.10.8
 
     // Bozza ordine (barra nel listino e riquadro negli ordini)
     document.addEventListener('click', (e) => {
