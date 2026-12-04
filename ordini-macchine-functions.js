@@ -1257,7 +1257,10 @@ async function omAggiungiRigheLibere(of, righe) {
         elenco.forEach(x => {
             for (let k = 0; k < x.n; k++) {
                 const nuovo = { articolo_id: x.art.id, stato: 'ORDINATA', cliente: null, ordine_fornitore_id: of.id, updated_at: adesso, updated_by: utente };
-                if (r.sconto) { nuovo.sconto_merce = true; nuovo.netto_ordine = 0; }   // dic 2026: sconto merce
+                // dic 2026: sconto merce. Tutte le righe devono avere le stesse colonne: se una ce l'ha e
+                // un'altra no, Supabase mette "vuoto" (null) nell'altra e il database lo rifiuta.
+                if (r.sconto) { nuovo.sconto_merce = true; nuovo.netto_ordine = 0; }
+                else if (typeof macScontoPronto === 'function' && macScontoPronto()) { nuovo.sconto_merce = false; nuovo.netto_ordine = null; }
                 nuovi.push(nuovo);
             }
         });
