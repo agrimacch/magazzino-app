@@ -3288,6 +3288,11 @@ function showInstallInstructions() {
 //   - mentre si lavora (finestra aperta, campo in scrittura): barra in alto "Aggiorna"
 // ========================================
 const AGG_OGNI_MS = 2 * 60 * 1000;   // ogni 2 minuti (6/11/2026: 5 minuti erano troppi)
+// dic 2026: la ricarica automatica al ritorno sull'app solo se l'app e' rimasta in secondo piano almeno
+// AGG_ASSENZA_MS (es. telefono bloccato). Prima ricaricava anche tornando da un PDF aperto in un'altra scheda
+// o dopo un menu a tendina (evento "focus"): sembrava che i filtri facessero ricaricare la pagina.
+const AGG_ASSENZA_MS = 10 * 60 * 1000;
+let aggNascostaDal = 0;
 let aggVersioneNuova = null;
 let aggUltimoControllo = 0;
 
@@ -3369,10 +3374,14 @@ async function aggControlla(appenaTornato) {
         aggVersioneNuova = pubblicata;
     }
     const nascosta = document.visibilityState === 'hidden';
+    // tornati dopo poco (PDF in un'altra scheda, menu a tendina...): niente ricarica, solo la barra "Aggiorna"
+    if (appenaTornato && !(aggNascostaDal && Date.now() - aggNascostaDal >= AGG_ASSENZA_MS)) appenaTornato = false;
     // Gia' ricaricata una volta e ancora vecchia (file non ancora aggiornati sul server): solo la barra, niente giri a vuoto
     let giaProvato = false;
     try { giaProvato = sessionStorage.getItem('aggiornataDa') === CURRENT_VERSION; } catch (e) { giaProvato = false; }
-    if ((nascosta || appenaTornato) && !giaProvato && !aggStaLavorando()) {
+    // in secondo piano si ricarica solo se ci resta da un po' (non per un PDF aperto in un'altra scheda)
+    const nascostaDaTanto = nascosta && aggNascostaDal && Date.now() - aggNascostaDal >= AGG_ASSENZA_MS;
+    if ((nascostaDaTanto || appenaTornato) && !giaProvato && !aggStaLavorando()) {
         aggRicarica();
         return;
     }
@@ -3382,10 +3391,15 @@ async function aggControlla(appenaTornato) {
 function aggAvvia() {
     setInterval(() => aggControlla(false), AGG_OGNI_MS);
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') aggControlla(true);
-        else if (aggVersioneNuova) aggControlla(false);   // gia' trovata: ricarico in secondo piano
+        if (document.visibilityState === 'visible') {
+            aggControlla(true).finally(() => { aggNascostaDal = 0; });
+        } else {
+            aggNascostaDal = Date.now();
+            if (aggVersioneNuova) aggControlla(false);   // gia' trovata: ricarico in secondo piano
+        }
     });
-    window.addEventListener('focus', () => aggControlla(true));
+    // dic 2026: il "focus" (anche dopo un menu a tendina) controlla soltanto, non ricarica
+    window.addEventListener('focus', () => aggControlla(false));
     // v8.19.1: iPhone / iPad (app sulla Home) a volte riprendono la pagina "congelata" senza visibilitychange
     window.addEventListener('pageshow', (e) => { if (e.persisted) aggControlla(true); });
     setTimeout(() => aggControlla(false), 15000);

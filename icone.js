@@ -132,6 +132,18 @@
         return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + P[k] + '</svg>';
     }
 
+    // dic 2026: l'icona si costruisce una volta sola e poi si copia (prima si rileggeva l'SVG per ogni emoji:
+    // con le tabelle lunghe, es. il listino, rallentava filtri e ricerche)
+    const MODELLI = {};
+    function icona(k) {
+        if (!MODELLI[k]) {
+            const t = document.createElement('template');
+            t.innerHTML = svg(k);
+            MODELLI[k] = t.content.firstChild;
+        }
+        return MODELLI[k].cloneNode(true);
+    }
+
     function escluso(el) {
         return !el || TAG_ESCLUSI[el.tagName] || !!el.closest(ESCLUSI);
     }
@@ -153,12 +165,17 @@
             const span = document.createElement('span');
             span.className = 'agd-i';
             span.setAttribute('data-emoji', m[0]);
-            let piu = '';
+            span.appendChild(icona(k));
             // pacco + piu' (Carico): piccolo "+" dentro l'icona
             const dopo = testo.slice(m.index + m[0].length);
             const m2 = k === 'box' ? /^(\u2795|\+)\uFE0F?/.exec(dopo) : null;
-            if (m2) { piu = '<span class="agd-i-piu">+</span>'; RE_EMOJI.lastIndex += m2[0].length; }
-            span.innerHTML = svg(k) + piu;
+            if (m2) {
+                const piu = document.createElement('span');
+                piu.className = 'agd-i-piu';
+                piu.textContent = '+';
+                span.appendChild(piu);
+                RE_EMOJI.lastIndex += m2[0].length;
+            }
             frammento.appendChild(span);
             ultimo = RE_EMOJI.lastIndex;
         }
