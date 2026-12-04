@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.0.1 - 2026-12-04 (PRODUZIONE)
+uscita da app
+
 ## v9.0.0 - 2026-12-04 (PRODUZIONE)
 sconto merce
 
