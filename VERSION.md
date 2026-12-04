@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.0.5 - 2026-12-04 (PRODUZIONE)
+ok sconto merce
+
 ## v9.0.4 - 2026-12-04 (PRODUZIONE)
 refresh ipad
 
