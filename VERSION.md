@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.0.2 - 2026-12-04 (PRODUZIONE)
+ok sconto merce quadretto
+
 ## v9.0.1 - 2026-12-04 (PRODUZIONE)
 uscita da app
 
