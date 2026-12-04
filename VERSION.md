@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.0.6 - 2026-12-04 (PRODUZIONE)
+sist sconto merce
+
 ## v9.0.5 - 2026-12-04 (PRODUZIONE)
 ok sconto merce
 
