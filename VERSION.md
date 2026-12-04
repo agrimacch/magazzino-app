@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v8.10.7 - 2026-12-04 (PRODUZIONE)
+aggiornamento report easy in app
+
 ## v8.10.6 - 2026-12-03 (PRODUZIONE)
 OK REPORT CASSA
 

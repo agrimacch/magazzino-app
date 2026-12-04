@@ -88,6 +88,7 @@ const ORD_ALTEZZA_A4_PX = 1040;       // altezza utile di un A4 con margini 10 m
 let ordOrdini = [];
 let ordRighe = [];
 let ordCaricati = false;
+let ordEasyCarichi = null;   // v8.10.7: stato verso EASY delle macchine vendute (pezzo_id -> richiesta easy_coda); null = non disponibile
 let ordSearchTimeout = null;
 
 // Ordine in compilazione
@@ -298,7 +299,8 @@ async function ordCaricaDati() {
     // v8.19.0: ordini e righe insieme (prima uno dopo l'altro)
     const [ordini, righe] = await Promise.all([
         macFetchAll('macchine_ordini', 'id'),
-        macFetchAll('macchine_ordini_righe', 'id')
+        macFetchAll('macchine_ordini_righe', 'id'),
+        ordEasyCaricaStati()   // v8.10.7: stato verso EASY (gestisce da solo i suoi errori)
     ]);
     ordOrdini = ordini;
     ordRighe = righe;
@@ -422,7 +424,8 @@ function ordRenderElenco() {
 
     const lista = ordOrdini.filter(o => {
         if (selAnno.value !== 'TUTTI' && String(o.anno) !== selAnno.value) return false;
-        if (stato && ordStato(o) !== stato) return false;
+        if (stato === 'EASY') { if (!ordEasyDaSistemare(o)) return false; }   // v8.10.7
+        else if (stato && ordStato(o) !== stato) return false;
         if (!ricerca) return true;
         const testo = [ordNumero(o), o.cliente, o.indirizzo, o.telefono, o.note, o.operatore]
             .concat(ordRigheOrdine(o).map(r => r.descrizione + ' ' + (r.codice || '')))
@@ -2497,7 +2500,7 @@ async function ordSvuotaModulo() {
 // ========================================
 let ordDettaglioId = null;
 
-function ordApriDettaglio(id) {
+function ordApriDettaglio(id, senzaAggiornareEasy) {
     const o = ordOrdini.find(x => x.id === id);
     if (!o) return;
     ordDettaglioId = id;
@@ -2520,10 +2523,12 @@ function ordApriDettaglio(id) {
             const quadri = pz.map(p => {
                 const s = MAC_STATI[p.stato];
                 const of = p.stato === 'ORDINATA' ? macOfTesto(p) : '';
-                return '<span class="ord-det-pezzo" title="' + macEsc(macNome(macArticolo(p.articolo_id)) + ' - ' + s.etichetta + (p.matricola ? ' - MATR. ' + p.matricola : '') + (of ? ' - ' + of : '')) + '">' +
+                const es = ordEasyStatoPezzo(p);   // v8.10.7
+                return '<span class="ord-det-pezzo" title="' + macEsc(macNome(macArticolo(p.articolo_id)) + ' - ' + s.etichetta + (p.matricola ? ' - MATR. ' + p.matricola : '') + (of ? ' - ' + of : '') + (es ? ' - ' + es.motivo : '')) + '">' +
                     '<span class="mac-quadro mac-quadro-mini ' + s.classe + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
                     macEsc(s.etichetta) + (p.matricola ? ' <small>' + macEsc(p.matricola) + '</small>' : '') +
-                    (of ? ' <small class="ord-det-of">' + macEsc(of.replace(/^Ordinata /, '')) + '</small>' : '') + '</span>';
+                    (of ? ' <small class="ord-det-of">' + macEsc(of.replace(/^Ordinata /, '')) + '</small>' : '') +
+                    (es ? '<span class="ord-easy-tag ord-easy-' + es.cod.toLowerCase() + '">' + es.breve + '</span>' : '') + '</span>';
             }).join('');
             return '<div class="ord-det-riga">' +
                 '<div class="ord-det-riga-testa"><span>' + (r.quantita > 1 ? '<strong>' + r.quantita + ' x</strong> ' : '') + macEsc(r.descrizione) +
@@ -2533,6 +2538,7 @@ function ordApriDettaglio(id) {
                     : '<div class="ord-det-pezzi">' + (quadri || '<em>nessuna macchina collegata</em>') + '</div>') +
             '</div>';
         }).join('') + '</div>' +
+        ordEasyBoxHtml(o) +
         (Number(o.sconto) > 0 ? '<div class="ord-det-sconto"><span>Totale articoli</span><span>' + macEuro(Number(o.totale) + Number(o.sconto)) + '</span></div>' +
             '<div class="ord-det-sconto"><span>Sconto</span><span>&minus; ' + macEuro(o.sconto) + '</span></div>' : '') +
         '<div class="ord-det-totale"><span>TOTALE' + (o.pagato ? '<span class="ord-badge-pagato">&#128182; PAGATO' + (o.saldo_data ? ' IL ' + ordDataIt(o.saldo_data) : '') + (o.saldo_operatore ? ' &middot; ' + macEsc(ordChi(o.saldo_operatore)) : '') + '</span>' : '') + '</span><strong>' + macEuro(o.totale) + '</strong></div>' +
@@ -2561,12 +2567,125 @@ function ordApriDettaglio(id) {
         azioni += '<button type="button" class="btn-back" data-ord-azione="correggi">&#128260; Correggi lo stato</button>';
         // v8.9.0: macchine gia' arrivate (ordini vecchi) -> richieste di carico verso EASY
         if (pezzi.some(p => p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA')) azioni += '<button type="button" class="btn-back" data-ord-azione="easy">&#128228; Manda il carico a EASY</button>';
+        // v8.10.7: macchine rifiutate da EASY (10 tentativi) -> si rimettono in coda
+        const easyErrori = pezzi.filter(p => { const es = ordEasyStatoPezzo(p); return es && es.cod === 'ERRORE'; }).length;
+        if (easyErrori) azioni += '<button type="button" class="btn-back" data-ord-azione="easy-riprova">&#128260; Riprova invio a EASY (' + easyErrori + ')</button>';
         azioni += '<button type="button" class="btn-back" data-ord-azione="modifica">&#9997;&#65039; Modifica dati cliente / firma / pagamento</button>';
         azioni += '<button type="button" class="btn-danger" data-ord-azione="annulla">&#10006; Annulla ordine</button>';
     }
     if (ordPuoEliminare()) azioni += '<button type="button" class="btn-danger" data-ord-azione="elimina">&#128465; Elimina ordine</button>';
     document.getElementById('ord-dettaglio-azioni').innerHTML = azioni;
     document.getElementById('ord-dettaglio-modal').classList.remove('hidden');
+    // v8.10.7: rilegge lo stato EASY (potrebbe essere cambiato da quando si e' aperta la sezione)
+    if (!senzaAggiornareEasy) ordEasyAggiornaDettaglio(id).catch(e => console.warn('EASY:', e.message || e));
+}
+
+// ---------- Stato verso EASY delle macchine vendute (v8.10.7) ----------
+// Legge da easy_coda le richieste "per il cliente" (tipo CARICO) e le mostra nel dettaglio dell'ordine.
+// Se la tabella non c'e' (script non eseguiti) l'app funziona lo stesso: semplicemente non mostra nulla.
+const ORD_EASY_MAX_TENTATIVI = 10;   // come MAX_TENTATIVI_EASY in supabase/server-ponte.ts
+
+async function ordEasyCaricaStati() {
+    try {
+        const mappa = new Map();
+        let da = 0;
+        while (true) {
+            const { data, error } = await supabaseClient.from('easy_coda')
+                .select('id,pezzo_id,stato,errore,tentativi,easy_id,inviata_at')
+                .eq('tipo', 'CARICO').eq('per_cliente', true).neq('stato', 'ANNULLATA')
+                .order('id', { ascending: true }).range(da, da + 999);
+            if (error) throw error;
+            (data || []).forEach(r => { if (r.pezzo_id) mappa.set(Number(r.pezzo_id), r); });
+            if (!data || data.length < 1000) break;
+            da += 1000;
+        }
+        ordEasyCarichi = mappa;
+    } catch (e) {
+        ordEasyCarichi = null;
+        console.warn('Stato EASY delle macchine non disponibile:', e.message || e);
+    }
+}
+
+// Stato EASY di una macchina dell'ordine. null = niente da mostrare (macchina non ancora arrivata: parte al carico)
+function ordEasyStatoPezzo(p) {
+    if (!ordEasyCarichi || !p) return null;
+    const r = ordEasyCarichi.get(Number(p.id));
+    if (!r) {
+        if (p.stato !== 'IN_CASA' && p.stato !== 'CONSEGNATA') return null;
+        return { cod: 'NON_MANDATA', breve: 'EASY: non mandata', motivo: 'Non ancora mandata a EASY: usa il pulsante "Manda il carico a EASY".' };
+    }
+    if (r.stato === 'INVIATA' || r.stato === 'CREATO') {
+        return { cod: 'INVIATA', breve: 'EASY &#10003;', richiesta: r,
+            motivo: 'Ricevuta da EASY' + (r.easy_id ? ' (coda EASY n. ' + r.easy_id + ')' : '') + (r.inviata_at ? ' il ' + ordDataIt(ordDataLocaleISO(r.inviata_at)) : '') + '.' };
+    }
+    if (r.stato === 'ERRORE') {
+        return { cod: 'ERRORE', breve: 'EASY: errore', richiesta: r,
+            motivo: 'Rifiutata da EASY dopo ' + r.tentativi + ' tentativi: ' + (r.errore || 'errore sconosciuto') + '. Usa "Riprova invio a EASY".' };
+    }
+    // IN_ATTESA
+    if (r.errore && /^in attesa/i.test(r.errore)) {
+        let m = r.errore.charAt(0).toUpperCase() + r.errore.slice(1) + '.';
+        if (/cliente/i.test(r.errore)) m += ' Per sbloccarla: "Modifica dati cliente" e scegli il cliente dalla ricerca EASY (poi parte da sola).';
+        return { cod: 'ATTESA', breve: 'EASY: in attesa', motivo: m, richiesta: r };
+    }
+    if (r.tentativi > 0) {
+        return { cod: 'RIPROVA', breve: 'EASY: sto riprovando', richiesta: r,
+            motivo: 'Tentativo ' + r.tentativi + ' di ' + ORD_EASY_MAX_TENTATIVI + ' non riuscito' + (r.errore ? ': ' + r.errore : '') + '. Il server riprova ogni minuto.' };
+    }
+    return { cod: 'IN_CODA', breve: 'EASY: in partenza', motivo: 'Il server la manda a EASY entro un minuto.', richiesta: r };
+}
+
+// Ordine con almeno una macchina arrivata non ancora ricevuta da EASY (non mandata, in attesa, errore, riprova)
+function ordEasyDaSistemare(o) {
+    if (!ordEasyCarichi || o.annullato_at) return false;
+    return ordPezziOrdine(o).some(p => {
+        const s = ordEasyStatoPezzo(p);
+        return s && ['NON_MANDATA', 'ATTESA', 'ERRORE', 'RIPROVA'].indexOf(s.cod) !== -1;
+    });
+}
+
+// Riquadro nel dettaglio: riepilogo e motivo per ogni macchina non ancora ricevuta
+function ordEasyBoxHtml(o) {
+    if (!ordEasyCarichi) return '';
+    const stati = ordPezziOrdine(o).map(p => ({ p: p, s: ordEasyStatoPezzo(p) })).filter(x => x.s);
+    if (!stati.length) return '';
+    const conta = c => stati.filter(x => x.s.cod === c).length;
+    const ricevute = conta('INVIATA');
+    const tutteOk = ricevute === stati.length;
+    const righe = stati.filter(x => x.s.cod !== 'INVIATA').map(x =>
+        '<li><strong>' + macEsc(macNome(macArticolo(x.p.articolo_id))) + (x.p.matricola ? ' - MATR. ' + macEsc(x.p.matricola) : '') + '</strong>: ' +
+        '<span class="ord-easy-tag ord-easy-' + x.s.cod.toLowerCase() + '">' + x.s.breve + '</span> ' + macEsc(x.s.motivo) + '</li>').join('');
+    const classe = tutteOk ? 'ok' : (conta('ERRORE') ? 'errore' : 'attesa');
+    return '<div class="ord-det-easy ' + classe + '">' +
+        '<div class="ord-det-easy-titolo">&#128228; Vendita verso EASY: ' +
+            (tutteOk ? (stati.length === 1 ? 'macchina ricevuta da EASY' : 'tutte le ' + stati.length + ' macchine ricevute da EASY')
+                : ricevute + ' di ' + stati.length + (stati.length === 1 ? ' ricevuta' : ' ricevute')) + '</div>' +
+        (righe ? '<ul>' + righe + '</ul>' : '') + '</div>';
+}
+
+// Rilegge gli stati e ridisegna il dettaglio (solo se e' ancora aperto e qualcosa e' cambiato)
+async function ordEasyAggiornaDettaglio(id) {
+    const o = ordOrdini.find(x => x.id === id);
+    const firma = () => !o ? '' : (ordEasyCarichi ? '1' : '0') + ordPezziOrdine(o).map(p => { const s = ordEasyStatoPezzo(p); return s ? s.cod + s.motivo : '-'; }).join('|');
+    const prima = firma();
+    await ordEasyCaricaStati();
+    const modal = document.getElementById('ord-dettaglio-modal');
+    if (o && ordDettaglioId === id && modal && !modal.classList.contains('hidden') && firma() !== prima) ordApriDettaglio(id, true);
+}
+
+// Pulsante "Riprova invio a EASY": rimette in coda le richieste andate in ERRORE (10 tentativi falliti)
+async function ordEasyRiprova(o) {
+    const ids = ordPezziOrdine(o).map(p => ordEasyStatoPezzo(p)).filter(s => s && s.cod === 'ERRORE').map(s => s.richiesta.id);
+    if (!ids.length) return;
+    if (!window.confirm('Rimettere in coda ' + ids.length + (ids.length === 1 ? ' macchina rifiutata' : ' macchine rifiutate') + ' da EASY?' +
+        '\n\nIl server riprova entro un minuto (fino a ' + ORD_EASY_MAX_TENTATIVI + ' volte). Se l\'errore dipende dai dati mandati (es. codice articolo) puo\' ripetersi.')) return;
+    const { error } = await supabaseClient.from('easy_coda').update({ stato: 'IN_ATTESA', tentativi: 0, errore: null }).in('id', ids).eq('stato', 'ERRORE');
+    if (error) {
+        await showCustomAlert('Non riesco a rimettere in coda le richieste:<br>' + macEsc(error.message), 'Errore', '&#10060;');
+        return;
+    }
+    await ordEasyAggiornaDettaglio(o.id);
+    await showCustomAlert('Rimesse in coda: il server le manda a EASY entro un minuto.', 'Carico EASY', '&#10004;');
 }
 
 // v8.9.1: macchine gia' in casa (con matricola) prese da un ordine -> richiesta "per il cliente" a EASY.
@@ -2576,7 +2695,10 @@ async function ordEasyMacchineVendute(ordineId, primaIds) {
     const o = ordOrdini.find(x => x.id === ordineId);
     if (!o) return;
     const nuove = ordPezziOrdine(o).filter(p => (p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA') && primaIds.indexOf(p.id) === -1);
-    if (nuove.length) await macEasyAccoda(nuove).catch(e => console.warn('EASY:', e.message));
+    if (nuove.length) {
+        await macEasyAccoda(nuove).catch(e => console.warn('EASY:', e.message));
+        await ordEasyCaricaStati();   // v8.10.7
+    }
 }
 
 // v8.9.0: ordini vecchi - manda a EASY il carico delle macchine gia' arrivate (una richiesta per macchina, niente doppioni)
@@ -2602,6 +2724,7 @@ async function ordMandaCaricoEasy(o) {
         (senzaMatr ? '\n\nAttenzione: ' + senzaMatr + ' senza matricola.' : '') +
         (o.easy_anagrafica_id ? '' : '\n\nIl cliente dell\'ordine non e\' ancora collegato a EASY: le richieste partono appena lo e\'.'))) return;
     const messe = await macEasyAccoda(da);
+    await ordEasyAggiornaDettaglio(o.id);   // v8.10.7: il dettaglio mostra subito le nuove richieste
     await showCustomAlert(messe
         ? messe + (messe === 1 ? ' richiesta salvata' : ' richieste salvate') + ': il server le manda a EASY entro un minuto.'
         : 'Nessuna richiesta salvata: controlla di aver eseguito su Supabase lo script <strong>easy-carico.sql</strong>.', 'Carico EASY', messe ? '&#10004;' : '&#9888;&#65039;');
@@ -2622,6 +2745,7 @@ async function ordAzione(azione) {
     if (azione === 'pagato') return ordSegnaPagato(o);
     if (azione === 'correggi') return ordApriCorreggiStato(o);
     if (azione === 'easy') return ordMandaCaricoEasy(o);
+    if (azione === 'easy-riprova') return ordEasyRiprova(o);   // v8.10.7
 
     const pezzi = ordPezziOrdine(o);
     const adesso = new Date().toISOString();
