@@ -91,3 +91,25 @@
     .az-report-riga select { flex-basis: 100%; font-size: 16px; }
     .az-report-riga .mac-btn-piccolo { width: 100%; }
 }
+
+/* dic 2026: report per e-mail, per ogni e-mail i report che riceve */
+#az-report input[type="email"] { text-transform: none; }
+.az-rep-dest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 0; border-bottom: 1px solid #eef2f0; }
+.az-rep-dest input[type="email"] { flex: 1 1 220px; min-width: 0; margin: 0; }
+.az-rep-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.az-rep-chip {
+    padding: 6px 10px; border-radius: 999px; border: 1px solid #cbd5c4; background: #fff;
+    color: #4b5563; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.az-rep-chip.az-rep-on { background: #3f5a2c; border-color: #3f5a2c; color: #fff; }
+.az-rep-togli {
+    flex: 0 0 32px; height: 32px; border-radius: 8px; border: 2px solid var(--danger); background: #fff;
+    color: var(--danger); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.az-rep-aggiungi { width: auto; margin: 8px 0 6px; }
+.az-rep-quando { margin-bottom: 12px; }
+.az-rep-oggi { flex: 1 1 220px; font-size: 13px; color: #374151; }
+@media (max-width: 768px) {
+    .az-rep-dest input[type="email"] { flex-basis: calc(100% - 44px); font-size: 16px; }
+    .az-rep-chips { order: 3; width: 100%; }
+}

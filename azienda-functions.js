@@ -37,6 +37,8 @@ let aziendaCaricata = false;
 let aziendaUscitaColonna = false;  // colonna uscita_zone presente su Supabase?
 let aziendaLogoNuovo = null;    // logo scelto nel pannello e non ancora salvato ('' = togli)
 let aziendaReportColonna = false; // v8.5.0: colonna report_email presente su Supabase?
+let aziendaRepDestColonna = false; // dic 2026: colonna report_destinatari (report scelti per e-mail)?
+let aziendaRepBozza = [];          // [{ email, report: [...] }] mentre si modifica il pannello
 
 function aziendaEsc(v) {
     return String(v === null || v === undefined ? '' : v)
@@ -54,6 +56,8 @@ async function aziendaCarica() {
             aziendaUscitaColonna = Object.prototype.hasOwnProperty.call(data, 'uscita_zone');
             aziendaReportColonna = Object.prototype.hasOwnProperty.call(data, 'report_email');
             d.report_email = Array.isArray(data.report_email) ? data.report_email : [];
+            aziendaRepDestColonna = Object.prototype.hasOwnProperty.call(data, 'report_destinatari');
+            d.report_destinatari = aziendaRepNormalizza(data.report_destinatari, d.report_email);
             aziendaDati = d;
         }
         aziendaCaricata = true;
@@ -184,6 +188,34 @@ function aziendaMesi() {
     return out;
 }
 
+// ---------- Report per e-mail: chi riceve cosa (dic 2026) ----------
+const AZ_REPORT_TIPI = [
+    { tipo: 'SETTIMANA', nome: 'Incassi settimana', quando: 'il luned&igrave; alle 6' },
+    { tipo: 'MESE', nome: 'Vendite del mese', quando: 'il primo del mese alle 6' },
+    { tipo: 'NON_SALDATI', nome: 'Consegnati non saldati', quando: 'il sabato alle 13, solo ordini con scontrino' }
+];
+
+// Lista pulita [{ email, report }]; senza scelte salvate si parte dalle vecchie e-mail (settimana e mese)
+function aziendaRepNormalizza(lista, vecchie) {
+    const out = [];
+    (Array.isArray(lista) ? lista : []).forEach(d => {
+        if (!d || !d.email) return;
+        const email = String(d.email).trim().toLowerCase();
+        const report = AZ_REPORT_TIPI.map(t => t.tipo).filter(t => Array.isArray(d.report) && d.report.includes(t));
+        const gia = out.find(x => x.email === email);
+        if (gia) report.forEach(t => { if (!gia.report.includes(t)) gia.report.push(t); });
+        else out.push({ email, report });
+    });
+    if (!out.length && Array.isArray(vecchie)) vecchie.forEach(e => out.push({ email: String(e).trim().toLowerCase(), report: ['SETTIMANA', 'MESE'] }));
+    return out;
+}
+
+// Destinatari SALVATI di un tipo di report
+function aziendaRepSalvatiPer(tipo) {
+    if (!aziendaRepDestColonna) return tipo === 'NON_SALDATI' ? [] : (aziendaDati.report_email || []);
+    return (aziendaDati.report_destinatari || []).filter(d => d.report.includes(tipo)).map(d => d.email);
+}
+
 function aziendaReportRender() {
     const box = document.getElementById('az-report');
     if (!box) return;
@@ -192,9 +224,20 @@ function aziendaReportRender() {
         return;
     }
     const opz = lista => lista.map(x => '<option value="' + x.valore + '">' + x.testo + '</option>').join('');
-    box.innerHTML =
-        '<label for="az-report-email">Chi riceve i report <small>(una e-mail per riga)</small></label>' +
-        '<textarea id="az-report-email" class="az-minuscolo" rows="3" placeholder="nome@agrimacch.it">' + aziendaEsc((aziendaDati.report_email || []).join('\n')) + '</textarea>' +
+    let chi;
+    if (!aziendaRepDestColonna) {
+        // Supabase non ancora aggiornato: vecchio riquadro (tutti ricevono settimana e mese)
+        chi = '<div class="az-avviso">&#9888;&#65039; Per scegliere quali report riceve ogni persona (e per il nuovo report <strong>Consegnati non saldati</strong>) esegui su Supabase lo script <strong>supabase/report-non-saldati.sql</strong>, poi riapri questo pannello.</div>' +
+            '<label for="az-report-email">Chi riceve i report <small>(una e-mail per riga)</small></label>' +
+            '<textarea id="az-report-email" class="az-minuscolo" rows="3" placeholder="nome@agrimacch.it">' + aziendaEsc((aziendaDati.report_email || []).join('\n')) + '</textarea>';
+    } else {
+        chi = '<label>Chi riceve i report <small>(per ogni e-mail accendi i report che deve ricevere)</small></label>' +
+            '<div id="az-rep-lista"></div>' +
+            '<button type="button" class="btn-back mac-btn-piccolo az-rep-aggiungi" data-az-rep="aggiungi">&#10133; Aggiungi e-mail</button>' +
+            '<p class="mac-aiuto az-rep-quando">' + AZ_REPORT_TIPI.map(t => '<strong>' + t.nome + '</strong>: ' + t.quando).join(' &middot; ') +
+            '. Le modifiche valgono dopo <strong>Salva dati aziendali</strong>. Questi report arrivano solo per e-mail: non vengono salvati.</p>';
+    }
+    box.innerHTML = chi +
         '<div class="az-report-invia">' +
             '<div class="az-report-riga">' +
                 '<select id="az-report-settimana">' + opz(aziendaSettimane()) + '</select>' +
@@ -204,48 +247,131 @@ function aziendaReportRender() {
                 '<select id="az-report-mese">' + opz(aziendaMesi()) + '</select>' +
                 '<button type="button" class="btn-back mac-btn-piccolo" onclick="aziendaReportChiedi(\'MESE\')">&#128228; Invia report mese</button>' +
             '</div>' +
-            '<p class="mac-aiuto">Invio a mano (per esempio per una settimana passata): la mail arriva ai destinatari salvati entro 5 minuti.</p>' +
+            (aziendaRepDestColonna
+                ? '<div class="az-report-riga">' +
+                    '<span class="az-rep-oggi">Consegnati non saldati: situazione di oggi</span>' +
+                    '<button type="button" class="btn-back mac-btn-piccolo" onclick="aziendaReportChiedi(\'NON_SALDATI\')">&#128228; Invia non saldati</button>' +
+                  '</div>'
+                : '') +
+            '<p class="mac-aiuto">Invio a mano (per esempio per una settimana passata): la mail arriva entro 5 minuti a chi riceve quel report.</p>' +
         '</div>';
+    if (aziendaRepDestColonna) {
+        aziendaRepBozza = (aziendaDati.report_destinatari || []).map(d => ({ email: d.email, report: d.report.slice() }));
+        if (!aziendaRepBozza.length) aziendaRepBozza.push({ email: '', report: [] });
+        aziendaRepRenderLista();
+        box.onclick = aziendaRepClick;
+        box.oninput = e => {
+            const i = e.target.dataset.azRepEmail;
+            if (i !== undefined && aziendaRepBozza[i]) aziendaRepBozza[i].email = e.target.value;
+        };
+    } else {
+        box.onclick = null;
+        box.oninput = null;
+    }
 }
 
-// Legge il riquadro delle e-mail: { lista, sbagliate }
+function aziendaRepRenderLista() {
+    const el = document.getElementById('az-rep-lista');
+    if (!el) return;
+    el.innerHTML = aziendaRepBozza.map((d, i) =>
+        '<div class="az-rep-dest">' +
+            '<input type="email" class="az-minuscolo" data-az-rep-email="' + i + '" value="' + aziendaEsc(d.email) + '" placeholder="nome@agrimacch.it" autocomplete="off">' +
+            '<div class="az-rep-chips">' + AZ_REPORT_TIPI.map(t =>
+                '<button type="button" class="az-rep-chip' + (d.report.includes(t.tipo) ? ' az-rep-on' : '') + '" data-az-rep-tipo="' + t.tipo + '" data-az-rep-i="' + i + '"' +
+                    ' aria-pressed="' + (d.report.includes(t.tipo) ? 'true' : 'false') + '">' +
+                    (d.report.includes(t.tipo) ? '&#10003; ' : '') + t.nome + '</button>').join('') +
+            '</div>' +
+            '<button type="button" class="az-rep-togli" data-az-rep-togli="' + i + '" title="Togli questa e-mail">&times;</button>' +
+        '</div>').join('');
+}
+
+function aziendaRepClick(e) {
+    const chip = e.target.closest('[data-az-rep-tipo]');
+    if (chip) {
+        const d = aziendaRepBozza[Number(chip.dataset.azRepI)];
+        if (!d) return;
+        const t = chip.dataset.azRepTipo;
+        d.report = d.report.includes(t) ? d.report.filter(x => x !== t) : d.report.concat([t]);
+        aziendaRepRenderLista();
+        return;
+    }
+    const togli = e.target.closest('[data-az-rep-togli]');
+    if (togli) {
+        aziendaRepBozza.splice(Number(togli.dataset.azRepTogli), 1);
+        if (!aziendaRepBozza.length) aziendaRepBozza.push({ email: '', report: [] });
+        aziendaRepRenderLista();
+        return;
+    }
+    if (e.target.closest('[data-az-rep="aggiungi"]')) {
+        aziendaRepBozza.push({ email: '', report: AZ_REPORT_TIPI.map(t => t.tipo) });
+        aziendaRepRenderLista();
+        const ultimo = document.querySelector('[data-az-rep-email="' + (aziendaRepBozza.length - 1) + '"]');
+        if (ultimo) ultimo.focus();
+    }
+}
+
+// Legge chi riceve i report: { lista (tutte le e-mail), sbagliate, dest [{ email, report }] }
 function aziendaReportLeggi() {
-    const el = document.getElementById('az-report-email');
-    const parti = (el ? el.value : '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
     const lista = [];
     const sbagliate = [];
-    parti.forEach(x => {
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)) sbagliate.push(x);
-        else if (!lista.includes(x)) lista.push(x);
+    const valida = x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x);
+    if (!aziendaRepDestColonna) {
+        const el = document.getElementById('az-report-email');
+        const parti = (el ? el.value : '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+        parti.forEach(x => {
+            if (!valida(x)) sbagliate.push(x);
+            else if (!lista.includes(x)) lista.push(x);
+        });
+        return { lista, sbagliate, dest: null };
+    }
+    const grezzi = [];
+    aziendaRepBozza.forEach(d => {
+        const email = String(d.email || '').trim().toLowerCase();
+        if (!email) return;
+        if (!valida(email)) { sbagliate.push(email); return; }
+        grezzi.push({ email, report: d.report });
     });
-    return { lista, sbagliate };
+    const dest = aziendaRepNormalizza(grezzi, null);
+    dest.forEach(d => lista.push(d.email));
+    return { lista, sbagliate, dest };
 }
 
 async function aziendaReportChiedi(tipo) {
     if (currentUserRole !== 'admin') return;
-    const salvate = aziendaDati.report_email || [];
-    const scritte = aziendaReportLeggi().lista;
-    if (!salvate.length) {
-        await showCustomAlert('Prima scrivi chi riceve i report e premi <strong>Salva dati aziendali</strong>.', 'Report incassi', '&#9888;&#65039;');
+    const nomeReport = (AZ_REPORT_TIPI.find(t => t.tipo === tipo) || {}).nome || 'Report';
+    const salvati = aziendaRepSalvatiPer(tipo);
+    const letti = aziendaReportLeggi();
+    const cambiato = aziendaRepDestColonna
+        ? JSON.stringify(letti.dest) !== JSON.stringify(aziendaRepNormalizza(aziendaDati.report_destinatari, null))
+        : letti.lista.join(',') !== (aziendaDati.report_email || []).join(',');
+    if (cambiato) {
+        await showCustomAlert('Hai cambiato chi riceve i report: premi prima <strong>Salva dati aziendali</strong>.', 'Report per e-mail', '&#9888;&#65039;');
         return;
     }
-    if (scritte.join(',') !== salvate.join(',')) {
-        await showCustomAlert('Hai cambiato le e-mail dei destinatari: premi prima <strong>Salva dati aziendali</strong>.', 'Report incassi', '&#9888;&#65039;');
+    if (!salvati.length) {
+        await showCustomAlert('Nessuno riceve il report <strong>' + nomeReport + '</strong>: accendi il suo pulsante accanto a un\'e-mail e premi <strong>Salva dati aziendali</strong>.', 'Report per e-mail', '&#9888;&#65039;');
         return;
     }
-    const sel = document.getElementById(tipo === 'SETTIMANA' ? 'az-report-settimana' : 'az-report-mese');
-    const testo = sel.options[sel.selectedIndex].text.replace(' (in corso)', '');
+    let dal, testo;
+    if (tipo === 'NON_SALDATI') {
+        dal = aziendaIso(new Date());
+        testo = 'Consegnati non saldati (situazione di oggi)';
+    } else {
+        const sel = document.getElementById(tipo === 'SETTIMANA' ? 'az-report-settimana' : 'az-report-mese');
+        dal = sel.value;
+        testo = 'Report ' + (tipo === 'SETTIMANA' ? 'della settimana ' : 'di ') + aziendaEsc(sel.options[sel.selectedIndex].text.replace(' (in corso)', ''));
+    }
     try {
         const { error } = await supabaseClient.from('report_richieste').insert({
-            tipo, dal: sel.value, richiesto_da: (currentUser && currentUser.email) || null
+            tipo, dal, richiesto_da: (currentUser && currentUser.email) || null
         });
         if (error) throw error;
-        await showCustomAlert('Report ' + (tipo === 'SETTIMANA' ? 'della settimana ' : 'di ') + aziendaEsc(testo) +
-            ' richiesto.<br>Entro 5 minuti arriva a: ' + salvate.map(aziendaEsc).join(', '), 'Report incassi', '&#9989;');
+        await showCustomAlert(testo + ' richiesto.<br>Entro 5 minuti arriva a: ' + salvati.map(aziendaEsc).join(', '), 'Report per e-mail', '&#9989;');
     } catch (err) {
         const msg = err && err.message ? err.message : String(err);
         await showCustomAlert('Richiesta non salvata:<br>' + aziendaEsc(msg) +
-            (/report_richieste|relation|schema cache/i.test(msg) ? '<br><br>Esegui prima su Supabase lo script <strong>supabase/report-incassi.sql</strong>.' : ''),
+            (/report_richieste|relation|schema cache/i.test(msg) ? '<br><br>Esegui prima su Supabase lo script <strong>supabase/report-incassi.sql</strong>.' : '') +
+            (/check constraint|tipo_check/i.test(msg) ? '<br><br>Esegui prima su Supabase lo script <strong>supabase/report-non-saldati.sql</strong>.' : ''),
             'Errore', '&#10060;');
     }
 }
@@ -343,10 +469,11 @@ async function aziendaSalva() {
     if (aziendaReportColonna) {
         const rep = aziendaReportLeggi();
         if (rep.sbagliate.length) {
-            await showCustomAlert('Queste e-mail dei report non sono scritte bene:<br><strong>' + rep.sbagliate.map(aziendaEsc).join('<br>') + '</strong>', 'Report incassi', '&#9888;&#65039;');
+            await showCustomAlert('Queste e-mail dei report non sono scritte bene:<br><strong>' + rep.sbagliate.map(aziendaEsc).join('<br>') + '</strong>', 'Report per e-mail', '&#9888;&#65039;');
             return;
         }
         dati.report_email = rep.lista;
+        if (aziendaRepDestColonna) dati.report_destinatari = rep.dest;
     }
     dati.id = 1;
     dati.updated_at = new Date().toISOString();

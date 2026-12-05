@@ -1474,3 +1474,18 @@ body.ord-pad-aperto { overflow: hidden; }
 .ord-det-easy-titolo { font-weight: 700; }
 .ord-det-easy ul { margin: 6px 0 0 18px; padding: 0; }
 .ord-det-easy li { margin: 3px 0; line-height: 1.4; }
+
+/* dic 2026: consegnato con scontrino e non ancora saldato */
+.ord-badge-nonsaldato {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #fdecec;
+    border: 1px solid #e8a3a3;
+    color: #b42318;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    vertical-align: middle;
+}

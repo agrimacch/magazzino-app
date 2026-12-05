@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - Edge Function "report-incassi" (v8.5.0)
+// AGRIDESK - Edge Function "report-incassi" (v8.5.0, dic 2026: + consegnati non saldati)
 // ------------------------------------------------------------
 // Prepara i dati dei report incassi macchine per lo script Google google/report-incassi.gs,
 // che costruisce PDF ed Excel e li manda per e-mail.
@@ -10,11 +10,17 @@
 //     Totali della settimana per metodo.
 //   MESE: per ogni operatore (chi ha fatto l'ordine, non chi ha incassato) gli ordini SALDATI nel mese
 //     (data del saldo), le macchine e il totale dell'ordine intero. Gli ordini annullati non contano.
+//   NON_SALDATI (dic 2026, il sabato alle 13): gli ordini CON SCONTRINO con almeno una macchina consegnata
+//     e non ancora saldati (situazione del momento). Le fatture non contano. Solo PDF, non si salva.
+//
+// Destinatari (dic 2026): impostazioni_azienda.report_destinatari = [{ email, report: ['SETTIMANA','MESE','NON_SALDATI'] }]
+//   scelti in Dati aziendali con i pulsanti. Se e' vuoto si usa la vecchia lista report_email (solo settimana e mese).
 //
 // Azioni (POST JSON con "chiave"):
 //   prova                     -> controllo collegamento e destinatari
 //   settimana { dal }         -> dal = un giorno qualsiasi della settimana (si usa il suo lunedi')
 //   mese { anno, mese }       -> mese 1-12
+//   nonsaldati                -> consegnati con scontrino e non saldati (oggi)
 //   richieste                 -> report chiesti dal pannello Dati aziendali e non ancora mandati
 //   fatto { id, errore? }     -> segna una richiesta come mandata (o con l'errore)
 //
@@ -180,6 +186,65 @@ export function calcolaMese(ordini: any[], pezzi: any[], anno: number, mese: num
     };
 }
 
+// dic 2026: ordini con scontrino consegnati (tutti o in parte) e non saldati. Stesso calcolo dell'app
+// (ordConsegnatoNonSaldato in ordini-functions.js). pezzi = macchine_pezzi { ordine_id, stato, data_consegna }
+export function calcolaNonSaldati(ordini: any[], pezzi: any[], oggi: string) {
+    const consegnatePer: Record<string, string[]> = {};
+    pezzi.forEach(p => {
+        if (p.ordine_id && p.stato === 'CONSEGNATA') (consegnatePer[p.ordine_id] = consegnatePer[p.ordine_id] || []).push(soloData(p.data_consegna) || '');
+    });
+    const righe = ordini.filter(o => !o.annullato_at && !o.pagato && o.documento === 'SCONTRINO')
+        .map(o => {
+            const date = (consegnatePer[o.id] || []).filter(Boolean).sort();
+            const consegna = soloData(o.consegnato_at) || date[date.length - 1] || '';
+            const consegnato = !!o.consegnato_at || !!consegnatePer[o.id];
+            const totale = cent(Number(o.totale) || 0);
+            const acconto = cent(Number(o.acconto) || 0);
+            return {
+                consegnato,
+                consegna,
+                consegnaIt: consegna ? dataIt(consegna) : '',
+                parziale: !o.consegnato_at,
+                ordine: numeroOrdine(o),
+                dataOrdine: soloData(o.data) ? dataIt(soloData(o.data) as string) : '',
+                cliente: String(o.cliente || '').trim().toUpperCase(),
+                telefono: String(o.telefono || '').trim(),
+                operatore: String(o.operatore || '').trim().toUpperCase(),
+                totale, acconto,
+                daSaldare: cent(totale - acconto),
+            };
+        })
+        .filter(r => r.consegnato && r.daSaldare > 0)
+        .sort((x, y) => x.consegna.localeCompare(y.consegna) || x.cliente.localeCompare(y.cliente))
+        .map(({ consegnato: _c, ...r }) => r);
+    return {
+        tipo: 'NON_SALDATI',
+        al: oggi,
+        titolo: 'Macchine consegnate non saldate al ' + dataIt(oggi),
+        nomeFile: 'CONSEGNATI NON SALDATI ' + oggi,
+        righe,
+        totali: {
+            ordini: righe.length,
+            totale: cent(righe.reduce((t, r) => t + r.totale, 0)),
+            acconti: cent(righe.reduce((t, r) => t + r.acconto, 0)),
+            daSaldare: cent(righe.reduce((t, r) => t + r.daSaldare, 0)),
+        },
+    };
+}
+
+// Chi riceve un tipo di report (dic 2026: scelto per persona in Dati aziendali)
+const TIPI_REPORT = ['SETTIMANA', 'MESE', 'NON_SALDATI'];
+export function destinatariPer(a: any, tipo: string): string[] {
+    const valida = (e: unknown) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e || '').trim());
+    const scelti = Array.isArray(a.report_destinatari) ? a.report_destinatari : [];
+    if (scelti.length) {
+        return [...new Set(scelti.filter((d: any) => d && valida(d.email) && Array.isArray(d.report) && d.report.includes(tipo))
+            .map((d: any) => String(d.email).trim().toLowerCase()))] as string[];
+    }
+    if (tipo === 'NON_SALDATI') return [];
+    return (Array.isArray(a.report_email) ? a.report_email : []).filter(valida);
+}
+
 // ---------- Database ----------
 function chiaveServizio(): string {
     return Deno.env.get('REPORT_SERVICE_KEY') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -236,6 +301,8 @@ async function azienda(): Promise<any> {
             logo: a.logo || '',
         },
         destinatari: Array.isArray(a.report_email) ? a.report_email.filter((e: string) => /\S+@\S+\.\S+/.test(e)) : null,
+        perTipo: Object.fromEntries(TIPI_REPORT.map(t => [t, destinatariPer(a, t)])),
+        conScelte: Array.isArray(a.report_destinatari),
     };
 }
 
@@ -252,15 +319,29 @@ Deno.serve(async (req) => {
         if (az.destinatari === null) {
             return risposta({ ok: false, errore: 'Manca la colonna report_email: esegui su Supabase lo script supabase/report-incassi.sql' });
         }
-        const comuni = { azienda: az.dati, destinatari: az.destinatari };
+        const comuni = (tipo: string) => ({ azienda: az.dati, destinatari: az.perTipo[tipo] || [] });
 
-        if (dati.azione === 'prova') return risposta({ ok: true, ...comuni, azienda: undefined, ragione_sociale: az.dati.ragione_sociale });
+        if (dati.azione === 'prova') {
+            return risposta({ ok: true, ragione_sociale: az.dati.ragione_sociale, destinatari: az.destinatari, perTipo: az.perTipo, conScelte: az.conScelte });
+        }
+
+        if (dati.azione === 'nonsaldati') {
+            const oggi = soloData(dati.al) || new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+            const ordini = await dbTutto('macchine_ordini?select=' + CAMPI_ORDINE + ',documento,consegnato_at,data,telefono' +
+                '&documento=eq.SCONTRINO&pagato=not.is.true&annullato_at=is.null');
+            const ids = ordini.map(o => o.id);
+            let pezzi: any[] = [];
+            for (let i = 0; i < ids.length; i += 200) {
+                pezzi = pezzi.concat(await dbTutto('macchine_pezzi?select=id,ordine_id,stato,data_consegna&stato=eq.CONSEGNATA&ordine_id=in.(' + ids.slice(i, i + 200).join(',') + ')'));
+            }
+            return risposta({ ok: true, ...comuni('NON_SALDATI'), report: calcolaNonSaldati(ordini, pezzi, oggi) });
+        }
 
         if (dati.azione === 'settimana') {
             const giorno = soloData(dati.dal);
             if (!giorno) return risposta({ ok: false, errore: 'Data della settimana mancante' }, 400);
             const ordini = await dbTutto('macchine_ordini?select=' + CAMPI_ORDINE);
-            return risposta({ ok: true, ...comuni, report: calcolaSettimana(ordini, giorno, await iniziali()) });
+            return risposta({ ok: true, ...comuni('SETTIMANA'), report: calcolaSettimana(ordini, giorno, await iniziali()) });
         }
 
         if (dati.azione === 'mese') {
@@ -272,7 +353,7 @@ Deno.serve(async (req) => {
             for (let i = 0; i < ids.length; i += 200) {
                 pezzi = pezzi.concat(await dbTutto('macchine_pezzi?select=id,ordine_id&ordine_id=in.(' + ids.slice(i, i + 200).join(',') + ')'));
             }
-            return risposta({ ok: true, ...comuni, report: calcolaMese(ordini, pezzi, anno, mese) });
+            return risposta({ ok: true, ...comuni('MESE'), report: calcolaMese(ordini, pezzi, anno, mese) });
         }
 
         if (dati.azione === 'richieste') {

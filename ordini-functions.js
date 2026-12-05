@@ -404,6 +404,23 @@ function ordRigheOrdine(o) {
     return ordRighe.filter(r => r.ordine_id === o.id).sort((a, b) => a.posizione - b.posizione);
 }
 
+// dic 2026: ordine CON SCONTRINO con almeno una macchina consegnata e non ancora saldato
+// (le fatture hanno i loro tempi di pagamento: non contano). Lo stesso calcolo e' nel report del sabato
+// (supabase/report-incassi.ts, calcolaNonSaldati).
+function ordDaSaldareEuro(o) {
+    return Math.round(((Number(o.totale) || 0) - (Number(o.acconto) || 0)) * 100) / 100;
+}
+function ordConsegnatoNonSaldato(o) {
+    if (!o || o.annullato_at || o.pagato || o.documento !== 'SCONTRINO') return false;
+    if (!(ordDaSaldareEuro(o) > 0)) return false;
+    return !!o.consegnato_at || ordPezziOrdine(o).some(p => p.stato === 'CONSEGNATA');
+}
+function ordBadgeNonSaldato(o) {
+    return ordConsegnatoNonSaldato(o)
+        ? ' <span class="ord-badge-nonsaldato" title="Consegnato con scontrino e non ancora saldato">DA SALDARE ' + macEuro(ordDaSaldareEuro(o)) + '</span>'
+        : '';
+}
+
 // Ordini che passano i filtri dell'elenco (anno, stato, ricerca). v8.10.8: usata anche dal report
 function ordFiltraOrdini() {
     const selAnno = document.getElementById('ord-f-anno');
@@ -413,6 +430,7 @@ function ordFiltraOrdini() {
     return ordOrdini.filter(o => {
         if (anno && anno !== 'TUTTI' && String(o.anno) !== anno) return false;
         if (stato === 'EASY') { if (!ordEasyDaSistemare(o)) return false; }
+        else if (stato === 'NON_SALDATI') { if (!ordConsegnatoNonSaldato(o)) return false; }
         else if (stato && ordStato(o) !== stato) return false;
         if (!ricerca) return true;
         const testo = [ordNumero(o), o.cliente, o.indirizzo, o.telefono, o.note, o.operatore]
@@ -462,14 +480,14 @@ function ordRenderElenco() {
                     (o.senza_installazione ? ' <span class="ord-badge-noinst" title="Senza servizio di installazione">NO INST.</span>' : '') + '</td>' +
                 '<td class="ord-col-articoli">' + macEsc(articoli) + '</td>' +
                 '<td class="ord-col-totale">' + macEuro(o.totale) + '</td>' +
-                '<td>' + ordBadgeStato(st) + '</td>' +
+                '<td>' + ordBadgeStato(st) + ordBadgeNonSaldato(o) + '</td>' +
             '</tr>';
         schede +=
             '<div class="ord-card' + (st === 'ANNULLATO' ? ' ord-annullato' : '') + '" data-ordine="' + o.id + '">' +
                 '<div class="ord-card-top"><strong>N. ' + ordNumero(o) + '</strong><span>' + ordDataIt(o.data) + (o.operatore ? ' &middot; ' + macEsc(o.operatore) : '') + '</span></div>' +
                 '<div class="ord-card-cliente">' + macEsc(o.cliente) + (o.senza_installazione ? ' <span class="ord-badge-noinst">NO INST.</span>' : '') + '</div>' +
                 '<div class="ord-card-articoli">' + macEsc(articoli) + '</div>' +
-                '<div class="ord-card-bottom">' + ordBadgeStato(st) + '<strong>' + macEuro(o.totale) + '</strong></div>' +
+                '<div class="ord-card-bottom"><span>' + ordBadgeStato(st) + ordBadgeNonSaldato(o) + '</span><strong>' + macEuro(o.totale) + '</strong></div>' +
             '</div>';
     });
 
