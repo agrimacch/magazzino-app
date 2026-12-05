@@ -1538,6 +1538,7 @@ async function mzCreaPdf(x, formato) {
     const pdf = await pdfCreaDaHtml(mzHtmlRapportinoPdf(x, righe), {
         margini: { alto: 10, sx: 10, basso: 10, dx: 10 },
         numeriPagina: true,
+        archivio: formato === 'base64',   // dic 2026: copia d'archivio piu' leggera
         tagli: 'tr, .rpt-sezione, .mzr-box'
     });
     pdf.setProperties({ title: 'Rapporto di intervento ' + mzNumeroRap(x) });

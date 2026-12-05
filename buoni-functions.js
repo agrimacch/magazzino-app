@@ -800,9 +800,11 @@ async function buoCreaPdf(b, formato) {
         const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
         const pagine = Array.from(el.querySelectorAll('.buo-pagina'));
         for (let i = 0; i < pagine.length; i++) {
-            const canvas = await window.html2canvas(pagine[i], { scale: 2.5, backgroundColor: '#ffffff', useCORS: true, logging: false, scrollX: 0, scrollY: 0 });
+            // dic 2026: copia d'archivio (base64) piu' leggera; aprire/stampare resta a qualita' piena
+            const arch = formato === 'base64';
+            const canvas = await window.html2canvas(pagine[i], { scale: arch ? 1.8 : 2.5, backgroundColor: '#ffffff', useCORS: true, logging: false, scrollX: 0, scrollY: 0 });
             if (i > 0) pdf.addPage('a4', 'portrait');
-            pdf.addImage(canvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, 210, 297);
+            pdf.addImage(canvas.toDataURL('image/jpeg', arch ? 0.85 : 0.94), 'JPEG', 0, 0, 210, 297);
         }
         pdf.setProperties({ title: BUO_TIPI[buoTipo(b)].nome + ' ' + buoNumero(b) });
         if (formato === 'base64') return String(pdf.output('datauristring')).split(',')[1];

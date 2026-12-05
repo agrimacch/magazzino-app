@@ -3543,6 +3543,10 @@ function pdfCaricaLibrerie() {
 }
 
 // html: il foglio; opz: { margini: {alto, sx, basso, dx} (mm), unaPagina, numeriPagina, tagli (selettore CSS), prepara(el) }
+// dic 2026: la copia d'ARCHIVIO (server/Drive) si fa a qualita' piu' bassa: meta' dei pixel, quasi meta' del tempo
+// e file piu' leggeri. "Apri PDF" e "Stampa" restano a qualita' piena (il PDF si rifa' ogni volta al momento).
+const PDF_ARCHIVIO = { scala: 1.5, qualita: 0.85 };
+
 async function pdfCreaDaHtml(html, opz) {
     await pdfCaricaLibrerie();
     const m = opz.margini || { alto: 10, sx: 10, basso: 10, dx: 10 };
@@ -3564,7 +3568,9 @@ async function pdfCreaDaHtml(html, opz) {
 
         const cssW = el.offsetWidth;
         const cssH = el.offsetHeight;
-        const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, scrollX: 0, scrollY: 0 });
+        const scala = opz.archivio ? PDF_ARCHIVIO.scala : 2;
+        const qualita = opz.archivio ? PDF_ARCHIVIO.qualita : 0.92;
+        const canvas = await window.html2canvas(el, { scale: scala, backgroundColor: '#ffffff', useCORS: true, logging: false, scrollX: 0, scrollY: 0 });
         const k = canvas.width / cssW;                 // pixel della foto per pixel della pagina
         const larghezzaMm = 210 - m.sx - m.dx;
         const altezzaMm = 297 - m.alto - m.basso;
@@ -3575,7 +3581,7 @@ async function pdfCreaDaHtml(html, opz) {
             let w = larghezzaMm;
             let h = cssH / pxPerMm;
             if (h > altezzaMm) { w = w * altezzaMm / h; h = altezzaMm; }
-            pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', m.sx + (larghezzaMm - w) / 2, m.alto, w, h);
+            pdf.addImage(canvas.toDataURL('image/jpeg', qualita), 'JPEG', m.sx + (larghezzaMm - w) / 2, m.alto, w, h);
             return pdf;
         }
 
@@ -3608,7 +3614,7 @@ async function pdfCreaDaHtml(html, opz) {
             ctx.fillRect(0, 0, fetta.width, fetta.height);
             ctx.drawImage(canvas, 0, Math.round(inizio * k), canvas.width, fetta.height, 0, 0, canvas.width, fetta.height);
             if (pagina > 0) pdf.addPage();
-            pdf.addImage(fetta.toDataURL('image/jpeg', 0.92), 'JPEG', m.sx, m.alto, larghezzaMm, (fine - inizio) / pxPerMm);
+            pdf.addImage(fetta.toDataURL('image/jpeg', qualita), 'JPEG', m.sx, m.alto, larghezzaMm, (fine - inizio) / pxPerMm);
             inizio = fine;
             pagina++;
         }
@@ -3646,13 +3652,14 @@ async function ordCreaPdf(o, formato) {
         // Si taglia sotto una riga (mai a meta'), niente righe vuote, numero di pagina in basso.
         pdf = await pdfCreaDaHtml(ordHtmlStampa(o, 0), {
             margini: margini,
+            archivio: formato === 'base64',
             tagli: 'tr, .ordd-condizioni',
             numeriPagina: true,
             // v8.9.x: l'ultima pagina parte almeno dall'ultima riga dell'ordine (mai solo totali e firma)
             ultimoBlocco: '.ordd-righe > tbody:first-of-type > tr:not(.ordd-manuale-riga):not(.ordd-vuota)'
         });
     } else {
-        pdf = await pdfCreaDaHtml(ordHtmlStampa(o, ordRigheCheRiempiono(o)), { margini: margini, unaPagina: true });
+        pdf = await pdfCreaDaHtml(ordHtmlStampa(o, ordRigheCheRiempiono(o)), { margini: margini, unaPagina: true, archivio: formato === 'base64' });
     }
     if (formato === 'blob') return pdf.output('blob');
     return String(pdf.output('datauristring')).split(',')[1];
