@@ -415,6 +415,15 @@ function ordConsegnatoNonSaldato(o) {
     if (!(ordDaSaldareEuro(o) > 0)) return false;
     return !!o.consegnato_at || ordPezziOrdine(o).some(p => p.stato === 'CONSEGNATA');
 }
+// dic 2026: consegna parziale (alcune macchine consegnate, altre no)
+function ordBadgeParziale(o) {
+    if (o.annullato_at) return '';
+    const pz = ordPezziOrdine(o);
+    const cons = pz.filter(p => p.stato === 'CONSEGNATA').length;
+    return cons > 0 && cons < pz.length
+        ? ' <span class="ord-badge-parziale" title="Consegnate ' + cons + ' macchine su ' + pz.length + '">CONSEGNATO IN PARTE ' + cons + '/' + pz.length + '</span>'
+        : '';
+}
 function ordBadgeNonSaldato(o) {
     return ordConsegnatoNonSaldato(o)
         ? ' <span class="ord-badge-nonsaldato" title="Consegnato con scontrino e non ancora saldato">DA SALDARE ' + macEuro(ordDaSaldareEuro(o)) + '</span>'
@@ -480,14 +489,14 @@ function ordRenderElenco() {
                     (o.senza_installazione ? ' <span class="ord-badge-noinst" title="Senza servizio di installazione">NO INST.</span>' : '') + '</td>' +
                 '<td class="ord-col-articoli">' + macEsc(articoli) + '</td>' +
                 '<td class="ord-col-totale">' + macEuro(o.totale) + '</td>' +
-                '<td>' + ordBadgeStato(st) + ordBadgeNonSaldato(o) + '</td>' +
+                '<td>' + ordBadgeStato(st) + ordBadgeParziale(o) + ordBadgeNonSaldato(o) + '</td>' +
             '</tr>';
         schede +=
             '<div class="ord-card' + (st === 'ANNULLATO' ? ' ord-annullato' : '') + '" data-ordine="' + o.id + '">' +
                 '<div class="ord-card-top"><strong>N. ' + ordNumero(o) + '</strong><span>' + ordDataIt(o.data) + (o.operatore ? ' &middot; ' + macEsc(o.operatore) : '') + '</span></div>' +
                 '<div class="ord-card-cliente">' + macEsc(o.cliente) + (o.senza_installazione ? ' <span class="ord-badge-noinst">NO INST.</span>' : '') + '</div>' +
                 '<div class="ord-card-articoli">' + macEsc(articoli) + '</div>' +
-                '<div class="ord-card-bottom"><span>' + ordBadgeStato(st) + ordBadgeNonSaldato(o) + '</span><strong>' + macEuro(o.totale) + '</strong></div>' +
+                '<div class="ord-card-bottom"><span>' + ordBadgeStato(st) + ordBadgeParziale(o) + ordBadgeNonSaldato(o) + '</span><strong>' + macEuro(o.totale) + '</strong></div>' +
             '</div>';
     });
 
@@ -2557,7 +2566,9 @@ function ordApriDettaglio(id, senzaAggiornareEasy) {
             return '<div class="ord-det-riga">' +
                 '<div class="ord-det-riga-testa"><span>' + (r.quantita > 1 ? '<strong>' + r.quantita + ' x</strong> ' : '') + macEsc(r.descrizione) +
                     (r.montaggio && MAC_MONTAGGIO[r.montaggio] ? ' <span class="ord-tag-mont ord-tag-' + r.montaggio.toLowerCase() + '">' + MAC_MONTAGGIO[r.montaggio].testo + '</span>' : '') +
-                    (r.codice ? ' <small>' + macEsc(r.codice) + '</small>' : '') + '</span><strong>' + macEuro(r.prezzo_totale) + '</strong></div>' +
+                    (r.codice ? ' <small>' + macEsc(r.codice) + '</small>' : '') +
+                    (ordComponentiSetTesto(r, pezzi) ? '<br><small class="ord-det-comp">Comprende: ' + macEsc(ordComponentiSetTesto(r, pezzi)) + '</small>' : '') +
+                    '</span><strong>' + macEuro(r.prezzo_totale) + '</strong></div>' +
                 (r.disponibilita === 'LIBERA' ? '<div class="ord-det-libera">Riga libera (non tocca il magazzino)</div>'
                     : '<div class="ord-det-pezzi">' + (quadri || '<em>nessuna macchina collegata</em>') + '</div>') +
             '</div>';
@@ -2913,14 +2924,35 @@ async function ordAzione(azione) {
     const log = [];
     try {
         if (azione === 'consegna') {
-            const lista = pezzi.filter(p => p.stato === 'IN_CASA');
+            const inCasa = pezzi.filter(p => p.stato === 'IN_CASA');
             const nonPronte = pezzi.filter(p => p.stato === 'DA_ORDINARE' || p.stato === 'ORDINATA').length;
-            let msg = lista.length
-                ? 'Segnare ' + lista.length + ' macchin' + (lista.length === 1 ? 'a' : 'e') + ' come CONSEGNATE al cliente?'
+            let msg = inCasa.length
+                ? 'Segnare ' + inCasa.length + ' macchin' + (inCasa.length === 1 ? 'a' : 'e') + ' come CONSEGNATE al cliente?'
                 : 'Segnare l\'ordine come CONSEGNATO?';
             if (nonPronte) msg += '\n\nAttenzione: ' + nonPronte + ' macchine non sono ancora arrivate e restano in attesa.';
-            const dataScelta = await ordChiediDataConsegna(macEsc(msg).replace(/\n/g, '<br>'));
+            let testo = macEsc(msg).replace(/\n/g, '<br>');
+            // dic 2026: consegna parziale. Con piu' macchine in casa si sceglie quali consegnare adesso:
+            // quelle non spuntate restano in casa per il cliente e si consegnano dopo con lo stesso pulsante.
+            if (inCasa.length > 1) {
+                testo = (nonPronte ? macEsc('Attenzione: ' + nonPronte + ' macchine non sono ancora arrivate e restano in attesa.') + '<br><br>' : '') +
+                    '<strong>Quali consegni adesso?</strong> <small>(quelle non spuntate restano in casa per il cliente)</small>' +
+                    '<div class="ord-cons-scelta">' + inCasa.map(p => {
+                        const art = macArticolo(p.articolo_id);
+                        const riga = ordRigheOrdine(o).find(r => r.id === p.ordine_riga_id);
+                        const delSet = riga && riga.articolo_id && riga.articolo_id !== p.articolo_id ? ' <small>(' + macEsc(riga.descrizione) + ')</small>' : '';
+                        return '<label class="ord-cons-pezzo"><input type="checkbox" data-cons-pezzo="' + p.id + '" checked> ' +
+                            macEsc(art ? macNome(art) : 'Macchina') + delSet + (p.matricola ? ' <small>matr. ' + macEsc(p.matricola) + '</small>' : '') + '</label>';
+                    }).join('') + '</div>';
+            }
+            const dataScelta = await ordChiediDataConsegna(testo);
             if (!dataScelta) return;
+            let lista = inCasa;
+            if (inCasa.length > 1) {
+                const scelti = Array.from(document.querySelectorAll('#ord-consegna-testo input[data-cons-pezzo]:checked')).map(x => Number(x.dataset.consPezzo));
+                lista = inCasa.filter(p => scelti.indexOf(p.id) !== -1);
+                if (!lista.length) { await showCustomAlert('Non hai spuntato nessuna macchina: non &egrave; stato consegnato niente.', 'Consegna', '&#9888;&#65039;'); return; }
+            }
+            const tutteLeInCasa = lista.length === inCasa.length;
             const quando = ordTimestampConsegna(dataScelta);
             for (const p of lista) {
                 const { error } = await supabaseClient.from('macchine_pezzi').update({ stato: 'CONSEGNATA', data_consegna: quando, updated_at: adesso, updated_by: utente }).eq('id', p.id);
@@ -2928,7 +2960,7 @@ async function ordAzione(azione) {
                 log.push({ pezzo_id: p.id, articolo_id: p.articolo_id, tipo: 'ORDINE', stato_prima: 'IN_CASA', stato_dopo: 'CONSEGNATA',
                     cliente: p.cliente, matricola: p.matricola, netto: p.netto_carico, dettaglio: numeroTesto + ' - CONSEGNATA (' + ordDataIt(dataScelta) + ')' });
             }
-            if (!nonPronte) {
+            if (!nonPronte && tutteLeInCasa) {
                 const { error } = await supabaseClient.from('macchine_ordini').update({ consegnato_at: quando, updated_at: adesso, updated_by: utente }).eq('id', o.id);
                 if (error) throw error;
             }
@@ -3279,6 +3311,20 @@ function ordManualeTesto(righe) {
     return n > 1 ? 'Per tutte le macchine si consegna manuale uso e manutenzione.' : 'Si consegna completa di manuale uso e manutenzione.';
 }
 
+// dic 2026: per una riga SET, cosa si da' davvero al cliente: i componenti con quantita' e matricole
+// "1 x BGA 110 (matr. 123), 1 x AP 300 S, 1 x AL 301". Vuoto se la riga non e' un set.
+function ordComponentiSetTesto(r, pezzi) {
+    if (!r || !r.articolo_id || typeof macIsSet !== 'function' || !macIsSet(r.articolo_id)) return '';
+    const q = Number(r.quantita) || 1;
+    return macComponenti(r.articolo_id).map(c => {
+        const art = macArticolo(c.componente_id);
+        if (!art) return '';
+        const n = (Number(c.quantita) || 1) * q;
+        const matr = pezzi.filter(p => p.ordine_riga_id === r.id && p.articolo_id === c.componente_id && p.matricola).map(p => p.matricola);
+        return n + ' x ' + macNome(art) + (matr.length ? ' (matr. ' + matr.join(', ') + ')' : '');
+    }).filter(Boolean).join(', ');
+}
+
 function ordHtmlStampa(o, righeTotali) {
     // Stesso stile dei report (rpt-*): intestazione logo + titolo, sezioni con titolo verde, tabelle leggere
     const righe = ordRigheOrdine(o);
@@ -3305,9 +3351,11 @@ function ordHtmlStampa(o, righeTotali) {
     let tabella = righe.map((r, i) => {
         const matricole = pezzi.filter(p => p.ordine_riga_id === r.id && p.matricola).map(p => p.matricola);
         const magazzino = magazzini[i];
+        const comp = ordComponentiSetTesto(r, pezzi);   // dic 2026: componenti del set (con le loro matricole)
         return '<tr><td>' + macEsc(r.descrizione) +
                 (r.montaggio && MAC_MONTAGGIO[r.montaggio] ? '<div class="ordd-matr">' + MAC_MONTAGGIO[r.montaggio].testo + '</div>' : '') +
-                (matricole.length ? '<div class="ordd-matr">Matr. ' + matricole.map(macEsc).join(', ') + '</div>' : '') + '</td>' +
+                (comp ? '<div class="ordd-matr">Comprende: ' + macEsc(comp) + '</div>'
+                    : (matricole.length ? '<div class="ordd-matr">Matr. ' + matricole.map(macEsc).join(', ') + '</div>' : '')) + '</td>' +
             '<td>' + macEsc(r.codice || '') + '</td>' +
             '<td class="rpt-n">' + (r.quantita ? r.quantita : '') + '</td>' +
             '<td class="ordd-mag">' + magazzino + '</td>' +

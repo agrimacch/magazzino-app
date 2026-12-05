@@ -1489,3 +1489,15 @@ body.ord-pad-aperto { overflow: hidden; }
     white-space: nowrap;
     vertical-align: middle;
 }
+
+/* dic 2026: consegna parziale */
+.ord-badge-parziale {
+    display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 6px;
+    background: #eef4fb; border: 1px solid #9fbbe0; color: #1e4f8a;
+    font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: middle;
+}
+.ord-cons-scelta { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ord-cons-pezzo { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; cursor: pointer; font-weight: 600; }
+.ord-cons-pezzo input { width: 18px; height: 18px; margin: 0; flex: 0 0 auto; }
+.ord-cons-pezzo small { font-weight: 400; color: #6b7280; }
+.ord-det-comp { color: #4b5563; }

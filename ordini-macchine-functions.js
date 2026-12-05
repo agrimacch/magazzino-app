@@ -554,9 +554,8 @@ function omHtmlOf(lista) {
         const conCliente = g.pezzi.filter(p => p.cliente);
         const libere = attesa.filter(p => !p.cliente).length;
         const tutto = arrivate.length === g.pezzi.length;
-        // dic 2026: riga tutta in sconto merce e arrivata = quadratino verde con il buco bianco
-        const tuttaSconto = g.pezzi.length > 0 && g.pezzi.every(p => p.sconto_merce);
-        const quadro = tutto ? (tuttaSconto ? '<span class="mac-quadro st-incasa mac-q-sconto" title="Arrivata in sconto merce"></span>' : '<span class="mac-quadro om-quadro-ok">&#10003;</span>')
+        // dic 2026: il quadratino con il buco bianco per lo sconto merce e' stato tolto (resta la scritta e il testo al passaggio del mouse)
+        const quadro = tutto ? '<span class="mac-quadro om-quadro-ok">&#10003;</span>'
             : '<span class="mac-quadro st-ordinata"></span>';
         html += '<button type="button" class="om-riga om-riga-of" data-om-riga="' + o.id + '|' + (a ? a.id : 0) + '">' +
             '<span class="om-riga-check">' + quadro + '</span>' +
@@ -728,7 +727,7 @@ let omOfScontoSel = {};
 function omOfScontoPezziHtml(pezzi) {
     if (!pezzi.length) return '';
     return '<div class="om-of-sc-pezzi">' + pezzi.map(p =>
-        '<label class="om-of-sconto' + (omOfScontoSel[p.id] ? ' om-of-sc-on' : '') + '" title="Il fornitore la d&agrave; gratis: arriva con netto 0 e nel quaderno ha il quadratino con il buco bianco">' +
+        '<label class="om-of-sconto' + (omOfScontoSel[p.id] ? ' om-of-sc-on' : '') + '" title="Il fornitore la d&agrave; gratis: arriva con netto 0 (nel quaderno lo dice passando il mouse sulla macchina)">' +
             '<input type="checkbox" data-om-of-sc-pezzo="' + p.id + '"' + (omOfScontoSel[p.id] ? ' checked' : '') + '> sconto merce' +
             (pezzi.length > 1 || p.cliente ? ' <small>&middot; ' + omClienteTesto([p]).replace(/^1x /, '') + '</small>' : '') +
         '</label>').join('') + '</div>';
@@ -848,7 +847,7 @@ function omRenderOfRighe() {
             '<input type="number" class="mac-set-qta" min="1" max="' + MAC_MAX_QTA + '" value="' + r.n + '" data-om-of-qta="' + i + '" inputmode="numeric">' +
             '<span class="mac-set-riga-nome">' + macNomeHtml(r.art) + (macIsSet(r.art.id) ? ' <small>(set: ' + macEsc(macDescrizioneComponenti(r.art.id)) + ')</small>' : '') + '</span>' +
             // dic 2026: sconto merce (arriva gratis, netto 0)
-            '<label class="om-of-sconto" title="Il fornitore la d&agrave; gratis: arriva con netto 0 e nel quaderno ha il quadratino con il buco bianco">' +
+            '<label class="om-of-sconto" title="Il fornitore la d&agrave; gratis: arriva con netto 0 (nel quaderno lo dice passando il mouse sulla macchina)">' +
                 '<input type="checkbox" data-om-of-sconto="' + i + '"' + (r.sconto ? ' checked' : '') + '> sconto merce</label>' +
             '<button type="button" class="mac-set-togli" data-om-of-togli="' + i + '" title="Togli">&times;</button>' +
         '</div>'

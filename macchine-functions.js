@@ -1189,7 +1189,7 @@ function macSlotHtml(p) {
         p.sconto_merce ? 'IN SCONTO MERCE (arrivata gratis, netto 0)' : ''
     ].filter(Boolean).join('\n');
     return '<button type="button" class="mac-slot" data-pezzo="' + p.id + '" title="' + macEsc(titolo) + '">' +
-        '<span class="mac-quadro ' + (espo ? 'st-esposizione' : st.classe) + (p.sconto_merce && !espo ? ' mac-q-sconto' : '') + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
+        '<span class="mac-quadro ' + (espo ? 'st-esposizione' : st.classe) + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
         '<span class="mac-nome' + (disponibile || inArrivoLibera || daOrdinareMagazzino ? ' mac-nome-libera' : '') + (espo ? ' mac-nome-espo' : '') + '">' +
             (espo ? macEsc(macEspNomeBreve(p)) : disponibile ? 'disponibile' : inArrivoLibera ? 'in arrivo' : daOrdinareMagazzino ? 'da ordinare' : macEsc(p.cliente || '')) +
             (p.set_id ? '<span class="mac-tag-set">SET</span>' : '') +
