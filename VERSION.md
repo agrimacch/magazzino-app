@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.0.8 - 2026-12-05 (PRODUZIONE)
+pdf più leggero
+
 ## v9.0.7 - 2026-12-05 (PRODUZIONE)
 ok ordini non saldati
 
