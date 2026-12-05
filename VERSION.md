@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.0.7 - 2026-12-05 (PRODUZIONE)
+ok ordini non saldati
+
 ## v9.0.6 - 2026-12-04 (PRODUZIONE)
 sist sconto merce
 
