@@ -1371,9 +1371,12 @@
 .ord-cli-tag-prove { color: #1e40af; background: #dbeafe; }
 .ord-cli-righe { display: grid; grid-template-columns: 1fr; gap: 3px; font-size: 13px; }
 @media (min-width: 700px) { .ord-cli-righe { grid-template-columns: 1fr 1fr; gap: 3px 16px; } }
-.ord-cli-riga { display: flex; gap: 8px; min-width: 0; }
-.ord-cli-riga span { color: var(--gray); white-space: nowrap; min-width: 110px; }
-.ord-cli-riga strong { font-weight: 600; overflow-wrap: anywhere; }
+/* dic 2026: solo l'etichetta (figlio diretto) ha la larghezza fissa. Prima la regola valeva anche per l'iconcina
+   dentro l'etichetta (span.agd-i di icone.js): l'etichetta usciva dal suo spazio e finiva sotto il valore (iPad). */
+.ord-cli-riga { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ord-cli-riga > span { flex: 0 0 auto; color: var(--gray); white-space: nowrap; min-width: 110px; }
+.ord-cli-riga > span .agd-i { min-width: 0; }
+.ord-cli-riga > strong { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .ord-cli-manca { grid-column: 1 / -1; color: #92400e; font-size: 12px; }
 .ord-cli-pulsanti { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ord-cli-campi { border: 2px dashed var(--green-light, #dfe9d6); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
