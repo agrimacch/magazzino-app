@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.1.0 - 2026-12-05 (PRODUZIONE)
+sistemato grafiche
+
 ## v9.0.9 - 2026-12-05 (PRODUZIONE)
 ok consegna parziale
 
