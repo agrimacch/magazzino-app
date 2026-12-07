@@ -62,6 +62,9 @@ let mzRichieste = [];                // richieste di intervento (ultimi 6 mesi) 
 let mzRichInterventi = {};           // richiesta_id -> [{ data, tecnico }] dal planning
 let mzRichCaricate = false;
 let mzRapCerca = '';
+// dic 2026: cliente EASY, Scontrino/Fattura e pagamento del rapportino (supabase/rapportini-pagamento.sql)
+let mzRapPagPronto = null;           // colonne presenti su Supabase? (null = non ancora controllato)
+let mzRapSoloDaSaldare = false;      // elenco: solo i rapportini con scontrino non saldati
 const mzDriveInCorso = {};
 const mzDriveErrore = {};
 
@@ -201,6 +204,44 @@ async function mzCarica() {
     mzRapportini = rap.data || [];
     mzTecnici = (t && !t.error && t.data ? t.data : []).filter(x => x.attivo !== false);
     mzCaricato = true;
+    await mzRapControllaColonne();
+    mzRapCollegaClientiCreati();   // in sottofondo
+}
+
+// dic 2026: ci sono le colonne del pagamento? (script supabase/rapportini-pagamento.sql)
+async function mzRapControllaColonne() {
+    if (mzRapportini.length) { mzRapPagPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'pagato'); return; }
+    if (mzRapPagPronto !== null) return;
+    try {
+        const { error } = await supabaseClient.from('mezzi_rapportini').select('id, pagato, easy_anagrafica_id').limit(1);
+        mzRapPagPronto = !error;
+    } catch (e) { mzRapPagPronto = false; }
+}
+
+// Rapportini con la richiesta "nuovo cliente in EASY": quando EASY l'ha creato si collegano da soli
+async function mzRapCollegaClientiCreati() {
+    if (!mzRapPagPronto) return;
+    const attesa = mzRapportini.filter(x => x.easy_richiesta_id && !x.easy_anagrafica_id);
+    if (!attesa.length) return;
+    try {
+        const { data, error } = await supabaseClient.from('easy_coda').select('id, idanagrafiche')
+            .in('id', attesa.map(x => x.easy_richiesta_id)).not('idanagrafiche', 'is', null);
+        if (error || !data) return;
+        for (const c of data) {
+            for (const x of attesa.filter(y => y.easy_richiesta_id === c.id)) {
+                const { error: e2 } = await supabaseClient.from('mezzi_rapportini').update({ easy_anagrafica_id: c.idanagrafiche }).eq('id', x.id);
+                if (!e2) x.easy_anagrafica_id = c.idanagrafiche;
+            }
+        }
+    } catch (e) { console.log('Clienti EASY dei rapportini non collegati:', e && e.message ? e.message : e); }
+}
+
+// Scontrino non saldato (conta nel report del sabato "rapportini non saldati")
+function mzRapDaSaldareEuro(x) {
+    return mzCent((Number(x.totale) || 0) - (Number(x.acconto) || 0));
+}
+function mzRapNonSaldato(x) {
+    return !!(x && x.documento === 'SCONTRINO' && !x.pagato && mzRapDaSaldareEuro(x) > 0);
 }
 
 async function openMagazzinoMezzi() {
@@ -895,6 +936,8 @@ function mzHtmlRapportini() {
             '<input type="search" class="mz-cerca-piccola" placeholder="Cerca numero, cliente, modello, matricola, tecnico..." value="' + mzEsc(mzRapCerca) + '" oninput="mzRapCerca = this.value; mzRenderElencoRapportini()">' +
             '<select class="mz-rap-anno" onchange="mzRapAnno = this.value; mzRenderElencoRapportini()"><option value="TUTTI">Tutti gli anni</option>' +
                 anni.map(a => '<option' + (String(a) === String(mzRapAnno) ? ' selected' : '') + '>' + a + '</option>').join('') + '</select>' +
+            (mzRapPagPronto ? '<label class="mz-rap-solo"><input type="checkbox"' + (mzRapSoloDaSaldare ? ' checked' : '') +
+                ' onchange="mzRapSoloDaSaldare = this.checked; mzRenderElencoRapportini()"> Solo da saldare <small>(scontrino)</small></label>' : '') +
             (mzPuoGestire() ? '<button type="button" class="btn-back" id="mz-prova-drive" onclick="mzProvaDrive()">&#128452;&#65039; Prova server</button>' : '') +
         '</div><p id="mz-rap-conta" class="mz-conta"></p><div class="mz-tab-scroll mz-rap-scroll"><table class="mz-tab mz-rap-tab" id="mz-rap-tab"></table></div>';
 }
@@ -905,6 +948,7 @@ function mzRenderElencoRapportini() {
     const parole = String(mzRapCerca || '').split(/\s+/).map(mzNorm).filter(Boolean);
     const lista = mzRapportini.filter(x => {
         if (mzRapAnno !== 'TUTTI' && String(x.anno) !== String(mzRapAnno)) return false;
+        if (mzRapSoloDaSaldare && !mzRapNonSaldato(x)) return false;
         if (parole.length) {
             const t = mzNorm([mzNumeroRap(x), x.numero, x.cliente, x.telefono, x.indirizzo, x.modello, x.matricola, x.tecnico, x.lavori].join(' '));
             if (!parole.every(p => t.indexOf(p) !== -1)) return false;
@@ -916,7 +960,9 @@ function mzRenderElencoRapportini() {
     if (!lista.length) { tab.innerHTML = '<tbody><tr><td class="mz-vuoto">Nessun rapportino.</td></tr></tbody>'; return; }
     tab.innerHTML = '<thead><tr><th class="mz-rap-num">N.</th><th>Data</th><th>Cliente</th><th>Macchina</th><th>Tecnico</th><th class="mz-n">Totale</th><th>PDF</th></tr></thead><tbody>' +
         lista.map(x => '<tr onclick="mzApriRapportino(' + x.id + ')">' +
-            '<td class="mz-rap-num"><strong>' + mzNumeroRap(x) + '</strong></td><td class="mz-rap-data">' + mzDataIt(x.data) + '</td><td class="mz-rap-cli">' + mzEsc(x.cliente) + '</td>' +
+            '<td class="mz-rap-num"><strong>' + mzNumeroRap(x) + '</strong></td><td class="mz-rap-data">' + mzDataIt(x.data) + '</td><td class="mz-rap-cli">' + mzEsc(x.cliente) +
+                (mzRapNonSaldato(x) ? ' <span class="mz-badge-dasaldare" title="Scontrino non saldato">DA SALDARE ' + mzEuro(mzRapDaSaldareEuro(x)) + '</span>' : '') +
+                (x.pagato ? ' <span class="mz-badge-pagato">PAGATO</span>' : '') + '</td>' +
             '<td class="mz-rap-mac">' + mzEsc([x.modello, x.matricola ? 'MATR. ' + x.matricola : ''].filter(Boolean).join(' - ')) + '</td>' +
             '<td class="mz-rap-tec">' + mzEsc(x.tecnico || '') + '</td><td class="mz-n mz-rap-tot"><strong>' + mzEuro(x.totale) + '</strong></td>' +
             '<td class="mz-rap-drive">' + (mzDriveInCorso[x.id] ? '&#8987;' : (x.drive_url ? '&#128452;&#65039;' : (mzDriveErrore[x.id] ? '&#10060;' : ''))) + '</td></tr>').join('') + '</tbody>';
@@ -937,6 +983,8 @@ function mzApriNuovoRapportino() {
         ore: 0, tariffa_oraria: MZ_TARIFFA_ORA, iva: MZ_IVA, uscita: 0, note: '', tecnico: mio ? mio.nome : '',
         furgone_id: b.furgone_id || mzFurgoneCorrente(),
         righe: (b.righe || []).map(x => Object.assign({}, x)),
+        easy_anagrafica_id: null, easy_richiesta_id: null, documento: null, metodo_pagamento: '',
+        acconto: 0, acconto_data: null, pagato: false, pagato_data: null,
         daBozza: true
     };
     mzRapRigheOrig = [];
@@ -981,6 +1029,11 @@ function mzRapMostra() {
             '<div><label for="mz-r-tecnico">Tecnico <small>(solo per noi: non va sul PDF)</small></label><select id="mz-r-tecnico" onchange="mzRichAggiornaSeVuoto()"><option value="">- scegli -</option>' +
                 tecnici.map(n => '<option' + (n === x.tecnico ? ' selected' : '') + '>' + mzEsc(n) + '</option>').join('') + '</select></div>' +
         '</div>' +
+        (mzRapPagPronto
+            ? '<label for="mz-r-easy-cerca">&#128269; Cliente da EASY</label>' +
+              '<input type="search" id="mz-r-easy-cerca" autocomplete="off" placeholder="Cerca in EASY: nome, C.F., P.IVA, telefono...">' +
+              '<div id="mz-r-easy" class="mz-easy"></div>'
+            : '') +
         '<label for="mz-r-cliente">Cliente *</label><input type="text" id="mz-r-cliente" autocomplete="off" value="' + mzEsc(x.cliente || '') + '">' +
         '<div class="mz-due">' +
             '<div><label for="mz-r-telefono">Telefono</label><input type="tel" id="mz-r-telefono" autocomplete="off" value="' + mzEsc(x.telefono || '') + '"></div>' +
@@ -1009,12 +1062,14 @@ function mzRapMostra() {
         '<p class="mz-aiuto" id="mz-r-ore-testo"></p>' +
         '<p class="mz-aiuto" id="mz-r-uscita-nota"></p>' +
         '<label for="mz-r-note">Note</label><textarea id="mz-r-note" rows="2">' + mzEsc(x.note || '') + '</textarea>' +
-        '<div id="mz-r-totali" class="mz-totali"></div>';
+        '<div id="mz-r-totali" class="mz-totali"></div>' +
+        (mzRapPagPronto ? mzRapHtmlPagamento(x) : '');
     document.getElementById('mz-rap-elimina').classList.toggle('hidden', nuovo || !mzPuoGestire());
     document.getElementById('mz-rap-pdf').classList.toggle('hidden', nuovo);
     document.getElementById('mz-rap-modal').classList.remove('hidden');
     mzRapRenderRighe();
     mzRapUscitaAuto(false);
+    if (mzRapPagPronto) mzRapPagamentoAvvia();
     // richieste di intervento: si caricano in sottofondo; a rapportino nuovo e vuoto propongo quelle di oggi
     mzRichCarica().then(() => {
         if (!mzRap) return;
@@ -1030,11 +1085,15 @@ async function mzRichCarica(forza) {
     try {
         const da = new Date(); da.setDate(da.getDate() - 180);
         const daIso = da.getFullYear() + '-' + mzPad(da.getMonth() + 1) + '-' + mzPad(da.getDate());
-        const [r, i] = await Promise.all([
-            supabaseClient.from('richieste_robot').select('id, data, cliente, indirizzo, paese, telefono, note, tipo, esito, ordine_id')
-                .gte('data', daIso).order('data', { ascending: false }).limit(1000),
+        // dic 2026: anche il cliente EASY della richiesta (se le colonne non ci sono, si legge senza)
+        const leggi = (campi) => supabaseClient.from('richieste_robot').select(campi)
+            .gte('data', daIso).order('data', { ascending: false }).limit(1000);
+        const base = 'id, data, cliente, indirizzo, paese, telefono, note, tipo, esito, ordine_id';
+        const [r0, i] = await Promise.all([
+            leggi(base + ', easy_anagrafica_id, easy_richiesta_id'),
             supabaseClient.from('interventi').select('richiesta_id, data, tecnico_id').not('richiesta_id', 'is', null).gte('data', daIso).limit(5000)
         ]);
+        const r = r0.error ? await leggi(base) : r0;
         if (r.error) throw r.error;
         mzRichieste = r.data || [];
         mzRichInterventi = {};
@@ -1127,6 +1186,13 @@ async function mzRichScegli(id) {
     const imposta = (campo, valore) => { const el = document.getElementById(campo); if (el && valore) el.value = valore; };
     mzRap.richiesta_id = id;
     imposta('mz-r-cliente', r.cliente);
+    // dic 2026: il cliente EASY della richiesta (o la sua richiesta di creazione)
+    if (mzRapPagPronto && (r.easy_anagrafica_id || r.easy_richiesta_id)) {
+        mzRap.easy_anagrafica_id = r.easy_anagrafica_id || null;
+        mzRap.easy_richiesta_id = r.easy_anagrafica_id ? null : (r.easy_richiesta_id || null);
+        mzRapEasyBadge();
+        if (r.easy_anagrafica_id) mzRapPagamentoDaEasy(r.easy_anagrafica_id);
+    }
     imposta('mz-r-telefono', r.telefono);
     const indirizzo = [r.indirizzo, r.paese].filter(Boolean).join(', ');
     imposta('mz-r-indirizzo', indirizzo);
@@ -1372,6 +1438,8 @@ async function mzSalvaRapportino() {
         tariffa_oraria: x.tariffa_oraria === undefined ? MZ_TARIFFA_ORA : x.tariffa_oraria,
         iva: x.iva === undefined ? MZ_IVA : x.iva
     };
+    const pag = mzRapPagPronto ? mzRapLeggiPagamento() : null;
+    if (pag) Object.assign(v, pag.valori);
     const righe = x.righe.map((r, i) => ({
         posizione: i + 1,
         ricambio_id: r.ricambio_id || null,
@@ -1384,6 +1452,7 @@ async function mzSalvaRapportino() {
     }));
     const errori = [];
     if (!v.cliente) errori.push('Scrivi il <strong>cliente</strong>');
+    if (pag) pag.errori.forEach(e => errori.push(e));
     if (!v.lavori) errori.push('Scrivi i <strong>lavori eseguiti</strong>');
     if (v.data > mzOggi()) errori.push('La data &egrave; nel futuro');
     righe.forEach((r, i) => { if (!r.descrizione) errori.push('Ricambio ' + (i + 1) + ': manca la descrizione'); });
@@ -1402,6 +1471,7 @@ async function mzSalvaRapportino() {
     });
     if (errori.length) { await showCustomAlert(errori.join('<br>'), 'Controlla il rapportino', '&#9888;&#65039;'); return; }
     v.totale = mzCalcolaTotali(righe, v.ore, v.uscita, v.tariffa_oraria, v.iva).totale;
+    if (pag && v.acconto > v.totale + 0.001) { await showCustomAlert('L&#39;acconto (' + mzEuro(v.acconto) + ') &egrave; pi&ugrave; alto del totale (' + mzEuro(v.totale) + ').', 'Controlla il rapportino', '&#9888;&#65039;'); return; }
     v.updated_at = new Date().toISOString();
     v.updated_by = mzEmail();
 
@@ -1486,6 +1556,217 @@ function mzHtmlTestaPdf(titolo, sotto) {
     '</tr></table>';
 }
 
+// ========== dic 2026: CLIENTE EASY E PAGAMENTO DEL RAPPORTINO ==========
+// Cliente: sempre da EASY (ricerca, oppure dalla richiesta di intervento, oppure "Nuovo cliente" che lo crea in EASY).
+// Pagamento: Scontrino / Fattura, metodo dall'elenco dei pagamenti di EASY (proposto quello del cliente),
+// acconto con la data, pagato con la data. Lo puo' segnare anche il tecnico. I contanti dei rapportini NON
+// entrano nel passaggio dei contanti delle macchine. Nel report del sabato contano solo gli scontrini.
+
+function mzRapHtmlPagamento(x) {
+    const doc = (d, nome) => '<label class="mz-doc"><input type="checkbox" data-mz-doc="' + d + '"' + (x.documento === d ? ' checked' : '') + '> ' + nome + '</label>';
+    return '<div class="mz-sezione-form">&#128179; Pagamento</div>' +
+        '<div class="mz-pag">' +
+            '<div class="mz-pag-doc"><span>Documento *</span>' + doc('SCONTRINO', 'Scontrino') + doc('FATTURA', 'Fattura') + '</div>' +
+            '<label for="mz-r-metodo">Metodo di pagamento <small>(elenco di EASY)</small></label>' +
+            '<select id="mz-r-metodo"></select>' +
+            '<p class="mz-aiuto" id="mz-r-metodo-nota"></p>' +
+            '<div class="mz-due">' +
+                '<div><label for="mz-r-acconto">Acconto &euro;</label><input type="text" id="mz-r-acconto" inputmode="decimal" autocomplete="off" value="' + (Number(x.acconto) > 0 ? mzEsc(mzNumForm(x.acconto)) : '') + '" oninput="mzRapPagRiepilogo()"></div>' +
+                '<div><label for="mz-r-acconto-data">Data acconto</label><input type="date" id="mz-r-acconto-data" value="' + mzEsc(x.acconto_data || '') + '"></div>' +
+            '</div>' +
+            '<label class="mz-pagato"><input type="checkbox" id="mz-r-pagato"' + (x.pagato ? ' checked' : '') + ' onchange="mzRapPagRiepilogo()"> <strong>PAGATO</strong> (saldato tutto)</label>' +
+            '<div id="mz-r-pagato-box" class="mz-due' + (x.pagato ? '' : ' hidden') + '">' +
+                '<div><label for="mz-r-pagato-data">Pagato il</label><input type="date" id="mz-r-pagato-data" value="' + mzEsc(x.pagato_data || mzOggi()) + '"></div>' +
+                '<div></div>' +
+            '</div>' +
+            '<div id="mz-r-pag-riep" class="mz-pag-riep"></div>' +
+        '</div>';
+}
+
+function mzRapPagamentoAvvia() {
+    const x = mzRap;
+    // Documento: uno solo dei due
+    document.querySelectorAll('#mz-rap-corpo input[data-mz-doc]').forEach(el => {
+        el.addEventListener('change', () => {
+            if (el.checked) document.querySelectorAll('#mz-rap-corpo input[data-mz-doc]').forEach(o => { if (o !== el) o.checked = false; });
+        });
+    });
+    // Metodo: elenco dei pagamenti di EASY (funzioni degli ordini clienti); senza elenco quello fisso
+    const sel = document.getElementById('mz-r-metodo');
+    const riempi = () => {
+        if (!sel) return;
+        const attuale = sel.value || x.metodo_pagamento || '';
+        sel.innerHTML = typeof ordMetodiOpzioni === 'function' ? ordMetodiOpzioni(attuale, '- scegli -') : '<option value="">- scegli -</option>';
+        sel.value = attuale;
+    };
+    riempi();
+    if (typeof ordPagEasyCarica === 'function') ordPagEasyCarica().then(riempi);
+    // Cliente EASY: ricerca e "Nuovo cliente"
+    if (typeof anaCollega === 'function' && document.getElementById('mz-r-easy-cerca')) {
+        anaCollega({
+            input: 'mz-r-easy-cerca',
+            onScelta: mzRapEasyScegli,
+            azioni: (testo) => [
+                { html: '&#10133; <strong>Nuovo cliente</strong>' + (testo ? ' &quot;' + mzEsc(testo.toUpperCase()) + '&quot;' : '') + ' <small>(lo crea in EASY)</small>', onClick: mzRapEasyNuovo }
+            ]
+        });
+    }
+    mzRapEasyBadge();
+    mzRapPagRiepilogo();
+    const tot = document.getElementById('mz-r-totali');
+    if (tot) new MutationObserver(mzRapPagRiepilogo).observe(tot, { childList: true });
+}
+
+function mzRapEasyBadge() {
+    const el = document.getElementById('mz-r-easy');
+    const nome = document.getElementById('mz-r-cliente');
+    if (!el || !mzRap) return;
+    const x = mzRap;
+    let html;
+    if (x.easy_anagrafica_id) {
+        html = '&#10004;&#65039; Cliente EASY n. <strong>' + x.easy_anagrafica_id + '</strong> <button type="button" class="btn-back mz-btn-piccolo" onclick="mzRapEasyScollega()">Cambia cliente</button>';
+    } else if (x.easy_richiesta_id) {
+        html = '&#8987; Nuovo cliente: richiesta n. <strong>' + x.easy_richiesta_id + '</strong> mandata a EASY (si collega da solo quando &egrave; creato) ' +
+            '<button type="button" class="btn-back mz-btn-piccolo" onclick="mzRapEasyScollega()">Cambia cliente</button>';
+    } else {
+        html = '<span class="mz-easy-no">Non collegato a EASY</span>: cerca il cliente qui sopra, oppure scegli la richiesta di intervento.';
+    }
+    el.innerHTML = html;
+    el.classList.toggle('mz-easy-ok', !!(x.easy_anagrafica_id || x.easy_richiesta_id));
+    if (nome) {
+        const blocca = !!(x.easy_anagrafica_id || x.easy_richiesta_id);
+        nome.readOnly = blocca;
+        nome.classList.toggle('mz-bloccato', blocca);
+    }
+}
+
+function mzRapEasyScegli(c) {
+    if (!mzRap) return;
+    const imposta = (campo, valore) => { const el = document.getElementById(campo); if (el && valore) el.value = valore; };
+    mzRap.easy_anagrafica_id = c.id;
+    mzRap.easy_richiesta_id = null;
+    document.getElementById('mz-r-cliente').value = mzTesto(anaNome(c));
+    imposta('mz-r-telefono', anaTelefono(c));
+    imposta('mz-r-indirizzo', anaIndirizzo(c));
+    const cerca = document.getElementById('mz-r-easy-cerca');
+    if (cerca) cerca.value = '';
+    mzRapUscitaAuto(true, c.citta || '');
+    mzRapMetodoDaCliente(c.pagamento);
+    mzRapEasyBadge();
+}
+
+function mzRapEasyScollega() {
+    if (!mzRap) return;
+    mzRap.easy_anagrafica_id = null;
+    mzRap.easy_richiesta_id = null;
+    mzRapEasyBadge();
+    const cerca = document.getElementById('mz-r-easy-cerca');
+    if (cerca) cerca.focus();
+}
+
+function mzRapEasyNuovo(testo) {
+    if (typeof anaNuovoClienteEasy !== 'function' || !mzRap) return;
+    const v = id => (document.getElementById(id) || {}).value || '';
+    const tel = v('mz-r-telefono').split(/\s+-\s+|\s*\/\s*/);
+    const ind = typeof ordSpezzaIndirizzo === 'function' ? ordSpezzaIndirizzo(v('mz-r-indirizzo')) : { via: v('mz-r-indirizzo'), cap: '', citta: '', provincia: '' };
+    anaNuovoClienteEasy({
+        valori: {
+            ragione_sociale: testo || v('mz-r-cliente'), via: ind.via, cap: ind.cap, citta: ind.citta, provincia: ind.provincia,
+            codice_fiscale: '', partita_iva: '', telefono1: tel[0] || '', telefono2: tel[1] || '', email: '', pec: ''
+        },
+        onCreato: (riga, dati) => {
+            if (!mzRap) return;
+            document.getElementById('mz-r-cliente').value = mzTesto(dati.ragione_sociale || '');
+            document.getElementById('mz-r-telefono').value = [dati.telefono1, dati.telefono2].filter(Boolean).join(' - ');
+            const ind2 = typeof anaIndirizzo === 'function' ? anaIndirizzo({ via: dati.indirizzo, cap: dati.cap, citta: dati.citta, provincia: dati.provincia }) : '';
+            if (ind2) document.getElementById('mz-r-indirizzo').value = ind2;
+            const cerca = document.getElementById('mz-r-easy-cerca');
+            if (cerca) cerca.value = '';
+            mzRap.easy_anagrafica_id = null;
+            mzRap.easy_richiesta_id = riga.id;
+            mzRapMetodoDaCliente(dati.pagamento);
+            mzRapEasyBadge();
+        },
+        onUsa: mzRapEasyScegli
+    });
+}
+
+// Pagamento del cliente EASY: proposto solo se il metodo e' ancora vuoto
+function mzRapMetodoDaCliente(pagamento) {
+    const sel = document.getElementById('mz-r-metodo');
+    const nota = document.getElementById('mz-r-metodo-nota');
+    const p = String(pagamento || '').trim();
+    if (!sel || !p) return;
+    if (!sel.value) {
+        if (!Array.from(sel.options).some(o => o.value === p)) sel.insertAdjacentHTML('beforeend', '<option value="' + mzEsc(p) + '">' + mzEsc(p) + '</option>');
+        sel.value = p;
+    }
+    if (nota) nota.innerHTML = 'Pagamento del cliente in EASY: <strong>' + mzEsc(p) + '</strong>' + (sel.value !== p ? ' (qui ne hai scelto un altro: vale solo per questo rapportino)' : '');
+}
+
+async function mzRapPagamentoDaEasy(id) {
+    try {
+        const { data } = await supabaseClient.from('easy_anagrafiche').select('id, pagamento:dati->>pagamento').eq('id', id).maybeSingle();
+        if (data) mzRapMetodoDaCliente(data.pagamento);
+    } catch (e) { /* niente */ }
+}
+
+function mzRapPagRiepilogo() {
+    const box = document.getElementById('mz-r-pag-riep');
+    if (!box || !mzRap) return;
+    const pagato = !!(document.getElementById('mz-r-pagato') || {}).checked;
+    const pb = document.getElementById('mz-r-pagato-box');
+    if (pb) pb.classList.toggle('hidden', !pagato);
+    const t = mzCalcolaTotali(mzRap.righe, mzRapLeggiOre(), mzNum(document.getElementById('mz-r-uscita').value) || 0, mzRap.tariffa_oraria, mzRap.iva).totale;
+    const acc = mzCent(mzNum((document.getElementById('mz-r-acconto') || {}).value) || 0);
+    box.innerHTML = pagato ? '&#9989; Pagato: ' + mzEuro(t)
+        : (acc > 0 ? 'Acconto ' + mzEuro(acc) + ' &middot; ' : '') + '<strong>Da saldare ' + mzEuro(mzCent(t - acc)) + '</strong>';
+    box.classList.toggle('mz-pag-ok', pagato);
+}
+
+// Valori del pagamento da salvare + errori
+function mzRapLeggiPagamento() {
+    const x = mzRap;
+    const doc = document.querySelector('#mz-rap-corpo input[data-mz-doc]:checked');
+    const pagato = !!(document.getElementById('mz-r-pagato') || {}).checked;
+    const acconto = mzCent(mzNum((document.getElementById('mz-r-acconto') || {}).value) || 0);
+    let accontoData = (document.getElementById('mz-r-acconto-data') || {}).value || null;
+    if (acconto > 0 && !accontoData) accontoData = mzOggi();
+    const valori = {
+        easy_anagrafica_id: x.easy_anagrafica_id || null,
+        easy_richiesta_id: x.easy_anagrafica_id ? null : (x.easy_richiesta_id || null),
+        documento: doc ? doc.dataset.mzDoc : null,
+        metodo_pagamento: (document.getElementById('mz-r-metodo') || {}).value || null,
+        acconto: acconto,
+        acconto_data: acconto > 0 ? accontoData : null,
+        pagato: pagato,
+        pagato_data: pagato ? ((document.getElementById('mz-r-pagato-data') || {}).value || mzOggi()) : null
+    };
+    if (pagato && !x.pagato) valori.pagato_da = mzEmail();
+    if (!pagato) valori.pagato_da = null;
+    const errori = [];
+    // il cliente arriva sempre da EASY (i rapportini vecchi non collegati si possono comunque correggere)
+    if (!x.id && !valori.easy_anagrafica_id && !valori.easy_richiesta_id) {
+        errori.push('Il cliente deve essere di <strong>EASY</strong>: cercalo in <strong>Cliente da EASY</strong>, prendilo da una richiesta di intervento oppure scegli <strong>&#10133; Nuovo cliente</strong> per crearlo');
+    }
+    if (!valori.documento) errori.push('Scegli il documento: <strong>Scontrino</strong> oppure <strong>Fattura</strong>');
+    if ((pagato || acconto > 0) && !valori.metodo_pagamento) errori.push('Scegli il <strong>metodo di pagamento</strong>');
+    if (acconto < 0) errori.push('L&#39;acconto non pu&ograve; essere negativo');
+    if (valori.pagato_data && valori.pagato_data > mzOggi()) errori.push('La data del pagamento &egrave; nel futuro');
+    return { valori, errori };
+}
+
+function mzRapPdfPagamento(x) {
+    if (!x.documento && !x.metodo_pagamento && !x.pagato) return '';
+    const doc = x.documento === 'SCONTRINO' ? 'Scontrino' : x.documento === 'FATTURA' ? 'Fattura' : '';
+    const timbro = typeof ORD_TIMBRO_PAGATO !== 'undefined' ? '<img src="' + ORD_TIMBRO_PAGATO + '" alt="PAGATO" class="mzr-timbro">' : '';
+    return '<table class="mzr-dati mzr-pag"><colgroup><col style="width:14%"><col style="width:38%"><col style="width:12%"><col style="width:36%"></colgroup>' +
+        '<tr><td class="mzr-et">Pagamento</td><td class="mzr-val">' + mzEsc(x.metodo_pagamento || '') + '</td>' +
+        '<td class="mzr-et">Documento</td><td class="mzr-val">' + doc + '</td></tr>' +
+        '</table>' +
+        (x.pagato ? '<div class="mzr-pagato">' + timbro + '<span>Pagato il ' + mzDataIt(x.pagato_data) + '</span></div>' : '');
+}
+
 function mzHtmlRapportinoPdf(x, righe) {
     const t = mzCalcolaTotali(righe, x.ore, x.uscita, x.tariffa_oraria, x.iva);
     const campo = (e, v) => '<td class="mzr-et">' + e + '</td><td class="mzr-val">' + mzEsc(v || '') + '</td>';
@@ -1516,7 +1797,13 @@ function mzHtmlRapportinoPdf(x, righe) {
             '<tr><td>Manodopera (' + String(mzCent(x.ore)).replace('.', ',') + ' h)</td><td class="rpt-n">' + mzEuro(t.manodopera) + '</td></tr>' +
             '<tr><td>Uscita</td><td class="rpt-n">' + mzEuro(t.uscita) + '</td></tr>' +
             '<tr class="mzr-totale"><td>TOTALE DA PAGARE <small>(IVA compresa)</small></td><td class="rpt-n">' + mzEuro(t.totale) + '</td></tr>' +
+            // dic 2026: acconto e da saldare
+            (!x.pagato && Number(x.acconto) > 0
+                ? '<tr><td>Acconto versato' + (x.acconto_data ? ' il ' + mzDataIt(x.acconto_data) : '') + '</td><td class="rpt-n">' + mzEuro(x.acconto) + '</td></tr>' +
+                  '<tr class="mzr-totale"><td>DA SALDARE</td><td class="rpt-n">' + mzEuro(mzCent(t.totale - Number(x.acconto))) + '</td></tr>'
+                : '') +
         '</table>' +
+        mzRapPdfPagamento(x) +
         (x.note ? '<div class="rpt-sezione">Note</div><div class="mzr-box">' + mzEsc(x.note) + '</div>' : '') +
     '</div>';
 }
@@ -2498,3 +2785,6 @@ function mzInvDettaglio(id) {
 
 window.openMagazzinoMezzi = openMagazzinoMezzi;
 window.mzPuoVedere = mzPuoVedere;
+window.mzRapEasyScollega = mzRapEasyScollega;
+window.mzRapPagRiepilogo = mzRapPagRiepilogo;
+

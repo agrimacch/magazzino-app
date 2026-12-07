@@ -192,7 +192,7 @@ function aziendaMesi() {
 const AZ_REPORT_TIPI = [
     { tipo: 'SETTIMANA', nome: 'Incassi settimana', quando: 'il luned&igrave; alle 6' },
     { tipo: 'MESE', nome: 'Vendite del mese', quando: 'il primo del mese alle 6' },
-    { tipo: 'NON_SALDATI', nome: 'Consegnati non saldati', quando: 'il sabato alle 13, solo ordini con scontrino' }
+    { tipo: 'NON_SALDATI', nome: 'Non saldati', quando: 'il sabato alle 13: macchine consegnate e rapportini, solo con scontrino' }
 ];
 
 // Lista pulita [{ email, report }]; senza scelte salvate si parte dalle vecchie e-mail (settimana e mese)

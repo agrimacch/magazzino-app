@@ -20,7 +20,7 @@
 //   prova                     -> controllo collegamento e destinatari
 //   settimana { dal }         -> dal = un giorno qualsiasi della settimana (si usa il suo lunedi')
 //   mese { anno, mese }       -> mese 1-12
-//   nonsaldati                -> consegnati con scontrino e non saldati (oggi)
+//   nonsaldati                -> consegnati con scontrino e non saldati (oggi) + rapportini con scontrino non saldati
 //   richieste                 -> report chiesti dal pannello Dati aziendali e non ancora mandati
 //   fatto { id, errore? }     -> segna una richiesta come mandata (o con l'errore)
 //
@@ -240,6 +240,42 @@ export function calcolaNonSaldati(ordini: any[], pezzi: any[], oggi: string) {
     };
 }
 
+// dic 2026: rapportini di intervento CON SCONTRINO non saldati (stesso calcolo dell'app: mzRapNonSaldato
+// in mezzi-functions.js). Colonne di supabase/rapportini-pagamento.sql.
+export function calcolaRapportiniNonSaldati(rapportini: any[], oggi: string) {
+    const righe = rapportini
+        .filter(x => x.documento === 'SCONTRINO' && !x.pagato)
+        .map(x => {
+            const totale = cent(Number(x.totale) || 0);
+            const acconto = cent(Number(x.acconto) || 0);
+            const data = soloData(x.data) || '';
+            return {
+                data, dataIt: data ? dataIt(data) : '',
+                numero: String(x.numero || '').padStart(4, '0') + '/' + (x.anno || ''),
+                cliente: String(x.cliente || '').trim().toUpperCase(),
+                telefono: String(x.telefono || '').trim(),
+                tecnico: String(x.tecnico || '').trim().toUpperCase(),
+                metodo: String(x.metodo_pagamento || '').trim().toUpperCase(),
+                totale, acconto, daSaldare: cent(totale - acconto),
+            };
+        })
+        .filter(r => r.daSaldare > 0)
+        .sort((a, b) => a.data.localeCompare(b.data) || a.cliente.localeCompare(b.cliente));
+    return {
+        tipo: 'RAPPORTINI_NON_SALDATI',
+        al: oggi,
+        titolo: 'Rapportini non saldati al ' + dataIt(oggi),
+        nomeFile: 'RAPPORTINI NON SALDATI ' + oggi,
+        righe,
+        totali: {
+            rapportini: righe.length,
+            totale: cent(righe.reduce((t, r) => t + r.totale, 0)),
+            acconti: cent(righe.reduce((t, r) => t + r.acconto, 0)),
+            daSaldare: cent(righe.reduce((t, r) => t + r.daSaldare, 0)),
+        },
+    };
+}
+
 // Chi riceve un tipo di report (dic 2026: scelto per persona in Dati aziendali)
 const TIPI_REPORT = ['SETTIMANA', 'MESE', 'NON_SALDATI'];
 export function destinatariPer(a: any, tipo: string): string[] {
@@ -342,7 +378,16 @@ Deno.serve(async (req) => {
             for (let i = 0; i < ids.length; i += 200) {
                 pezzi = pezzi.concat(await dbTutto('macchine_pezzi?select=id,ordine_id,stato,data_consegna&stato=eq.CONSEGNATA&ordine_id=in.(' + ids.slice(i, i + 200).join(',') + ')'));
             }
-            return risposta({ ok: true, ...comuni('NON_SALDATI'), report: calcolaNonSaldati(ordini, pezzi, oggi) });
+            // dic 2026: anche i rapportini (se le colonne del pagamento non ci sono ancora: niente rapportini, nessun errore)
+            let rapportini = null;
+            try {
+                const rap = await dbTutto('mezzi_rapportini?select=id,anno,numero,data,cliente,telefono,tecnico,totale,acconto,pagato,documento,metodo_pagamento' +
+                    '&documento=eq.SCONTRINO&pagato=not.is.true');
+                rapportini = calcolaRapportiniNonSaldati(rap, oggi);
+            } catch (e) {
+                console.log('Rapportini non letti (manca supabase/rapportini-pagamento.sql?):', e instanceof Error ? e.message : e);
+            }
+            return risposta({ ok: true, ...comuni('NON_SALDATI'), report: calcolaNonSaldati(ordini, pezzi, oggi), rapportini });
         }
 
         if (dati.azione === 'settimana') {

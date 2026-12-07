@@ -12,7 +12,8 @@
 //   - il PRIMO DEL MESE dalle 6:00 manda il report del mese prima:
 //     per ogni operatore gli ordini saldati, le macchine e il totale venduto;
 //   - il SABATO dalle 13:00 (dic 2026) manda le macchine CONSEGNATE CON SCONTRINO e NON SALDATE
-//     (situazione del momento; le fatture non contano). Solo PDF, non viene salvato da nessuna parte;
+//     e, in un secondo PDF, i RAPPORTINI CON SCONTRINO NON SALDATI (situazione del momento; le fatture
+//     non contano). Solo PDF, non vengono salvati da nessuna parte;
 //   - i report chiesti a mano dal pannello Dati aziendali ("Invia adesso").
 // Settimana e mese hanno due allegati: PDF ed Excel. I destinatari si scelgono nell'app,
 // in Dati aziendali > Report per e-mail: per ogni e-mail i pulsanti dei report che riceve.
@@ -159,26 +160,55 @@ function haDestinatari(lista, nome) {
   return false;
 }
 
-// Consegnati con scontrino e non saldati (situazione di adesso). Solo PDF, il file non si salva.
+// Consegnati con scontrino e non saldati + rapportini con scontrino non saldati (situazione di adesso).
+// Due PDF distinti nella stessa mail (solo quelli che hanno righe). I file non si salvano.
 function inviaNonSaldati() {
   const j = chiama({ azione: 'nonsaldati' });
   const r = j.report;
+  const rp = j.rapportini;               // null se Supabase non ha ancora le colonne dei rapportini
   if (!haDestinatari(j.destinatari, 'consegnati non saldati')) return false;
-  if (!r.righe.length) {
-    manda(j.destinatari, r.titolo,
-      '<p>Ciao,<br>al <strong>' + dataIt(r.al) + '</strong> non ci sono macchine consegnate con scontrino e non saldate.</p>', null);
+  const nRap = rp ? rp.righe.length : 0;
+  const oggetto = 'Non saldati al ' + dataIt(r.al) + ' - macchine consegnate e rapportini';
+  if (!r.righe.length && !nRap) {
+    manda(j.destinatari, oggetto,
+      '<p>Ciao,<br>al <strong>' + dataIt(r.al) + '</strong> non ci sono macchine consegnate n&eacute; rapportini con scontrino non saldati.</p>', null);
     return true;
   }
-  const file = creaFile(r.nomeFile, function (ss) { return foglioNonSaldati(ss, r, j.azienda); }, true);
-  const righe = r.righe.slice(0, 15).map(function (x) {
-    return rigaMail(x.cliente + ' <span style="color:' + GRIGIO + '">(ord. ' + x.ordine + ', consegna ' + x.consegnaIt + ')</span>', euro(x.daSaldare));
-  }).join('') + (r.righe.length > 15 ? rigaMail('<em>... e altri ' + (r.righe.length - 15) + ' (vedi il PDF)</em>', '') : '');
-  manda(j.destinatari, r.titolo,
-    '<p>Ciao,<br>in allegato (PDF) gli ordini clienti <strong>con scontrino</strong> con macchine consegnate e <strong>non ancora saldati</strong>, al <strong>' + dataIt(r.al) + '</strong>.</p>' +
-    tabellaMail(righe + rigaMail('<strong>Totale da saldare (' + r.totali.ordini + (r.totali.ordini === 1 ? ' ordine' : ' ordini') + ')</strong>', '<strong>' + euro(r.totali.daSaldare) + '</strong>', true)) +
-    '<p style="color:' + GRIGIO + ';font-size:12px">Le fatture non sono comprese. Consegna "in parte" = solo alcune macchine dell\'ordine sono state consegnate.</p>',
-    file);
+  const allegati = [];
+  let corpo = '<p>Ciao,<br>situazione al <strong>' + dataIt(r.al) + '</strong> di quello che <strong>con scontrino</strong> non &egrave; ancora saldato (in allegato i PDF).</p>';
+
+  corpo += '<p style="margin:14px 0 4px;font-weight:bold;color:' + VERDE_SCURO + '">Macchine consegnate non saldate</p>';
+  if (r.righe.length) {
+    allegati.push(creaFile(r.nomeFile, function (ss) { return foglioNonSaldati(ss, r, j.azienda); }, true).pdf);
+    corpo += tabellaMail(righeMail(r.righe, function (x) {
+      return x.cliente + ' <span style="color:' + GRIGIO + '">(ord. ' + x.ordine + ', consegna ' + x.consegnaIt + ')</span>';
+    }) + rigaMail('<strong>Totale (' + r.totali.ordini + (r.totali.ordini === 1 ? ' ordine' : ' ordini') + ')</strong>', '<strong>' + euro(r.totali.daSaldare) + '</strong>', true));
+  } else {
+    corpo += '<p style="color:' + GRIGIO + '">Nessuna.</p>';
+  }
+
+  if (rp) {
+    corpo += '<p style="margin:14px 0 4px;font-weight:bold;color:' + VERDE_SCURO + '">Rapportini non saldati</p>';
+    if (nRap) {
+      allegati.push(creaFile(rp.nomeFile, function (ss) { return foglioRapportiniNonSaldati(ss, rp, j.azienda); }, true).pdf);
+      corpo += tabellaMail(righeMail(rp.righe, function (x) {
+        return x.cliente + ' <span style="color:' + GRIGIO + '">(rapp. ' + x.numero + ' del ' + x.dataIt + ')</span>';
+      }) + rigaMail('<strong>Totale (' + rp.totali.rapportini + (rp.totali.rapportini === 1 ? ' rapportino' : ' rapportini') + ')</strong>', '<strong>' + euro(rp.totali.daSaldare) + '</strong>', true));
+    } else {
+      corpo += '<p style="color:' + GRIGIO + '">Nessuno.</p>';
+    }
+  }
+  const totale = (r.totali.daSaldare || 0) + (rp ? rp.totali.daSaldare || 0 : 0);
+  corpo += tabellaMail(rigaMail('<strong>TOTALE DA INCASSARE</strong>', '<strong>' + euro(totale) + '</strong>', true)) +
+    '<p style="color:' + GRIGIO + '">Le fatture non sono comprese. Consegna "in parte" = solo alcune macchine dell\'ordine sono state consegnate.</p>';
+  manda(j.destinatari, oggetto, corpo, allegati);
   return true;
+}
+
+// Prime 15 righe nella mail (le altre nel PDF)
+function righeMail(lista, testo) {
+  return lista.slice(0, 15).map(function (x) { return rigaMail(testo(x), euro(x.daSaldare)); }).join('') +
+    (lista.length > 15 ? rigaMail('<em>... e altri ' + (lista.length - 15) + ' (vedi il PDF)</em>', '') : '');
 }
 
 function manda(destinatari, oggetto, corpo, file) {
@@ -189,7 +219,8 @@ function manda(destinatari, oggetto, corpo, file) {
       '<p style="color:' + GRIGIO + ';font-size:12px">Mail automatica di AGRIDESK.</p></div>',
     name: 'AGRIDESK'
   };
-  if (file) mail.attachments = file.xlsx ? [file.pdf, file.xlsx] : [file.pdf];
+  if (Array.isArray(file)) { if (file.length) mail.attachments = file; }
+  else if (file) mail.attachments = file.xlsx ? [file.pdf, file.xlsx] : [file.pdf];
   MailApp.sendEmail(mail);
 }
 
@@ -329,6 +360,37 @@ function foglioNonSaldati(ss, r, azienda) {
   riga += 2;
   nota(sh, riga, 8, 'Ordini clienti con documento SCONTRINO, non annullati, con almeno una macchina consegnata e non segnati come pagati. ' +
     'Da saldare = totale meno acconti versati. "(in parte)" = non tutte le macchine dell\'ordine sono state consegnate. Le fatture non sono comprese.');
+  return sh;
+}
+
+// Foglio dei rapportini non saldati (dic 2026)
+function foglioRapportiniNonSaldati(ss, r, azienda) {
+  const sh = ss.getSheets()[0];
+  sh.setName('Rapportini');
+  [72, 72, 185, 95, 70, 80, 75, 90].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  let riga = intestazione(sh, 8, r.titolo, 'rapportini di intervento con scontrino non ancora saldati', azienda);
+  intestazioneTabella(sh, riga, ['Data', 'Rapp.', 'Cliente', 'Telefono', 'Tecnico', 'Totale', 'Acconti', 'Da saldare']);
+  sh.getRange(riga, 6, 1, 3).setHorizontalAlignment('right');
+  riga++;
+  const valori = r.righe.map(function (x) {
+    return [x.dataIt, x.numero, x.cliente + (x.metodo ? ' (' + x.metodo + ')' : ''), x.telefono, x.tecnico, x.totale, x.acconto, x.daSaldare];
+  });
+  sh.getRange(riga, 1, valori.length, 8).setValues(valori).setVerticalAlignment('top')
+    .setBorder(null, null, true, null, null, true, '#e5e7eb', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(riga, 3, valori.length, 1).setWrap(true);
+  sh.getRange(riga, 2, valori.length, 1).setHorizontalAlignment('center');
+  sh.getRange(riga, 5, valori.length, 1).setHorizontalAlignment('center');
+  sh.getRange(riga, 6, valori.length, 3).setNumberFormat(EURO);
+  sh.getRange(riga, 8, valori.length, 1).setFontWeight('bold').setFontColor('#b42318');
+  for (let i = 1; i < valori.length; i += 2) sh.getRange(riga + i, 1, 1, 8).setBackground('#fafafa');
+  riga += valori.length;
+  sh.getRange(riga, 1, 1, 5).merge().setValue('TOTALE (' + r.totali.rapportini + (r.totali.rapportini === 1 ? ' rapportino)' : ' rapportini)'));
+  sh.getRange(riga, 6, 1, 3).setValues([[r.totali.totale, r.totali.acconti, r.totali.daSaldare]]).setNumberFormat(EURO);
+  sh.getRange(riga, 1, 1, 8).setFontWeight('bold').setBackground(VERDE_CHIARO).setFontColor(VERDE_SCURO)
+    .setBorder(true, null, null, null, null, null, VERDE_LINEA, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+  riga += 2;
+  nota(sh, riga, 8, 'Rapportini con documento SCONTRINO non segnati come pagati. Da saldare = totale meno acconto. ' +
+    'Tra parentesi il metodo di pagamento scelto sul rapportino. Le fatture non sono comprese.');
   return sh;
 }
 

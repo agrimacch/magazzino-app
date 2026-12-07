@@ -459,3 +459,29 @@
     .mz-rap-tab .mz-rap-drive { grid-area: drive; text-align: right; font-size: 14px; }
     .mz-rap-tab .mz-vuoto { display: block; }
 }
+
+/* dic 2026: rapportini - cliente EASY, documento e pagamento */
+.mz-rap-solo { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.mz-rap-solo input { width: auto; margin: 0; }
+.mz-badge-dasaldare, .mz-badge-pagato {
+    display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px;
+    font-size: 10px; font-weight: 700; white-space: nowrap; vertical-align: middle;
+}
+.mz-badge-dasaldare { background: #fdecec; border: 1px solid #e8a3a3; color: #b42318; }
+.mz-badge-pagato { background: #e8f5e3; border: 1px solid #9cc98d; color: #2f6b22; }
+.mz-easy { font-size: 12px; margin: -2px 0 10px; padding: 6px 8px; border-radius: 8px; background: #fff7ed; border: 1px solid #fed7aa; }
+.mz-easy.mz-easy-ok { background: #f0f7ee; border-color: #c6dfbd; }
+.mz-easy .mz-btn-piccolo { margin: 0 0 0 6px; padding: 3px 8px; }
+.mz-easy-no { color: #b45309; font-weight: 700; }
+input.mz-bloccato { background: #f3f4f6; color: #374151; }
+.mz-pag { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; background: #fafcf8; }
+.mz-pag-doc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; font-weight: 600; }
+.mz-doc, .mz-pagato { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+.mz-doc input, .mz-pagato input { width: 20px; height: 20px; margin: 0; }
+.mz-pagato { margin: 6px 0 8px; }
+.mz-pag-riep { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fdecec; color: #b42318; font-size: 14px; }
+.mz-pag-riep.mz-pag-ok { background: #e8f5e3; color: #2f6b22; }
+/* PDF */
+.mzr-pag { margin-top: 10px; }
+.mzr-pagato { display: flex; align-items: center; gap: 12px; margin-top: 8px; font-weight: 700; color: #2f6b22; }
+.mzr-timbro { width: 120px; opacity: 0.9; }
