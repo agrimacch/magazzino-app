@@ -4535,6 +4535,32 @@
                 </div>
             </div>
 
+            <!-- dic 2026: macchina del cliente (presto si sceglie dalle macchine del cliente in EASY); passa al rapportino -->
+            <div id="rr-f-macchina" class="rr-f-macchina">
+                <div class="rr-f-sezione">&#128668; Macchina <small>(presto si sceglier&agrave; dalle macchine del cliente in EASY)</small></div>
+                <div class="rr-f-due">
+                    <div class="form-col">
+                        <label for="rr-f-attrezzo">Attrezzo</label>
+                        <input type="text" id="rr-f-attrezzo" list="rr-f-attrezzi" maxlength="60" autocomplete="off">
+                        <datalist id="rr-f-attrezzi"></datalist>
+                    </div>
+                    <div class="form-col">
+                        <label for="rr-f-marca">Marca</label>
+                        <input type="text" id="rr-f-marca" list="rr-f-marche" maxlength="60" autocomplete="off">
+                        <datalist id="rr-f-marche"></datalist>
+                    </div>
+                </div>
+                <div class="rr-f-due">
+                    <div class="form-col">
+                        <label for="rr-f-modello">Modello</label>
+                        <input type="text" id="rr-f-modello" maxlength="80" autocomplete="off">
+                    </div>
+                    <div class="form-col">
+                        <label for="rr-f-matricola">Matricola <small style="font-weight: 400; color: var(--gray);">(se presente)</small></label>
+                        <input type="text" id="rr-f-matricola" maxlength="60" autocomplete="off">
+                    </div>
+                </div>
+            </div>
             <label for="rr-f-note">Note (richiesta del cliente)</label>
             <textarea id="rr-f-note" rows="3" oninput="rrNoteCambiate()"
                 placeholder="Problema / modello del robot. Inizia con SOPRALLUOGO, MONTAGGIO o TELEFONARE per quei tipi."></textarea>

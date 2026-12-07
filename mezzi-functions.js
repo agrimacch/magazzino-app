@@ -1140,10 +1140,12 @@ async function mzRichCarica(forza) {
             .gte('data', daIso).order('data', { ascending: false }).limit(1000);
         const base = 'id, data, cliente, indirizzo, paese, telefono, note, tipo, esito, ordine_id';
         const [r0, i] = await Promise.all([
-            leggi(base + ', easy_anagrafica_id, easy_richiesta_id'),
+            leggi(base + ', easy_anagrafica_id, easy_richiesta_id, attrezzo, marca, modello, matricola'),
             supabaseClient.from('interventi').select('richiesta_id, data, tecnico_id').not('richiesta_id', 'is', null).gte('data', daIso).limit(5000)
         ]);
-        const r = r0.error ? await leggi(base) : r0;
+        let r = r0;
+        if (r.error) r = await leggi(base + ', easy_anagrafica_id, easy_richiesta_id');
+        if (r.error) r = await leggi(base);
         if (r.error) throw r.error;
         mzRichieste = r.data || [];
         mzRichInterventi = {};
@@ -1236,6 +1238,11 @@ async function mzRichScegli(id) {
     const imposta = (campo, valore) => { const el = document.getElementById(campo); if (el && valore) el.value = valore; };
     mzRap.richiesta_id = id;
     imposta('mz-r-cliente', r.cliente);
+    // dic 2026: la macchina scritta nella richiesta (solo nei campi ancora vuoti)
+    ['attrezzo', 'marca', 'modello', 'matricola'].forEach(c => {
+        const el = document.getElementById('mz-r-' + c);
+        if (el && !el.value && r[c]) el.value = r[c];
+    });
     // dic 2026: il cliente EASY della richiesta (o la sua richiesta di creazione)
     if (mzRapPagPronto && (r.easy_anagrafica_id || r.easy_richiesta_id)) {
         mzRap.easy_anagrafica_id = r.easy_anagrafica_id || null;

@@ -382,6 +382,7 @@ async function rrCarica() {
         da += passo;
     }
     rrRichieste = tutte;
+    await rrControllaColonneMacchina();   // dic 2026
     rrOrdina();
     rrCaricate = true;
     return tutte;
@@ -583,6 +584,40 @@ function rrRenderTabella() {
 // ========================================
 // FINESTRA NUOVA / MODIFICA RICHIESTA
 // ========================================
+// ---------- Macchina del cliente (dic 2026) ----------
+// Colonne attrezzo / marca / modello / matricola di richieste_robot (supabase/rapportini-pagamento.sql).
+// Presto si sceglieranno dalle macchine del cliente in EASY; intanto si scrivono con i suggerimenti
+// degli elenchi attrezzi / marche di EASY.
+let rrColMacchina = null;
+function rrColonneMacchina() {
+    if (rrRichieste.length) return Object.prototype.hasOwnProperty.call(rrRichieste[0], 'attrezzo');
+    return !!rrColMacchina;
+}
+async function rrControllaColonneMacchina() {
+    if (rrRichieste.length || rrColMacchina !== null) return;
+    try {
+        const { error } = await supabaseClient.from('richieste_robot').select('id, attrezzo, marca, modello, matricola').limit(1);
+        rrColMacchina = !error;
+    } catch (e) { rrColMacchina = false; }
+}
+let rrElenchiEasy = null;
+async function rrSuggerimentiMacchina() {
+    if (!rrElenchiEasy) {
+        rrElenchiEasy = { attrezzi: [], marche: [] };
+        try {
+            const [a, m] = await Promise.all([
+                supabaseClient.from('easy_attrezzi').select('descrizione').order('descrizione').limit(5000),
+                supabaseClient.from('easy_marche').select('descrizione').order('descrizione').limit(5000)
+            ]);
+            if (!a.error) rrElenchiEasy.attrezzi = (a.data || []).map(x => x.descrizione).filter(Boolean);
+            if (!m.error) rrElenchiEasy.marche = (m.data || []).map(x => x.descrizione).filter(Boolean);
+        } catch (e) { /* senza elenchi si scrive a mano */ }
+    }
+    const metti = (id, lista) => { const el = document.getElementById(id); if (el) el.innerHTML = lista.map(d => '<option value="' + rrEsc(d) + '"></option>').join(''); };
+    metti('rr-f-attrezzi', rrElenchiEasy.attrezzi);
+    metti('rr-f-marche', rrElenchiEasy.marche);
+}
+
 // ---------- Cliente da EASY (v8.11.0) ----------
 function rrEasyBadge() {
     const el = document.getElementById('rr-f-easy');
@@ -713,6 +748,11 @@ function rrApriFinestra(r) {
     rrMostraCerca(!r || (!rrEasyId && !(rrEasyRichiesta && rrEasyRichiesta.stato !== 'ANNULLATA')));
     rrEasyBloccaNome();
     document.getElementById('rr-f-note').value = r ? (r.note || '') : '';
+    // dic 2026: macchina del cliente (si puo' scrivere anche sulle richieste gia' salvate)
+    const conMacchina = rrColonneMacchina();
+    document.getElementById('rr-f-macchina').classList.toggle('hidden', !conMacchina);
+    ['attrezzo', 'marca', 'modello', 'matricola'].forEach(c => { document.getElementById('rr-f-' + c).value = r ? (r[c] || '') : ''; });
+    if (conMacchina) rrSuggerimentiMacchina();
     document.getElementById('rr-f-urgenza').value = r && r.urgenza ? r.urgenza : '';
     intSelezionaScelta('rr-f-tipo', r ? r.tipo : 'INT');
     intSelezionaScelta('rr-f-esito', r ? (r.esito || '') : '');
@@ -721,6 +761,8 @@ function rrApriFinestra(r) {
     document.getElementById('rr-f-elimina').classList.toggle('hidden', !r);
     rrRenderInfoFinestra(r);
     document.getElementById('rr-modal').classList.remove('hidden');
+    const fin = document.querySelector('#rr-modal .modal-content');
+    if (fin) fin.scrollTop = 0;   // dic 2026: schermo intero, si parte dall'alto
     if (!r && !(typeof isMobile === 'function' && isMobile())) setTimeout(() => (document.getElementById('rr-f-cerca') || document.getElementById('rr-f-cliente')).focus(), 50);
 }
 
@@ -1051,6 +1093,8 @@ async function rrSalva() {
         urgenza: rrLeggiUrgenza(),
         esito: intValoreScelta('rr-f-esito') || null
     };
+    // dic 2026: macchina del cliente (solo se su Supabase ci sono le colonne)
+    if (rrColonneMacchina()) ['attrezzo', 'marca', 'modello', 'matricola'].forEach(c => { valori[c] = rrTesto(document.getElementById('rr-f-' + c).value) || null; });
     // v8.11.0: collegamento con EASY (colonne mandate solo se ci sono o se c'e' un valore)
     const conColonne = rrRichieste.some(x => Object.prototype.hasOwnProperty.call(x, 'easy_anagrafica_id'));
     if (rrEasyId || conColonne) valori.easy_anagrafica_id = rrEasyId || null;
