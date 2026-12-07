@@ -13,6 +13,7 @@
 //   anagrafiche { righe, inizio? } -> (v8.7.0) anagrafiche di EASY lette dal ponte: copia in easy_anagrafiche
 //   anagrafiche_esito { completo, inizio, totale, errore? } -> fine di un giro di copia; dopo una copia COMPLETA
 //                               toglie i clienti spariti da EASY (con un controllo di sicurezza)
+//   elenco { tabella, righe } -> (v9.5.0) marche / attrezzi di EASY: copia in easy_marche / easy_attrezzi
 //   pagamenti { righe }      -> (v9.2.0) elenco completo dei pagamenti di EASY: copia in easy_pagamenti
 //   easy_richieste           -> (v8.8.0) nuovi clienti da creare in EASY (tabella easy_coda, stato IN_ATTESA)
 //   easy_richiesta_esito { id, risposta?, errore? } -> il ponte ha mandato la richiesta a EASY (o ha avuto un errore)
@@ -220,6 +221,47 @@ async function collegaRichieste(): Promise<number> {
     return collegate;
 }
 
+// ---------- v9.5.0: marche e attrezzi di EASY ----------
+// Testo confrontabile: maiuscolo, spazi doppi tolti
+function normTesto(v: unknown): string {
+    return String(v ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+}
+
+// Elenco completo (marche / attrezzi) letto dal ponte: sostituisce la copia (la descrizione resta ESATTA come in EASY)
+async function salvaElencoEasy(tabella: string, righe: any[]): Promise<number> {
+    const visti = new Set<string>();
+    const buone = (righe || []).map((x: any) => String((x && x.descrizione) ?? ''))
+        .filter(d => d.trim() && d.trim() !== '.' && d.length <= 300 && !visti.has(d) && visti.add(d));
+    if (!buone.length) throw new Error('elenco ' + tabella + ' vuoto: non cambio niente');
+    const adesso = new Date().toISOString();
+    const res = await fetch(base() + '/rest/v1/' + tabella + '?on_conflict=descrizione', {
+        method: 'POST',
+        headers: intestazioni({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
+        body: JSON.stringify(buone.map(d => ({ descrizione: d, sincronizzato_il: adesso }))),
+    });
+    if (!res.ok) throw new Error(tabella + ' (' + res.status + '): ' + (await res.text()).slice(0, 200));
+    await db(tabella + '?sincronizzato_il=lt.' + encodeURIComponent(adesso), 'DELETE');
+    return buone.length;
+}
+
+// Nome giusto in EASY per una marca / un attrezzo del Listino: prima il collegamento scelto dall'admin,
+// poi lo stesso testo (maiuscole e spazi a parte) nell'elenco di EASY. null = non c'e' in EASY.
+const cacheElenchi: Record<string, { at: number; righe: any[] }> = {};
+async function nomeEasy(tipo: 'MARCA' | 'ATTREZZO', nostro: unknown): Promise<string | null> {
+    const n = normTesto(nostro);
+    if (!n) return null;
+    const col = (await db('easy_collegamenti?select=easy&tipo=eq.' + tipo + '&nostro=eq.' + encodeURIComponent(n)) || [])[0];
+    if (col && col.easy) return String(col.easy);
+    const tabella = tipo === 'MARCA' ? 'easy_marche' : 'easy_attrezzi';
+    // elenco tenuto in memoria per 30 secondi (un giro del ponte puo' controllare molte richieste)
+    const c = cacheElenchi[tabella];
+    let elenco: any[];
+    if (c && Date.now() - c.at < 30000) elenco = c.righe;
+    else { elenco = await db(tabella + '?select=descrizione') || []; cacheElenchi[tabella] = { at: Date.now(), righe: elenco }; }
+    const uguale = elenco.find((x: any) => normTesto(x.descrizione) === n);
+    return uguale ? String(uguale.descrizione) : null;
+}
+
 async function contatto(dati: any): Promise<void> {
     const agg: Record<string, unknown> = { ultimo_contatto: new Date().toISOString() };
     if (dati.versione) agg.versione_ponte = String(dati.versione).slice(0, 40);
@@ -329,6 +371,16 @@ Deno.serve(async (req) => {
             return risposta({ ok: true, salvati: righe.length });
         }
 
+        // v9.5.0: elenchi di EASY (marche, attrezzi): { tabella: 'marche' | 'attrezzi', righe: [{ descrizione }] }
+        if (dati.azione === 'elenco') {
+            const tab = dati.tabella === 'marche' ? 'easy_marche' : dati.tabella === 'attrezzi' ? 'easy_attrezzi' : null;
+            if (!tab) return risposta({ ok: false, errore: 'tabella sconosciuta: ' + dati.tabella }, 400);
+            const righe = Array.isArray(dati.righe) ? dati.righe : [];
+            if (righe.length > 10000) return risposta({ ok: false, errore: 'troppe righe' }, 400);
+            const salvati = await salvaElencoEasy(tab, righe);
+            return risposta({ ok: true, salvati });
+        }
+
         if (dati.azione === 'anagrafiche_esito') {
             await contatto(dati);
             const agg: Record<string, unknown> = { easy_ultimo_giro: new Date().toISOString(), easy_errore: dati.errore ? String(dati.errore).slice(0, 500) : null };
@@ -370,7 +422,7 @@ Deno.serve(async (req) => {
                         continue;
                     }
                     // v9.4.0: il carico per il cliente parte SOLO quando la macchina e' consegnata (data_ordine = data di consegna)
-                    const pc = (await db('macchine_pezzi?select=stato,data_consegna,articolo_id&id=eq.' + Number(r.pezzo_id)) || [])[0];
+                    const pc = (await db('macchine_pezzi?select=stato,data_consegna,articolo_id,matricola&id=eq.' + Number(r.pezzo_id)) || [])[0];
                     if (!pc || pc.stato !== 'CONSEGNATA' || !pc.data_consegna) {
                         const msg = 'in attesa: la macchina non e\' ancora consegnata al cliente';
                         if (r.errore !== msg) await db('easy_coda?id=eq.' + r.id, 'PATCH', { errore: msg });
@@ -379,10 +431,38 @@ Deno.serve(async (req) => {
                     // v9.4.0: tag dell'articolo (marca, attrezzo, modello), data_ordine = giorno della consegna (ora italiana),
                     // id_ordine = id AGRIDESK dell'ordine cliente
                     const art = (await db('listino_articoli?select=marchio,attrezzo,modello&id=eq.' + Number(pc.articolo_id)) || [])[0] || {};
+                    // v9.5.0: EASY non crea marche ne' attrezzi -> vanno mandati col nome che hanno in EASY.
+                    // Se non ci sono: la richiesta aspetta e arriva UN messaggio Telegram (si crea in EASY o si collega nel Listino).
+                    const marcaEasy = await nomeEasy('MARCA', art.marchio);
+                    const attrezzoEasy = await nomeEasy('ATTREZZO', art.attrezzo);
+                    if (!marcaEasy || !attrezzoEasy) {
+                        const manca = [
+                            !marcaEasy ? (normTesto(art.marchio) ? 'marca "' + normTesto(art.marchio) + '"' : 'marca (vuota nel Listino)') : '',
+                            !attrezzoEasy ? (normTesto(art.attrezzo) ? 'attrezzo "' + normTesto(art.attrezzo) + '"' : 'attrezzo (vuoto nel Listino)') : '',
+                        ].filter(Boolean).join(' e ');
+                        const msg = 'in attesa: ' + manca + ' non ' + (manca.includes(' e ') ? 'sono' : 'c\'e\'') + ' in EASY';
+                        if (r.errore !== msg) {
+                            await db('easy_coda?id=eq.' + r.id, 'PATCH', { errore: msg });
+                            const m = r.dati || {};
+                            await telegram('\u26a0\ufe0f EASY: carico macchina ' + (m.codice_articolo || '') + ' matr. ' + (m.serial_number || '-') +
+                                ' (richiesta ' + r.id + ', ordine ' + r.ordine_id + ') fermo:\n' + manca + ' non ' + (manca.includes(' e ') ? 'esistono' : 'esiste') + ' in EASY.\n\n' +
+                                'Crealo in EASY (il carico riparte da solo entro un\'ora) oppure collegalo al nome giusto in AGRIDESK: Listino > Collega a EASY.').catch(() => null);
+                        }
+                        continue;
+                    }
+                    // v9.5.1: EASY non fa il carico senza matricola. Uso quella attuale della macchina (anche se scritta dopo la
+                    // richiesta); se non c'e' la invento: "AGD" + id della macchina (es. AGD123, max 30 caratteri) e la salvo
+                    // anche sulla macchina in AGRIDESK, cosi' app ed EASY hanno la stessa.
+                    let matricola = String(pc.matricola || '').trim();
+                    if (!matricola) {
+                        matricola = 'AGD' + Number(r.pezzo_id);
+                        await db('macchine_pezzi?id=eq.' + Number(r.pezzo_id) + '&matricola=is.null', 'PATCH', { matricola, updated_at: new Date().toISOString(), updated_by: 'EASY (matricola inventata)' }).catch(() => {});
+                        await db('macchine_pezzi?id=eq.' + Number(r.pezzo_id) + '&matricola=eq.', 'PATCH', { matricola, updated_at: new Date().toISOString(), updated_by: 'EASY (matricola inventata)' }).catch(() => {});
+                    }
                     const giornoConsegna = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(pc.data_consegna));
                     r.dati = {
-                        id_cliente: idCliente, ...(r.dati || {}),
-                        marca: testo(art.marchio), attrezzo: testo(art.attrezzo), modello: testo(art.modello),
+                        id_cliente: idCliente, ...(r.dati || {}), serial_number: matricola.slice(0, 30),
+                        marca: marcaEasy, attrezzo: attrezzoEasy, modello: testo(art.modello),
                         data_ordine: giornoConsegna, id_ordine: Number(r.ordine_id),
                     };
                     // prezzo di vendita al cliente IVA esclusa: riga dell'ordine / macchine della riga / 1,22

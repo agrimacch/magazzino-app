@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.6.2, app v9.3.1)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.7.0, app v9.5.0)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -26,6 +26,7 @@
 //       in config.json; se manca: quello dei clienti con /pagamenti al posto di /clienti) nella tabella easy_pagamenti.
 //     (v1.6.0) MODIFICA CLIENTI: le richieste "MODIFICA" dell'app (stessa coda) vanno con POST all'indirizzo dei clienti
 //       (.../erp/clienti, voce "clienti_url" in config.json; se manca: quello della voce "url" senza ?filtri), con idanagrafiche.
+//     (v1.7.0) MARCHE e ATTREZZI: ogni ora copia .../erp/marche e .../erp/attrezzi in easy_marche / easy_attrezzi.
 //     Copia dei clienti: ogni "ogni_minuti" (10); senza filtri per data ricopia tutto; chi non c'e' piu' in EASY
 //       viene tolto anche dalla copia. Verso EASY il ponte scrive SOLO le richieste di nuovi clienti (POST /coda).
 // Verso internet si collega solo lui (HTTPS verso Supabase).
@@ -36,6 +37,7 @@
 //   node ponte.mjs backup   -> fa SUBITO il backup di oggi, poi esce (prova)
 //   node ponte.mjs easy     -> copia SUBITO tutte le anagrafiche di EASY, poi esce (prova)
 //   node ponte.mjs pagamenti -> copia SUBITO l'elenco dei pagamenti di EASY, poi esce (prova)
+//   node ponte.mjs elenchi  -> copia SUBITO pagamenti, marche e attrezzi di EASY, poi esce (prova)
 //   node ponte.mjs          -> lavora sempre (cosi' lo avvia il servizio di Windows)
 // Il registro e' in C:\AGRIDESK\ponte\log\ponte-AAAA-MM.log
 // ============================================================
@@ -47,7 +49,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.6.2';
+const VERSIONE = '1.7.0';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -81,6 +83,9 @@ function leggiConfig() {
         c.easy.clienti_url = String(c.easy.clienti_url || c.easy.url.replace(/\?.*$/, '')).trim();
         // v1.5.0: elenco dei pagamenti (solo lettura)
         c.easy.pagamenti_url = String(c.easy.pagamenti_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/pagamenti')).trim();
+        // v1.7.0: marche e attrezzi (solo lettura)
+        c.easy.marche_url = String(c.easy.marche_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/marche')).trim();
+        c.easy.attrezzi_url = String(c.easy.attrezzi_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/attrezzi')).trim();
     } else {
         c.easy = null;
     }
@@ -401,49 +406,62 @@ async function easySeServe(cfg, forzaCompleta = false) {
     }
 }
 
-// ---------- Pagamenti di EASY (v1.5.0) ----------
-// Elenco corto (qualche decina, solo la descrizione): lo leggo tutto, seguendo il link "next" delle pagine, e lo mando intero a Supabase.
-const PAGAMENTI_OGNI_MINUTI = 60;
+// ---------- Elenchi di EASY: pagamenti (v1.5.0), marche e attrezzi (v1.7.0) ----------
+// Elenchi corti (solo la descrizione): li leggo tutti, seguendo il link "next" delle pagine, e li mando interi a Supabase.
+// Indirizzi: voci "pagamenti_url", "marche_url", "attrezzi_url" di config.json; se mancano, quello dei clienti
+// con /pagamenti, /marche, /attrezzi al posto di /clienti.
+const ELENCHI_OGNI_MINUTI = 60;
+const ELENCHI = ['pagamenti', 'marche', 'attrezzi'];
 
-async function easyPagamenti(cfg) {
+async function easyElenco(cfg, nome) {
     const tutti = [];
     const visti = new Set();
-    let indirizzo = cfg.easy.pagamenti_url;
+    let indirizzo = cfg.easy[nome + '_url'];
     for (let giri = 0; giri < 200 && indirizzo; giri++) {
         visti.add(indirizzo);
         const j = await easyPagina(cfg, null, 0, indirizzo);
-        // nomi dei campi presi senza badare a maiuscole/minuscole (idpagtestate / IDPAGTESTATE, descrizione / DESCRIZIONE)
+        // nomi dei campi presi senza badare a maiuscole/minuscole (descrizione / DESCRIZIONE)
         const campo = (x, re) => { const k = Object.keys(x || {}).find(k => re.test(k)); return k ? x[k] : undefined; };
-        if (process.argv[2] === 'pagamenti') console.log('  pagina ' + (giri + 1) + ': ' + j.items.length + ' righe' + (j.items[0] ? ', prima riga: ' + JSON.stringify(j.items[0]).slice(0, 200) : ''));
+        if (['pagamenti', 'elenchi'].includes(process.argv[2])) console.log('  ' + nome + ' pagina ' + (giri + 1) + ': ' + j.items.length + ' righe' + (j.items[0] ? ', prima riga: ' + JSON.stringify(j.items[0]).slice(0, 200) : ''));
         tutti.push(...j.items.map(x => ({ descrizione: campo(x, /^descr/i) })));
         const l = (j.links || []).find(x => x && x.rel === 'next');
         const next = (l && l.href) || (j.next && (j.next.$ref || j.next.href)) || null;
         indirizzo = j.items.length && next && !visti.has(next) ? next : null;
     }
-    if (!tutti.length) throw new Error('EASY: elenco pagamenti vuoto');
-    // EASY da' solo la descrizione: tengo quelle vere (niente vuote ne' ".")
-    const buoni = tutti.filter(x => { const d = String(x.descrizione || '').trim(); return d && d !== '.'; });
-    if (!buoni.length) throw new Error('EASY: ' + tutti.length + ' pagamenti letti ma senza descrizione');
-    const r = await chiama(cfg, { azione: 'pagamenti', righe: buoni });
+    if (!tutti.length) throw new Error('EASY: elenco ' + nome + ' vuoto');
+    // tengo quelle vere (niente vuote ne' "."); la descrizione resta ESATTA come in EASY
+    const buoni = tutti.filter(x => { const d = String(x.descrizione ?? '').trim(); return d && d !== '.'; })
+        .map(x => ({ descrizione: String(x.descrizione) }));
+    if (!buoni.length) throw new Error('EASY: ' + tutti.length + ' righe di ' + nome + ' lette ma senza descrizione');
+    const r = await chiama(cfg, nome === 'pagamenti' ? { azione: 'pagamenti', righe: buoni } : { azione: 'elenco', tabella: nome, righe: buoni });
     return Number(r.salvati) || buoni.length;
 }
 
-async function easyPagamentiSeServe(cfg, forza = false) {
-    if (!cfg.easy || !cfg.easy.pagamenti_url || !/\/pagamenti/.test(cfg.easy.pagamenti_url)) return 0;
-    const st = statoLocale();
-    if (!forza && st.pagUltimoGiro && Date.now() - st.pagUltimoGiro < PAGAMENTI_OGNI_MINUTI * 60000) return 0;
-    salvaStatoLocale({ ...st, pagUltimoGiro: Date.now() });
-    try {
-        const n = await easyPagamenti(cfg);
-        if (forza || n !== st.pagUltimoTotale) registra('EASY     ', 'pagamenti copiati: ' + n);
-        salvaStatoLocale({ ...statoLocale(), pagUltimoTotale: n, pagErrori: 0 });
-        return n;
-    } catch (e) {
-        const n = (statoLocale().pagErrori || 0) + 1;
-        salvaStatoLocale({ ...statoLocale(), pagErrori: n });
-        if (n === 1 || n % 6 === 0) registra('ERRORE   ', 'EASY pagamenti: ' + e.message);
-        if (forza) throw e;
+// Copia degli elenchi (ogni ora, o subito con forza). Restituisce { pagamenti: n, marche: n, attrezzi: n }
+async function easyElenchiSeServe(cfg, forza = false, soli = ELENCHI) {
+    const esito = {};
+    if (!cfg.easy) return esito;
+    for (const nome of soli) {
+        const url = cfg.easy[nome + '_url'];
+        if (!url || !url.includes('/' + nome)) continue;
+        const st = statoLocale();
+        const chiave = 'elenco_' + nome;
+        const s = st[chiave] || {};
+        if (!forza && s.giro && Date.now() - s.giro < ELENCHI_OGNI_MINUTI * 60000) continue;
+        salvaStatoLocale({ ...st, [chiave]: { ...s, giro: Date.now() } });
+        try {
+            const n = await easyElenco(cfg, nome);
+            esito[nome] = n;
+            if (forza || n !== s.totale) registra('EASY     ', nome + ' copiati: ' + n);
+            salvaStatoLocale({ ...statoLocale(), [chiave]: { giro: Date.now(), totale: n, errori: 0 } });
+        } catch (e) {
+            const n = (s.errori || 0) + 1;
+            salvaStatoLocale({ ...statoLocale(), [chiave]: { ...s, giro: Date.now(), errori: n } });
+            if (n === 1 || n % 6 === 0) registra('ERRORE   ', 'EASY ' + nome + ': ' + e.message);
+            if (forza) throw e;
+        }
     }
+    return esito;
 }
 
 // v1.6.2: JSON della modifica cliente nello STESSO ORDINE dell'esempio del programmatore (idanagrafiche per primo,
@@ -612,7 +630,7 @@ async function lavora() {
             await giro(cfg);
             await easyRichieste(cfg).catch(() => {});   // senza internet: riprova al giro dopo
             await easySeServe(cfg);
-            await easyPagamentiSeServe(cfg);
+            await easyElenchiSeServe(cfg);
             await backupSeServe(cfg);
             if (erroriDiFila) registra('RIPRESO  ', 'collegamento di nuovo a posto');
             erroriDiFila = 0;
@@ -638,8 +656,16 @@ if (comando === 'easy') {
         const cfg = leggiConfig();
         if (!cfg.easy) throw new Error('config.json: manca la voce "easy" con "url"');
         console.log('Pagamenti da: ' + cfg.easy.pagamenti_url);
-        const n = await easyPagamentiSeServe(cfg, true);
-        console.log('Fatto: ' + n + ' pagamenti copiati su Supabase');
+        const r = await easyElenchiSeServe(cfg, true, ['pagamenti']);
+        console.log('Fatto: ' + (r.pagamenti || 0) + ' pagamenti copiati su Supabase');
+    })().catch(e => { console.error('ERRORE: ' + e.message); process.exit(1); });
+} else if (comando === 'elenchi') {
+    (async () => {
+        const cfg = leggiConfig();
+        if (!cfg.easy) throw new Error('config.json: manca la voce "easy" con "url"');
+        ELENCHI.forEach(n => console.log(n + ' da: ' + cfg.easy[n + '_url']));
+        const r = await easyElenchiSeServe(cfg, true);
+        console.log('Fatto: ' + ELENCHI.map(n => (r[n] || 0) + ' ' + n).join(', ') + ' copiati su Supabase');
     })().catch(e => { console.error('ERRORE: ' + e.message); process.exit(1); });
 } else if (comando === 'backup') {
     (async () => { const cfg = leggiConfig(); await backupSeServe(cfg, true); })()

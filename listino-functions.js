@@ -333,6 +333,7 @@ async function loadListino() {
     try {
         listinoArticoli = await listinoFetchAll('listino_articoli');
         listinoCaricato = true;
+        if (typeof easyColAggiornaPulsante === 'function') easyColAggiornaPulsante();   // v9.5.0: "Collega a EASY" solo admin
         // Inventario macchine: conteggi per il badge "in casa" (solo chi lo gestisce)
         if (typeof macCaricaPerListino === 'function') await macCaricaPerListino();
     } catch (error) {
