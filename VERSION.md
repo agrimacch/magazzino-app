@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.3 - 2026-12-07 (PRODUZIONE)
+elenco macchine cliente
+
 ## v9.2.1 - 2026-12-07 (PRODUZIONE)
 ok ext 2
 
