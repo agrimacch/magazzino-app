@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.1 - 2026-12-07 (PRODUZIONE)
+ok ext 2
+
 ## v9.2.0 - 2026-12-07 (PRODUZIONE)
 int ext 1
 
