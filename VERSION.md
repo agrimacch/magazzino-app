@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.9 - 2026-12-07 (PRODUZIONE)
+ok prezzi easy con punto
+
 ## v9.2.8 - 2026-12-07 (PRODUZIONE)
 ok prezzi al netto di iva a easy
 
