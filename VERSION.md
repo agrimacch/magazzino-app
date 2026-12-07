@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.10 - 2026-12-07 (PRODUZIONE)
+OK MAN REP
+
 ## v9.2.9 - 2026-12-07 (PRODUZIONE)
 ok prezzi easy con punto
 
