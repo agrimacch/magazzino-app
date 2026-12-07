@@ -1770,6 +1770,8 @@ function mzRapDatiScheda(x, righe, note1) {
         prezzo: r.prezzo_ic === null || r.prezzo_ic === undefined ? 0 : cent(r.prezzo_ic)
     }));
     if (t.manodopera > 0) voci.push({ codice: 'MAN', qta: ore, prezzo: cent(t.tariffaIc) });
+    // dic 2026: id_linea = numero della riga in EASY (1 = uscita, poi ricambi, poi manodopera)
+    voci.forEach((v, i) => { voci[i] = Object.assign({ id_linea: i + 1 }, v); });
     return {
         id_intervento: mzNumeroRap(x),
         id_cliente: Number(x.easy_anagrafica_id),
