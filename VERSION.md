@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.12 - 2026-12-07 (PRODUZIONE)
+dowgrade
+
 ## v9.2.11 - 2026-12-07 (PRODUZIONE)
 OK SCARICO MACCHINE ORDINE DECIDO IO
 
