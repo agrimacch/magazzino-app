@@ -106,17 +106,18 @@ function aziendaUscitaPer(testo) {
     const t = ' ' + aziendaNormComune(testo) + ' ';
     if (!t.trim()) return null;
     let migliore = null;
-    aziendaZoneUscita().forEach(z => z.comuni.forEach(c => {
+    aziendaZoneUscita().forEach((z, zi) => z.comuni.forEach(c => {
         const n = aziendaNormComune(c);
         if (!n) return;
         const pos = t.lastIndexOf(' ' + n + ' ');
         if (pos === -1) return;
         const fine = pos + n.length;
         if (!migliore || fine > migliore.fine || (fine === migliore.fine && n.length > migliore.n.length)) {
-            migliore = { n: n, fine: fine, importo: z.importo, comune: c };
+            migliore = { n: n, fine: fine, importo: z.importo, comune: c, zona: zi + 1 };
         }
     }));
-    return migliore ? { importo: migliore.importo, comune: migliore.comune } : null;
+    // dic 2026: zona = 1, 2... (in EASY l'uscita va come DIR_1, DIR_2...)
+    return migliore ? { importo: migliore.importo, comune: migliore.comune, zona: migliore.zona } : null;
 }
 
 // Pannello: zone modificabili
