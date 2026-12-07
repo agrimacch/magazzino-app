@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.7.0, app v9.5.0)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.8.0, dic 2026)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -27,6 +27,10 @@
 //     (v1.6.0) MODIFICA CLIENTI: le richieste "MODIFICA" dell'app (stessa coda) vanno con POST all'indirizzo dei clienti
 //       (.../erp/clienti, voce "clienti_url" in config.json; se manca: quello della voce "url" senza ?filtri), con idanagrafiche.
 //     (v1.7.0) MARCHE e ATTREZZI: ogni ora copia .../erp/marche e .../erp/attrezzi in easy_marche / easy_attrezzi.
+//     (v1.8.0) MACCHINE DEL CLIENTE: resta in ascolto (azione "macchine_attendi", ~25 s per chiamata) e appena l'app
+//       chiede le macchine di un cliente chiama .../erp/macchine?idanagrafiche=... (voce "macchine_url" in config.json;
+//       se manca: quello dei clienti con /macchine al posto di /clienti) e le copia su Supabase (easy_macchine).
+//       Di notte (21-6) ascolta solo ogni 2 minuti, per non consumare chiamate inutili.
 //     Copia dei clienti: ogni "ogni_minuti" (10); senza filtri per data ricopia tutto; chi non c'e' piu' in EASY
 //       viene tolto anche dalla copia. Verso EASY il ponte scrive SOLO le richieste di nuovi clienti (POST /coda).
 // Verso internet si collega solo lui (HTTPS verso Supabase).
@@ -38,6 +42,7 @@
 //   node ponte.mjs easy     -> copia SUBITO tutte le anagrafiche di EASY, poi esce (prova)
 //   node ponte.mjs pagamenti -> copia SUBITO l'elenco dei pagamenti di EASY, poi esce (prova)
 //   node ponte.mjs elenchi  -> copia SUBITO pagamenti, marche e attrezzi di EASY, poi esce (prova)
+//   node ponte.mjs macchine 27844 -> legge SUBITO da EASY le macchine del cliente 27844 e le mostra (prova, non salva)
 //   node ponte.mjs          -> lavora sempre (cosi' lo avvia il servizio di Windows)
 // Il registro e' in C:\AGRIDESK\ponte\log\ponte-AAAA-MM.log
 // ============================================================
@@ -49,7 +54,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.7.0';
+const VERSIONE = '1.8.0';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -86,6 +91,8 @@ function leggiConfig() {
         // v1.7.0: marche e attrezzi (solo lettura)
         c.easy.marche_url = String(c.easy.marche_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/marche')).trim();
         c.easy.attrezzi_url = String(c.easy.attrezzi_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/attrezzi')).trim();
+        // v1.8.0: macchine del cliente (solo lettura, con ?idanagrafiche=...)
+        c.easy.macchine_url = String(c.easy.macchine_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/macchine')).trim();
     } else {
         c.easy = null;
     }
@@ -478,6 +485,64 @@ function easyCorpoModifica(dati) {
     return corpo;
 }
 
+// ---------- Macchine del cliente (v1.8.0) ----------
+// .../erp/macchine?idanagrafiche=N -> { items: [{ data, attrezzo, marca, modello, idmatricola, descrizione, tipo }] }
+async function easyMacchineCliente(cfg, idanagrafiche) {
+    const base = cfg.easy.macchine_url;
+    let indirizzo = base + (base.includes('?') ? '&' : '?') + 'idanagrafiche=' + encodeURIComponent(idanagrafiche);
+    const tutte = [];
+    const visti = new Set();
+    const campo = (x, re) => { const k = Object.keys(x || {}).find(k => re.test(k)); return k ? x[k] : undefined; };
+    for (let giri = 0; giri < 50 && indirizzo; giri++) {
+        visti.add(indirizzo);
+        const j = await easyPagina(cfg, null, 0, indirizzo);
+        tutte.push(...j.items.map(x => ({
+            data: campo(x, /^data$/i), attrezzo: campo(x, /^attrezzo$/i), marca: campo(x, /^marca$/i), modello: campo(x, /^modello$/i),
+            matricola: campo(x, /matricola/i), descrizione: campo(x, /^descr/i), tipo: campo(x, /^tipo$/i),
+        })));
+        const l = (j.links || []).find(x => x && x.rel === 'next');
+        const next = (l && l.href) || null;
+        indirizzo = j.items.length && next && !visti.has(next) ? next : null;
+    }
+    return tutte;
+}
+
+function notte() {
+    const ora = Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', hour12: false }));
+    return ora >= 21 || ora < 6;
+}
+
+// Ascolto continuo delle domande dell'app (separato dal giro di ogni minuto)
+async function ascoltaMacchine(cfg) {
+    if (!cfg.easy) return;
+    let erroriDiFila = 0;
+    for (;;) {
+        try {
+            const { richieste } = await chiama(cfg, { azione: 'macchine_attendi', attesa: notte() ? 2 : 25 });
+            const fatti = new Set();
+            for (const r of richieste || []) {
+                if (fatti.has(r.idanagrafiche)) continue;   // stesso cliente chiesto due volte: basta una lettura
+                fatti.add(r.idanagrafiche);
+                try {
+                    const righe = await easyMacchineCliente(cfg, r.idanagrafiche);
+                    await chiama(cfg, { azione: 'macchine_esito', id: r.id, idanagrafiche: r.idanagrafiche, righe });
+                    registra('MACCHINE ', 'cliente ' + r.idanagrafiche + ': ' + righe.length + ' righe da EASY');
+                } catch (e) {
+                    registra('ERRORE   ', 'macchine del cliente ' + r.idanagrafiche + ': ' + e.message);
+                    await chiama(cfg, { azione: 'macchine_esito', id: r.id, idanagrafiche: r.idanagrafiche, errore: e.message }).catch(() => {});
+                }
+            }
+            if (erroriDiFila) registra('RIPRESO  ', 'ascolto macchine di nuovo a posto');
+            erroriDiFila = 0;
+            if (notte()) await new Promise(ok => setTimeout(ok, 120000));
+        } catch (e) {
+            erroriDiFila++;
+            if (erroriDiFila === 1 || erroriDiFila % 60 === 0) registra('ERRORE   ', 'ascolto macchine: ' + e.message);
+            await new Promise(ok => setTimeout(ok, 30000));   // senza internet o funzione vecchia: riprovo con calma
+        }
+    }
+}
+
 // ---------- Nuovi clienti verso EASY (v1.4.0) ----------
 function easyIntestazioni(cfg, extra = {}) {
     const h = { Accept: 'application/json', ...extra };
@@ -624,6 +689,7 @@ async function lavora() {
     mkdirSync(cfg.cartella, { recursive: true });
     registra('AVVIO    ', 'ponte ' + VERSIONE + ', cartella ' + cfg.cartella);
     avviaSportello(cfg);
+    ascoltaMacchine(cfg);   // v1.8.0: in parallelo al giro di ogni minuto
     let erroriDiFila = 0;
     for (;;) {
         try {
@@ -666,6 +732,17 @@ if (comando === 'easy') {
         ELENCHI.forEach(n => console.log(n + ' da: ' + cfg.easy[n + '_url']));
         const r = await easyElenchiSeServe(cfg, true);
         console.log('Fatto: ' + ELENCHI.map(n => (r[n] || 0) + ' ' + n).join(', ') + ' copiati su Supabase');
+    })().catch(e => { console.error('ERRORE: ' + e.message); process.exit(1); });
+} else if (comando === 'macchine') {
+    (async () => {
+        const cfg = leggiConfig();
+        if (!cfg.easy) throw new Error('config.json: manca la voce "easy" con "url"');
+        const id = Number(process.argv[3]);
+        if (!(id > 0)) throw new Error('scrivi il numero del cliente EASY, es. node ponte.mjs macchine 27844');
+        console.log('Macchine da: ' + cfg.easy.macchine_url + '?idanagrafiche=' + id);
+        const righe = await easyMacchineCliente(cfg, id);
+        righe.forEach(r => console.log('  ' + [r.data, r.tipo, r.attrezzo, r.marca, r.modello, r.matricola ? 'matr. ' + r.matricola : '', r.descrizione].filter(Boolean).join(' | ')));
+        console.log('Fatto: ' + righe.length + ' righe (non salvate: e\' solo una prova)');
     })().catch(e => { console.error('ERRORE: ' + e.message); process.exit(1); });
 } else if (comando === 'backup') {
     (async () => { const cfg = leggiConfig(); await backupSeServe(cfg, true); })()

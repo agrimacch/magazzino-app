@@ -1077,7 +1077,8 @@ function mzRapMostra() {
         // Verranno scelti dall'elenco delle macchine del cliente in EASY (chiamata da fare); intanto si scrivono,
         // con i suggerimenti degli elenchi attrezzi / marche di EASY.
         '<div class="mz-sezione-form">&#128668; Macchina</div>' +
-        '<p class="mz-aiuto mz-mac-easy">Presto si sceglier&agrave; dalle macchine del cliente in EASY; intanto scrivila qui.</p>' +
+        '<p class="mz-aiuto mz-mac-easy">Scegli dalle macchine del cliente in EASY, oppure scrivila qui.</p>' +
+        '<div id="mz-r-macchine-easy" class="ana-mac hidden"></div>' +
         (mzRapSchedaPronto
             ? '<div class="mz-due">' +
                 '<div><label for="mz-r-attrezzo">Attrezzo</label><input type="text" id="mz-r-attrezzo" list="mz-r-attrezzi" autocomplete="off" value="' + mzEsc(x.attrezzo || '') + '"><datalist id="mz-r-attrezzi"></datalist></div>' +
@@ -1764,6 +1765,23 @@ function mzRapEasyBadge() {
         nome.readOnly = blocca;
         nome.classList.toggle('mz-bloccato', blocca);
     }
+    mzRapMacchineAggiorna();   // dic 2026: macchine del cliente
+}
+
+// Elenco delle macchine del cliente EASY (macchine-easy.js): si ridisegna solo se cambia il cliente
+let mzRapMacCliente = undefined;
+function mzRapMacchineAggiorna() {
+    if (typeof anaMacchineMostra !== 'function' || !mzRap || !mzRapSchedaPronto) return;
+    const chiave = mzRap.easy_anagrafica_id ? 'E' + mzRap.easy_anagrafica_id : (mzRap.easy_richiesta_id ? 'N' : '');
+    if (chiave === mzRapMacCliente && document.getElementById('mz-r-macchine-easy') && document.getElementById('mz-r-macchine-easy').innerHTML) return;
+    mzRapMacCliente = chiave;
+    if (!chiave) { anaMacchineNascondi('mz-r-macchine-easy'); return; }
+    anaMacchineMostra({
+        box: 'mz-r-macchine-easy', idanagrafiche: mzRap.easy_anagrafica_id, nuovo: !mzRap.easy_anagrafica_id,
+        onScelta: (m) => {
+            ['attrezzo', 'marca', 'modello', 'matricola'].forEach(c => { const el = document.getElementById('mz-r-' + c); if (el) el.value = m[c] || ''; });
+        }
+    });
 }
 
 function mzRapEasyScegli(c) {

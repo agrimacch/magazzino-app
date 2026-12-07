@@ -18,6 +18,9 @@
 //   easy_richieste           -> (v8.8.0) nuovi clienti da creare in EASY (tabella easy_coda, stato IN_ATTESA)
 //   easy_richiesta_esito { id, risposta?, errore? } -> il ponte ha mandato la richiesta a EASY (o ha avuto un errore)
 //                               (v9.3.0: per le MODIFICA dei clienti aggiorna subito easy_anagrafiche e segna CREATO)
+//   macchine_attendi { attesa? } -> (dic 2026) il ponte resta in ascolto fino a ~25 secondi: appena l'app chiede le
+//                               macchine di un cliente EASY (tabella easy_macchine_richieste) risponde con le domande
+//   macchine_esito { id, idanagrafiche, righe?, errore? } -> macchine del cliente lette da EASY: copia in easy_macchine
 //   controllo                -> lo lancia Supabase ogni mattina (pg_cron, 7:00 d'inverno / 8:00 d'estate):
 //                               UN messaggio Telegram con l'esito del backup e lo stato del ponte
 //
@@ -406,6 +409,44 @@ Deno.serve(async (req) => {
             if (!dati.errore) await collegaRichieste().catch(() => 0);
             await db('server_stato?id=eq.1', 'PATCH', agg).catch(() => {});
             return risposta({ ok: true, tolte, totale: agg.easy_totale, avviso });
+        }
+
+        // dic 2026: MACCHINE DEL CLIENTE. Il ponte chiama questa azione di continuo e io aspetto (al massimo ~25 s)
+        // che l'app faccia una domanda: cosi' l'elenco arriva in pochi secondi con poche chiamate al giorno.
+        if (dati.azione === 'macchine_attendi') {
+            const fine = Date.now() + Math.min(Math.max(Number(dati.attesa) || 25, 1), 40) * 1000;
+            for (;;) {
+                const da = new Date(Date.now() - 10 * 60000).toISOString();
+                const righe = await db('easy_macchine_richieste?select=id,idanagrafiche&stato=eq.IN_ATTESA&created_at=gte.' + encodeURIComponent(da) + '&order=id.asc&limit=10') || [];
+                if (righe.length || Date.now() > fine) return risposta({ ok: true, richieste: righe });
+                await new Promise(ok => setTimeout(ok, 1500));
+            }
+        }
+
+        if (dati.azione === 'macchine_esito') {
+            const id = Number(dati.id), cliente = Number(dati.idanagrafiche);
+            if (!(id > 0) || !(cliente > 0)) return risposta({ ok: false, errore: 'id / idanagrafiche mancanti' }, 400);
+            const adesso = new Date().toISOString();
+            if (dati.errore) {
+                await db('easy_macchine_richieste?id=eq.' + id, 'PATCH', { stato: 'ERRORE', errore: String(dati.errore).slice(0, 500), fatta_at: adesso });
+                return risposta({ ok: true });
+            }
+            const righe = (Array.isArray(dati.righe) ? dati.righe : []).slice(0, 2000);
+            const testo = (v: unknown, n: number) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return t ? t.slice(0, n) : null; };
+            const data = (v: unknown) => { const t = String(v ?? '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null; };
+            await db('easy_macchine?idanagrafiche=eq.' + cliente, 'DELETE');
+            if (righe.length) {
+                await db('easy_macchine', 'POST', righe.map((x: any, i: number) => ({
+                    idanagrafiche: cliente, riga: i + 1, data: data(x.data),
+                    attrezzo: testo(x.attrezzo, 80), marca: testo(x.marca, 80), modello: testo(x.modello, 120),
+                    matricola: testo(x.matricola, 80), descrizione: testo(x.descrizione, 300), tipo: testo(x.tipo, 10),
+                    aggiornato_il: adesso,
+                })));
+            }
+            // fatte tutte le domande per quel cliente; via quelle vecchie (piu' di 2 giorni)
+            await db('easy_macchine_richieste?idanagrafiche=eq.' + cliente + '&stato=eq.IN_ATTESA', 'PATCH', { stato: 'FATTA', fatta_at: adesso });
+            await db('easy_macchine_richieste?created_at=lt.' + encodeURIComponent(new Date(Date.now() - 2 * 86400000).toISOString()), 'DELETE').catch(() => {});
+            return risposta({ ok: true, salvate: righe.length });
         }
 
         if (dati.azione === 'easy_richieste') {

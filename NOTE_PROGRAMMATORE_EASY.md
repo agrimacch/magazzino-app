@@ -4,7 +4,7 @@ Aggiornato: 7 dicembre 2026
 
 ## Cose da chiedere al programmatore
 
-### 1. Elenco delle macchine (attrezzo + matricola) del cliente
+### 1. Elenco delle macchine (attrezzo + matricola) del cliente - FATTO 7/12/2026 (GET .../erp/macchine?idanagrafiche=)
 Nelle richieste di intervento l'app deve poter pescare **la macchina del cliente** (attrezzo e matricola) su cui
 intervenire. Serve una chiamata che, dato il cliente EASY, restituisca l'elenco delle sue macchine con attrezzo
 e matricola.
@@ -41,7 +41,8 @@ dobbiamo poterlo **aggiungere**, quindi serve poter **modificare l'anagrafica** 
 
 ## Cose da aggiungere noi (in AGRIDESK) quando il programmatore ha fatto il suo lavoro
 
-### Dopo il punto 1 (macchine del cliente)
+### Dopo il punto 1 (macchine del cliente) - FATTO 7/12/2026 (ponte v1.8.0, tabelle easy_macchine)
+- Prossimo: chiamata per leggere anche lo storico delle riparazioni della macchina scelta.
 - Richieste di intervento e rapportini: scelto il cliente EASY, elenco delle sue macchine (marca, attrezzo, modello,
   matricola se presente) da cui scegliere quella dell'intervento.
 

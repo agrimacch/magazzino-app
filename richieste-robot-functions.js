@@ -601,6 +601,21 @@ async function rrControllaColonneMacchina() {
     } catch (e) { rrColMacchina = false; }
 }
 let rrElenchiEasy = null;
+// Elenco delle macchine del cliente EASY (macchine-easy.js): si ridisegna solo se cambia il cliente
+let rrMacCliente = undefined;
+function rrMacchineAggiorna() {
+    if (typeof anaMacchineMostra !== 'function' || !rrColonneMacchina()) return;
+    const chiave = rrEasyId ? 'E' + rrEasyId : (rrEasyRichiesta && rrEasyRichiesta.stato !== 'ANNULLATA' ? 'N' : '');
+    if (chiave === rrMacCliente) return;
+    rrMacCliente = chiave;
+    if (!chiave) { anaMacchineNascondi('rr-f-macchine-easy'); return; }
+    anaMacchineMostra({
+        box: 'rr-f-macchine-easy', idanagrafiche: rrEasyId, nuovo: !rrEasyId,
+        onScelta: (m) => {
+            ['attrezzo', 'marca', 'modello', 'matricola'].forEach(c => { document.getElementById('rr-f-' + c).value = m[c] || ''; });
+        }
+    });
+}
 async function rrSuggerimentiMacchina() {
     if (!rrElenchiEasy) {
         rrElenchiEasy = { attrezzi: [], marche: [] };
@@ -637,6 +652,7 @@ function rrEasyBadge() {
         ' <button type="button" class="mac-link" onclick="rrEasyCambia()">cambia cliente</button>';
     el.innerHTML = html;
     el.classList.toggle('hidden', !html);
+    rrMacchineAggiorna();   // dic 2026: macchine del cliente
 }
 
 function rrEasyScegli(c) {
@@ -753,6 +769,8 @@ function rrApriFinestra(r) {
     document.getElementById('rr-f-macchina').classList.toggle('hidden', !conMacchina);
     ['attrezzo', 'marca', 'modello', 'matricola'].forEach(c => { document.getElementById('rr-f-' + c).value = r ? (r[c] || '') : ''; });
     if (conMacchina) rrSuggerimentiMacchina();
+    rrMacCliente = undefined;
+    rrMacchineAggiorna();
     document.getElementById('rr-f-urgenza').value = r && r.urgenza ? r.urgenza : '';
     intSelezionaScelta('rr-f-tipo', r ? r.tipo : 'INT');
     intSelezionaScelta('rr-f-esito', r ? (r.esito || '') : '');
