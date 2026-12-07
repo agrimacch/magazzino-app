@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.7 - 2026-12-07 (PRODUZIONE)
+OK BUONI
+
 ## v9.2.6 - 2026-12-07 (PRODUZIONE)
 pulsante easy
 
