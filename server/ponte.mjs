@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.8.1, dic 2026)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.8.2, dic 2026)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -32,6 +32,7 @@
 //       se manca: quello dei clienti con /macchine al posto di /clienti) e le copia su Supabase (easy_macchine).
 //       Di notte (21-6) ascolta solo ogni 2 minuti, per non consumare chiamate inutili.
 //     (v1.8.1) STATI DELLA SCHEDA: ogni ora copia .../erp/riparazioni_stato in easy_stati_scheda (con gli altri elenchi).
+//     (v1.8.2) SCHEDA DI RIPARAZIONE: le richieste tipo RIPARAZIONE (rapportino chiuso consegnato) vanno con POST /coda.
 //     Copia dei clienti: ogni "ogni_minuti" (10); senza filtri per data ricopia tutto; chi non c'e' piu' in EASY
 //       viene tolto anche dalla copia. Verso EASY il ponte scrive SOLO le richieste di nuovi clienti (POST /coda).
 // Verso internet si collega solo lui (HTTPS verso Supabase).
@@ -55,7 +56,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.8.1';
+const VERSIONE = '1.8.2';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -578,7 +579,9 @@ async function easyRichieste(cfg) {
             let j = {};
             try { j = JSON.parse(testo); } catch { /* risposta non JSON: va bene lo stesso */ }
             await chiama(cfg, { azione: 'easy_richiesta_esito', id: r.id, risposta: { id: j.id, stato: j.stato } });
-            registra('EASY     ', (modifica ? 'modifica cliente mandata a EASY: n. ' + corpo.idanagrafiche + ' ' + (corpo.ragsocfiscale || '') : r.tipo === 'CARICO'
+            registra('EASY     ', (modifica ? 'modifica cliente mandata a EASY: n. ' + corpo.idanagrafiche + ' ' + (corpo.ragsocfiscale || '')
+                : r.tipo === 'RIPARAZIONE' ? 'scheda riparazione mandata a EASY: rapportino ' + (corpo.id_intervento || '') + ' cliente ' + (corpo.id_cliente || '') + ' JSON ' + JSON.stringify(corpo).slice(0, 600)
+                : r.tipo === 'CARICO'
                 ? 'carico mandato a EASY: ' + (corpo.codice_articolo || '') + ' matr. ' + (corpo.serial_number || '-') + (corpo.id_cliente ? ' cliente ' + corpo.id_cliente : ' magazzino')
                 : 'nuovo cliente mandato a EASY: ' + (corpo.ragione_sociale || '')) + ' (richiesta ' + r.id + (j.id ? ', coda EASY ' + j.id : '') + ')');
         } catch (e) {

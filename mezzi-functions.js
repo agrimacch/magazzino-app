@@ -71,6 +71,10 @@ let mzRapStati = null;               // [{ descrizione, chiusa_consegnata }] (nu
 // Stati delle riparazioni di EASY (.../erp/riparazioni_stato), usati se la tabella easy_stati_scheda non c'e'
 const MZ_STATI_PROVVISORI = ["ATT.RISP. FORNITORE RICAMBI", "FATTO ROTTAMAZIONE", "IN LAVORAZIONE", "IN VENDITA COME USATO", "LAVORO EFFETTUATO", "LAVORO EFFETTUATO_CONTO DA FARE", "LAVORO SOSPESO PER MOTIVI TECNICI", "LAVORO SOSPESO X ATT.RIC.", "LAVORO SOSPESO X CONF.PREV", "RIP DA FARE", "SCHEDA CHIUSA_CONSEGNATO"].map(d => ({ descrizione: d, chiusa_consegnata: d === 'SCHEDA CHIUSA_CONSEGNATO' }));
 const MZ_STATO_NUOVO = 'IN LAVORAZIONE';   // proposto per un rapportino nuovo
+// dic 2026: scheda di riparazione verso EASY (supabase/rapportini-scheda-easy.sql)
+let mzRapSchedaEasyPronto = false;   // colonne note_interne / ritiro / consegna_modo presenti?
+const MZ_RITIRO = ['CLIENTE', 'NOI', 'ASSISTENZA'];
+const MZ_CONSEGNA = ['CLIENTE', 'NOI'];
 const mzDriveInCorso = {};
 const mzDriveErrore = {};
 
@@ -219,12 +223,15 @@ async function mzRapControllaColonne() {
     if (mzRapportini.length) {
         mzRapPagPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'pagato');
         mzRapSchedaPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'stato_scheda');
+        mzRapSchedaEasyPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'ritiro');
     } else if (mzRapPagPronto === null) {
         try {
             const { error } = await supabaseClient.from('mezzi_rapportini').select('id, pagato, easy_anagrafica_id').limit(1);
             mzRapPagPronto = !error;
             const { error: e2 } = await supabaseClient.from('mezzi_rapportini').select('id, stato_scheda, data_consegna').limit(1);
             mzRapSchedaPronto = !e2;
+            const { error: e3 } = await supabaseClient.from('mezzi_rapportini').select('id, ritiro, consegna_modo, note_interne').limit(1);
+            mzRapSchedaEasyPronto = !e3;
         } catch (e) { mzRapPagPronto = false; mzRapSchedaPronto = false; }
     }
     if (mzRapSchedaPronto && mzRapStati === null) await mzRapCaricaStati();
@@ -263,7 +270,7 @@ async function mzRapCollegaClientiCreati() {
         for (const c of data) {
             for (const x of attesa.filter(y => y.easy_richiesta_id === c.id)) {
                 const { error: e2 } = await supabaseClient.from('mezzi_rapportini').update({ easy_anagrafica_id: c.idanagrafiche }).eq('id', x.id);
-                if (!e2) x.easy_anagrafica_id = c.idanagrafiche;
+                if (!e2) { x.easy_anagrafica_id = c.idanagrafiche; mzRapMandaScheda(x.id); }
             }
         }
     } catch (e) { console.log('Clienti EASY dei rapportini non collegati:', e && e.message ? e.message : e); }
@@ -1581,6 +1588,7 @@ async function mzSalvaRapportino() {
         mzRender();
         mzToast('&#10004; Rapportino salvato');
         mzSalvaSuDrive(id);
+        mzRapMandaScheda(id);   // dic 2026: scheda chiusa consegnata -> EASY
     } catch (err) {
         mzErrore(err, 'salvataggio rapportino');
         try { await mzCarica(); mzRender(); } catch (e) { /* niente */ }
@@ -1636,7 +1644,10 @@ function mzRapHtmlScheda(x) {
     const iniziali = typeof userInitials === 'object' && userInitials ? Array.from(new Set(Object.values(userInitials).map(v => String(v).toUpperCase()))).sort() : [];
     const chiusa = mzRapStatoChiuso(stato);
     const invio = x.easy_scheda_id ? 'n. <strong>' + mzEsc(x.easy_scheda_id) + '</strong>'
-        : (x.easy_scheda_invio === 'DA_MANDARE' ? '<em>da mandare a EASY</em>' : '<em>si crea in EASY quando la scheda &egrave; chiusa consegnata</em>');
+        : x.easy_scheda_invio === 'INVIATA' ? '&#9989; scheda mandata a EASY' + (x.easy_scheda_coda_id ? ' (richiesta n. ' + x.easy_scheda_coda_id + ')' : '')
+        : x.easy_scheda_coda_id ? '&#8987; in partenza verso EASY (richiesta n. ' + x.easy_scheda_coda_id + ')'
+        : x.easy_scheda_invio === 'DA_MANDARE' ? '<em>da mandare a EASY' + (x.easy_anagrafica_id ? '' : ' (aspetta che il cliente nuovo sia creato in EASY)') + '</em>'
+        : '<em>si crea in EASY quando la scheda &egrave; chiusa consegnata</em>';
     return '<div class="mz-sezione-form">&#128203; Scheda EASY</div>' +
         '<div class="mz-scheda">' +
             '<p class="mz-aiuto mz-scheda-id">ID scheda EASY: ' + invio + '</p>' +
@@ -1652,6 +1663,16 @@ function mzRapHtmlScheda(x) {
                 '<div><label for="mz-r-consegna">Data di consegna</label><input type="date" id="mz-r-consegna" value="' + mzEsc(x.data_consegna || mzOggi()) + '"></div>' +
                 '<div></div>' +
             '</div>' +
+            (mzRapSchedaEasyPronto
+                ? '<div class="mz-due">' +
+                    '<div><label for="mz-r-ritiro">Ritiro macchina</label><select id="mz-r-ritiro"><option value="">- scegli -</option>' +
+                        MZ_RITIRO.map(v => '<option' + (v === x.ritiro ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
+                    '<div><label for="mz-r-consegna-modo">Consegna macchina</label><select id="mz-r-consegna-modo"><option value="">- scegli -</option>' +
+                        MZ_CONSEGNA.map(v => '<option' + (v === x.consegna_modo ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
+                  '</div>' +
+                  '<label for="mz-r-note-interne">Note interne <small>(solo per noi: NON vanno sul rapportino del cliente, vanno nella scheda EASY)</small></label>' +
+                  '<textarea id="mz-r-note-interne" rows="2">' + mzEsc(x.note_interne || '') + '</textarea>'
+                : '') +
         '</div>';
 }
 
@@ -1672,6 +1693,71 @@ async function mzRapSuggerimentiMacchina() {
     const metti = (id, lista) => { const el = document.getElementById(id); if (el) el.innerHTML = lista.map(d => '<option value="' + mzEsc(d) + '"></option>').join(''); };
     metti('mz-r-attrezzi', mzRapElenchiEasy.attrezzi);
     metti('mz-r-marche', mzRapElenchiEasy.marche);
+}
+
+// ---------- Scheda di riparazione verso EASY (dic 2026) ----------
+// POST .../erp/coda con tipo RIPARAZIONE (la manda il ponte, come i clienti nuovi). Parte una volta sola, quando il
+// rapportino e' chiuso consegnato e il cliente e' di EASY. Campi chiesti da EASY:
+//   id_intervento (nostro numero rapportino), id_cliente, data_registrazione (data dell'intervento), data_consegna,
+//   operatore (iniziali), attrezzo, marca, modello, matricola, stato, note_interne, note_1 (note della richiesta del
+//   cliente), ritiro (CLIENTE/NOI/ASSISTENZA), consegna (CLIENTE/NOI), importo_manodopera (centesimi),
+//   tempo_manodopera, ricambi [{ codice, qta, prezzo }]
+function mzRapDatiScheda(x, righe, note1) {
+    const ivaK = 1 + (Number(x.iva) || MZ_IVA) / 100;
+    const ore = Number(x.ore) || 0;
+    const tariffa = Number(x.tariffa_oraria === undefined || x.tariffa_oraria === null ? MZ_TARIFFA_ORA : x.tariffa_oraria) || 0;   // IVA esclusa
+    return {
+        id_intervento: mzNumeroRap(x),
+        id_cliente: Number(x.easy_anagrafica_id),
+        data_registrazione: x.data || null,
+        data_consegna: x.data_consegna || null,
+        operatore: x.operatore || '',
+        attrezzo: x.attrezzo || '',
+        marca: x.marca || '',
+        modello: x.modello || '',
+        matricola: x.matricola || '',
+        stato: x.stato_scheda || '',
+        note_interne: x.note_interne || '',
+        note_1: note1 || '',
+        ritiro: x.ritiro || '',
+        consegna: x.consegna_modo || '',
+        importo_manodopera: Math.round(ore * tariffa * 100),     // centesimi, IVA esclusa
+        tempo_manodopera: Math.round(ore * 60),                  // minuti
+        ricambi: (righe || []).map(r => ({
+            codice: r.codice || '',
+            qta: Number(r.quantita) || 0,
+            prezzo: r.prezzo_ic === null || r.prezzo_ic === undefined ? 0 : Math.round((Number(r.prezzo_ic) / ivaK) * 100)   // centesimi, IVA esclusa
+        }))
+    };
+}
+
+async function mzRapMandaScheda(id) {
+    if (!mzRapSchedaEasyPronto) return;
+    const x = mzRapportini.find(r => r.id === id);
+    if (!x || x.easy_scheda_coda_id || !x.easy_anagrafica_id || !mzRapStatoChiuso(x.stato_scheda)) return;
+    try {
+        const { data: righe, error: er } = await supabaseClient.from('mezzi_rapportini_righe').select('codice, descrizione, quantita, prezzo_ic').eq('rapportino_id', id).order('posizione');
+        if (er) throw er;
+        let note1 = '';
+        if (x.richiesta_id) {
+            const { data: rich } = await supabaseClient.from('richieste_robot').select('note').eq('id', x.richiesta_id).maybeSingle();
+            note1 = rich && rich.note ? rich.note : '';
+        }
+        const dati = mzRapDatiScheda(x, righe || [], note1);
+        const { data: coda, error } = await supabaseClient.from('easy_coda').insert([{
+            tipo: 'RIPARAZIONE', dati: dati, created_by: mzEmail() || null
+        }]).select('id').single();
+        if (error) throw error;
+        const agg = { easy_scheda_coda_id: coda.id, easy_scheda_invio: 'IN_CODA' };
+        const { error: e2 } = await supabaseClient.from('mezzi_rapportini').update(agg).eq('id', id);
+        if (e2) throw e2;
+        Object.assign(x, agg);
+        mzToast('&#128228; Scheda del rapportino ' + mzNumeroRap(x) + ' in partenza verso EASY');
+        if (typeof mzRenderElencoRapportini === 'function') mzRenderElencoRapportini();
+    } catch (err) {
+        console.error('Scheda EASY non mandata:', err);
+        mzToast('&#9888;&#65039; Scheda non mandata a EASY: ' + mzEsc(err.message || err) + ' (riprova salvando di nuovo il rapportino)');
+    }
 }
 
 function mzRapStatoCambiato() {
@@ -1895,9 +1981,16 @@ function mzRapLeggiPagamento() {
         valori.data_consegna = chiusa ? ((document.getElementById('mz-r-consegna') || {}).value || mzOggi()) : null;
         valori.operatore = mzTesto((document.getElementById('mz-r-operatore') || {}).value) || null;
         valori.numero_scontrino = valori.documento === 'SCONTRINO' ? (mzTesto((document.getElementById('mz-r-scontrino') || {}).value) || null) : null;
+        if (mzRapSchedaEasyPronto) {
+            valori.ritiro = (document.getElementById('mz-r-ritiro') || {}).value || null;
+            valori.consegna_modo = (document.getElementById('mz-r-consegna-modo') || {}).value || null;
+            valori.note_interne = String((document.getElementById('mz-r-note-interne') || {}).value || '').trim().toUpperCase() || null;
+        }
         // La scheda parte verso EASY quando e' chiusa consegnata; dopo, ogni cambio di stato va aggiornato in EASY (lo fara' il ponte)
-        if (chiusa && !x.easy_scheda_id) valori.easy_scheda_invio = 'DA_MANDARE';
-        else if (x.easy_scheda_id && stato !== (x.stato_scheda || null)) valori.easy_scheda_invio = 'DA_AGGIORNARE';
+        const giaMandata = !!(x.easy_scheda_id || x.easy_scheda_coda_id);
+        if (chiusa && !giaMandata) valori.easy_scheda_invio = 'DA_MANDARE';
+        else if (!chiusa && !giaMandata) valori.easy_scheda_invio = null;
+        else if (giaMandata && stato !== (x.stato_scheda || null)) valori.easy_scheda_invio = 'DA_AGGIORNARE';
     }
     if (pagato && !x.pagato) valori.pagato_da = mzEmail();
     if (!pagato) valori.pagato_da = null;
@@ -1914,6 +2007,11 @@ function mzRapLeggiPagamento() {
         if (!valori.stato_scheda) errori.push('Scegli lo <strong>stato della scheda</strong>');
         if (!valori.operatore) errori.push('Scrivi l&#39;<strong>operatore</strong> (iniziali)');
         if (valori.data_consegna && valori.data_consegna > mzOggi()) errori.push('La data di consegna &egrave; nel futuro');
+        // la scheda chiusa va a EASY: servono ritiro e consegna
+        if (mzRapSchedaEasyPronto && valori.data_consegna) {
+            if (!valori.ritiro) errori.push('Scegli chi ha fatto il <strong>ritiro</strong> della macchina (CLIENTE, NOI o ASSISTENZA)');
+            if (!valori.consegna_modo) errori.push('Scegli chi fa la <strong>consegna</strong> della macchina (CLIENTE o NOI)');
+        }
     }
     return { valori, errori };
 }

@@ -550,6 +550,7 @@ Deno.serve(async (req) => {
                     const m = r.dati || {};
                     const cosa = r.tipo === 'MODIFICA' ? 'Modifica cliente EASY n. ' + (r.idanagrafiche || m.idanagrafiche || '?') + ' ' + (m.ragsocfiscale || '')
                         : r.tipo === 'CARICO' ? 'Carico macchina ' + (m.codice_articolo || '') + ' matr. ' + (m.serial_number || '-')
+                        : r.tipo === 'RIPARAZIONE' ? 'Scheda riparazione (rapportino ' + (m.id_intervento || '?') + ')'
                         : 'Nuovo cliente EASY ' + (m.ragione_sociale || '');
                     await telegram('\u26a0\ufe0f EASY: ' + cosa.trim() + ' (richiesta ' + id + ')\n' + String(dati.errore).slice(0, 400) +
                         (t === MAX_TENTATIVI_EASY ? '\n\nFermata dopo ' + t + ' tentativi: stato ERRORE.' : '\n\nIl ponte riprova ogni minuto (max ' + MAX_TENTATIVI_EASY + ' volte).')).catch(() => null);
@@ -560,6 +561,10 @@ Deno.serve(async (req) => {
                     stato: 'INVIATA', errore: null, inviata_at: new Date().toISOString(),
                     easy_id: Number(ris.id) > 0 ? Number(ris.id) : null, easy_stato: ris.stato ? String(ris.stato).slice(0, 40) : null,
                 });
+                // dic 2026: scheda di riparazione arrivata a EASY -> il rapportino risulta inviato
+                if (r.tipo === 'RIPARAZIONE') {
+                    await db('mezzi_rapportini?easy_scheda_coda_id=eq.' + id, 'PATCH', { easy_scheda_invio: 'INVIATA' }).catch(() => {});
+                }
                 // v9.3.0: modifica di un cliente arrivata a EASY -> aggiorno subito la copia (la prossima copia da EASY la conferma)
                 if (r.tipo === 'MODIFICA' && Number(r.idanagrafiche) > 0) {
                     try {
