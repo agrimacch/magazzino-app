@@ -428,6 +428,15 @@ Deno.serve(async (req) => {
                         if (r.errore !== msg) await db('easy_coda?id=eq.' + r.id, 'PATCH', { errore: msg });
                         continue;
                     }
+                    // v9.5.1: EASY non fa il carico senza matricola. Uso quella attuale della macchina (anche se scritta dopo la
+                    // richiesta); se non c'e' la invento: "AGD" + id della macchina (es. AGD123, max 30 caratteri) e la salvo
+                    // anche sulla macchina in AGRIDESK, cosi' app ed EASY hanno la stessa.
+                    let matricola = String(pc.matricola || '').trim();
+                    if (!matricola) {
+                        matricola = 'AGD' + Number(r.pezzo_id);
+                        await db('macchine_pezzi?id=eq.' + Number(r.pezzo_id) + '&matricola=is.null', 'PATCH', { matricola, updated_at: new Date().toISOString(), updated_by: 'EASY (matricola inventata)' }).catch(() => {});
+                        await db('macchine_pezzi?id=eq.' + Number(r.pezzo_id) + '&matricola=eq.', 'PATCH', { matricola, updated_at: new Date().toISOString(), updated_by: 'EASY (matricola inventata)' }).catch(() => {});
+                    }
                     // v9.4.0: tag dell'articolo (marca, attrezzo, modello), data_ordine = giorno della consegna (ora italiana),
                     // id_ordine = id AGRIDESK dell'ordine cliente
                     const art = (await db('listino_articoli?select=marchio,attrezzo,modello&id=eq.' + Number(pc.articolo_id)) || [])[0] || {};
@@ -449,15 +458,6 @@ Deno.serve(async (req) => {
                                 'Crealo in EASY (il carico riparte da solo entro un\'ora) oppure collegalo al nome giusto in AGRIDESK: Listino > Collega a EASY.').catch(() => null);
                         }
                         continue;
-                    }
-                    // v9.5.1: EASY non fa il carico senza matricola. Uso quella attuale della macchina (anche se scritta dopo la
-                    // richiesta); se non c'e' la invento: "AGD" + id della macchina (es. AGD123, max 30 caratteri) e la salvo
-                    // anche sulla macchina in AGRIDESK, cosi' app ed EASY hanno la stessa.
-                    let matricola = String(pc.matricola || '').trim();
-                    if (!matricola) {
-                        matricola = 'AGD' + Number(r.pezzo_id);
-                        await db('macchine_pezzi?id=eq.' + Number(r.pezzo_id) + '&matricola=is.null', 'PATCH', { matricola, updated_at: new Date().toISOString(), updated_by: 'EASY (matricola inventata)' }).catch(() => {});
-                        await db('macchine_pezzi?id=eq.' + Number(r.pezzo_id) + '&matricola=eq.', 'PATCH', { matricola, updated_at: new Date().toISOString(), updated_by: 'EASY (matricola inventata)' }).catch(() => {});
                     }
                     const giornoConsegna = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(pc.data_consegna));
                     r.dati = {

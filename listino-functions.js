@@ -1022,6 +1022,19 @@ function listinoCostruisciPiano(righeFile, articoliDb) {
             rinominatiId.add(candidati[0].id);
         }
     });
+    // v9.5.2: MARCHIO CAMBIATO (es. scritto come in EASY: "MM" -> "M.M."). Senza codici in comune: se per lo stesso
+    // ATTREZZO + MODELLO + NOTE c'e' UN solo articolo sparito dal file e UNA sola riga nuova, e' lo stesso articolo
+    // con il marchio scritto in un altro modo (non si cancella). Se sono piu' d'uno non si indovina.
+    const amn = x => String(x.attrezzo || '') + '|' + String(x.modello || '') + '|' + String(x.note || '');
+    const righeNuove2 = righeFile.filter(r => !dbPerChiave.has(r.chiave) && !rinominaDi.has(r.chiave) && r.modello);
+    righeNuove2.forEach(r => {
+        const stessi = righeNuove2.filter(x => amn(x) === amn(r));
+        const candidati = orfaniLiberi.filter(a => !rinominatiId.has(a.id) && amn(a) === amn(r));
+        if (stessi.length === 1 && candidati.length === 1) {
+            rinominaDi.set(r.chiave, candidati[0]);
+            rinominatiId.add(candidati[0].id);
+        }
+    });
 
     righeFile.forEach(r => {
         const rinominato = rinominaDi.get(r.chiave) || null;
