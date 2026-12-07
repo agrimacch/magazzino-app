@@ -1736,7 +1736,8 @@ async function mzRapSuggerimentiMacchina() {
 //   operatore (iniziali), attrezzo, marca, modello, matricola, stato, note_interne, note_1 (note della richiesta del
 //   cliente), ritiro (CLIENTE/NOI/ASSISTENZA), consegna (CLIENTE/NOI), importo_manodopera (euro IVA esclusa),
 //   tempo_manodopera (ore: 1,25 = 1 h 15'), lavori_eseguiti, ricambi [{ codice, qta, prezzo }]
-//   con l'uscita come prima voce (DIR_1 / DIR_2 = zona 1 / 2 dell'app) e la manodopera (MAN) dopo i ricambi.
+//   con l'uscita come prima voce (DIR_1 / DIR_2 = zona 1 / 2 dell'app). La manodopera NON e' una riga (niente MAN):
+//   va solo in importo_manodopera + tempo_manodopera.
 //   Tutti i prezzi IMPONIBILI (IVA esclusa) in EURO con i decimali, numero col punto (0.80) (dic 2026).
 //   La tariffa della manodopera si cambia solo in Dati aziendali.
 // Numero scheda completo: "1234" oppure "1234+GARANZIA"
@@ -1777,7 +1778,7 @@ function mzRapDatiScheda(x, righe, note1) {
     const cent = v => Math.round((Number(v) || 0) * 100 / (1 + iva / 100)) / 100;   // IVA compresa -> imponibile in euro
     const tariffa = x.tariffa_oraria === undefined || x.tariffa_oraria === null ? MZ_TARIFFA_ORA : Number(x.tariffa_oraria);
     const tariffaCent = Math.round(tariffa * 100) / 100;                             // euro all'ora, IVA esclusa
-    // Righe in EASY: prima l'uscita (DIR_1, DIR_2...), poi i ricambi, poi la manodopera (MAN: ore x prezzo all'ora)
+    // Righe in EASY: prima l'uscita (DIR_1, DIR_2...), poi i ricambi
     const voci = [];
     if (t.uscita > 0) voci.push({ codice: 'DIR_' + (x.uscita_zona || mzRapZonaUscita(x.uscita, x.indirizzo) || 1), qta: 1, prezzo: cent(t.uscita) });
     (righe || []).forEach(r => voci.push({
@@ -1785,8 +1786,8 @@ function mzRapDatiScheda(x, righe, note1) {
         qta: Number(r.quantita) || 0,
         prezzo: r.prezzo_ic === null || r.prezzo_ic === undefined ? 0 : cent(r.prezzo_ic)
     }));
-    if (t.manodopera > 0) voci.push({ codice: 'MAN', qta: ore, prezzo: tariffaCent });
-    // dic 2026: id_linea = numero della riga in EASY (1 = uscita, poi ricambi, poi manodopera)
+    // dic 2026: niente riga MAN: la manodopera va solo in importo_manodopera e tempo_manodopera (altrimenti EASY la conta due volte)
+    // dic 2026: id_linea = numero della riga in EASY (1 = uscita, poi ricambi)
     voci.forEach((v, i) => { voci[i] = Object.assign({ id_linea: i + 1 }, v); });
     return {
         id_intervento: mzNumeroRap(x),
