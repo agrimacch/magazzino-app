@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.4.2, app v8.9.0)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.5.0, app v9.2.0)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -22,6 +22,8 @@
 //     (v1.4.0) NUOVI CLIENTI: ogni minuto prende da Supabase le richieste "Crea in EASY" dell'app e le manda a EASY
 //     (POST .../erp/coda, indirizzo "coda_url" in config.json; se manca: quello dei clienti con /coda al posto di /clienti).
 //     (v1.4.1) CARICO MACCHINE: stessa coda, una richiesta per ogni macchina caricata (id_cliente solo se e' per un cliente).
+//     (v1.5.0) PAGAMENTI: ogni ora copia l'elenco dei pagamenti di EASY (.../erp/pagamenti, voce "pagamenti_url"
+//       in config.json; se manca: quello dei clienti con /pagamenti al posto di /clienti) nella tabella easy_pagamenti.
 //     Copia dei clienti: ogni "ogni_minuti" (10); senza filtri per data ricopia tutto; chi non c'e' piu' in EASY
 //       viene tolto anche dalla copia. Verso EASY il ponte scrive SOLO le richieste di nuovi clienti (POST /coda).
 // Verso internet si collega solo lui (HTTPS verso Supabase).
@@ -31,6 +33,7 @@
 //   node ponte.mjs prova    -> controlla il collegamento e la cartella, poi esce
 //   node ponte.mjs backup   -> fa SUBITO il backup di oggi, poi esce (prova)
 //   node ponte.mjs easy     -> copia SUBITO tutte le anagrafiche di EASY, poi esce (prova)
+//   node ponte.mjs pagamenti -> copia SUBITO l'elenco dei pagamenti di EASY, poi esce (prova)
 //   node ponte.mjs          -> lavora sempre (cosi' lo avvia il servizio di Windows)
 // Il registro e' in C:\AGRIDESK\ponte\log\ponte-AAAA-MM.log
 // ============================================================
@@ -42,7 +45,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.4.2';
+const VERSIONE = '1.5.0';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -72,6 +75,8 @@ function leggiConfig() {
         c.easy.ogni_minuti = Math.max(2, Number(c.easy.ogni_minuti) || (c.easy.usa_q ? 10 : 30));
         c.easy.filtro = c.easy.filtro && typeof c.easy.filtro === 'object' ? c.easy.filtro : {};
         c.easy.coda_url = String(c.easy.coda_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/coda')).trim();
+        // v1.5.0: elenco dei pagamenti (solo lettura)
+        c.easy.pagamenti_url = String(c.easy.pagamenti_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/pagamenti')).trim();
     } else {
         c.easy = null;
     }
@@ -392,6 +397,51 @@ async function easySeServe(cfg, forzaCompleta = false) {
     }
 }
 
+// ---------- Pagamenti di EASY (v1.5.0) ----------
+// Elenco corto (qualche decina, solo la descrizione): lo leggo tutto, seguendo il link "next" delle pagine, e lo mando intero a Supabase.
+const PAGAMENTI_OGNI_MINUTI = 60;
+
+async function easyPagamenti(cfg) {
+    const tutti = [];
+    const visti = new Set();
+    let indirizzo = cfg.easy.pagamenti_url;
+    for (let giri = 0; giri < 200 && indirizzo; giri++) {
+        visti.add(indirizzo);
+        const j = await easyPagina(cfg, null, 0, indirizzo);
+        // nomi dei campi presi senza badare a maiuscole/minuscole (idpagtestate / IDPAGTESTATE, descrizione / DESCRIZIONE)
+        const campo = (x, re) => { const k = Object.keys(x || {}).find(k => re.test(k)); return k ? x[k] : undefined; };
+        if (process.argv[2] === 'pagamenti') console.log('  pagina ' + (giri + 1) + ': ' + j.items.length + ' righe' + (j.items[0] ? ', prima riga: ' + JSON.stringify(j.items[0]).slice(0, 200) : ''));
+        tutti.push(...j.items.map(x => ({ descrizione: campo(x, /^descr/i) })));
+        const l = (j.links || []).find(x => x && x.rel === 'next');
+        const next = (l && l.href) || (j.next && (j.next.$ref || j.next.href)) || null;
+        indirizzo = j.items.length && next && !visti.has(next) ? next : null;
+    }
+    if (!tutti.length) throw new Error('EASY: elenco pagamenti vuoto');
+    // EASY da' solo la descrizione: tengo quelle vere (niente vuote ne' ".")
+    const buoni = tutti.filter(x => { const d = String(x.descrizione || '').trim(); return d && d !== '.'; });
+    if (!buoni.length) throw new Error('EASY: ' + tutti.length + ' pagamenti letti ma senza descrizione');
+    const r = await chiama(cfg, { azione: 'pagamenti', righe: buoni });
+    return Number(r.salvati) || buoni.length;
+}
+
+async function easyPagamentiSeServe(cfg, forza = false) {
+    if (!cfg.easy || !cfg.easy.pagamenti_url || !/\/pagamenti/.test(cfg.easy.pagamenti_url)) return 0;
+    const st = statoLocale();
+    if (!forza && st.pagUltimoGiro && Date.now() - st.pagUltimoGiro < PAGAMENTI_OGNI_MINUTI * 60000) return 0;
+    salvaStatoLocale({ ...st, pagUltimoGiro: Date.now() });
+    try {
+        const n = await easyPagamenti(cfg);
+        if (forza || n !== st.pagUltimoTotale) registra('EASY     ', 'pagamenti copiati: ' + n);
+        salvaStatoLocale({ ...statoLocale(), pagUltimoTotale: n, pagErrori: 0 });
+        return n;
+    } catch (e) {
+        const n = (statoLocale().pagErrori || 0) + 1;
+        salvaStatoLocale({ ...statoLocale(), pagErrori: n });
+        if (n === 1 || n % 6 === 0) registra('ERRORE   ', 'EASY pagamenti: ' + e.message);
+        if (forza) throw e;
+    }
+}
+
 // ---------- Nuovi clienti verso EASY (v1.4.0) ----------
 function easyIntestazioni(cfg, extra = {}) {
     const h = { Accept: 'application/json', ...extra };
@@ -535,6 +585,7 @@ async function lavora() {
             await giro(cfg);
             await easyRichieste(cfg).catch(() => {});   // senza internet: riprova al giro dopo
             await easySeServe(cfg);
+            await easyPagamentiSeServe(cfg);
             await backupSeServe(cfg);
             if (erroriDiFila) registra('RIPRESO  ', 'collegamento di nuovo a posto');
             erroriDiFila = 0;
@@ -554,6 +605,14 @@ if (comando === 'easy') {
         if (!cfg.easy) throw new Error('config.json: manca la voce "easy" con "url"');
         await easySeServe(cfg, true);
         console.log('Fatto: vedi il registro in ' + join(QUI, 'log'));
+    })().catch(e => { console.error('ERRORE: ' + e.message); process.exit(1); });
+} else if (comando === 'pagamenti') {
+    (async () => {
+        const cfg = leggiConfig();
+        if (!cfg.easy) throw new Error('config.json: manca la voce "easy" con "url"');
+        console.log('Pagamenti da: ' + cfg.easy.pagamenti_url);
+        const n = await easyPagamentiSeServe(cfg, true);
+        console.log('Fatto: ' + n + ' pagamenti copiati su Supabase');
     })().catch(e => { console.error('ERRORE: ' + e.message); process.exit(1); });
 } else if (comando === 'backup') {
     (async () => { const cfg = leggiConfig(); await backupSeServe(cfg, true); })()

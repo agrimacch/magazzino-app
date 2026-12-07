@@ -13,6 +13,7 @@
 //   anagrafiche { righe, inizio? } -> (v8.7.0) anagrafiche di EASY lette dal ponte: copia in easy_anagrafiche
 //   anagrafiche_esito { completo, inizio, totale, errore? } -> fine di un giro di copia; dopo una copia COMPLETA
 //                               toglie i clienti spariti da EASY (con un controllo di sicurezza)
+//   pagamenti { righe }      -> (v9.2.0) elenco completo dei pagamenti di EASY: copia in easy_pagamenti
 //   easy_richieste           -> (v8.8.0) nuovi clienti da creare in EASY (tabella easy_coda, stato IN_ATTESA)
 //   easy_richiesta_esito { id, risposta?, errore? } -> il ponte ha mandato la richiesta a EASY (o ha avuto un errore)
 //   controllo                -> lo lancia Supabase ogni mattina (pg_cron, 7:00 d'inverno / 8:00 d'estate):
@@ -305,6 +306,26 @@ Deno.serve(async (req) => {
             if (righe.length > 1000) return risposta({ ok: false, errore: 'massimo 1000 righe per volta' }, 400);
             const salvate = await salvaAnagrafiche(righe);
             return risposta({ ok: true, salvate });
+        }
+
+        // v9.2.0: elenco COMPLETO dei pagamenti di EASY (solo la descrizione). Sostituisce la copia:
+        // chi non c'e' piu' nell'elenco viene tolto (solo se l'elenco non e' vuoto).
+        if (dati.azione === 'pagamenti') {
+            const visti = new Set<string>();
+            const righe = (Array.isArray(dati.righe) ? dati.righe : [])
+                .map((x: any) => ({ descrizione: testo(x && x.descrizione) }))
+                .filter((x: any) => x.descrizione && x.descrizione !== '.' && !visti.has(x.descrizione) && visti.add(x.descrizione));
+            if (!righe.length) return risposta({ ok: false, errore: 'elenco pagamenti vuoto: non cambio niente' }, 400);
+            if (righe.length > 5000) return risposta({ ok: false, errore: 'troppi pagamenti' }, 400);
+            const adesso = new Date().toISOString();
+            const res = await fetch(base() + '/rest/v1/easy_pagamenti?on_conflict=descrizione', {
+                method: 'POST',
+                headers: intestazioni({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
+                body: JSON.stringify(righe.map((x: any) => ({ ...x, sincronizzato_il: adesso }))),
+            });
+            if (!res.ok) throw new Error('easy_pagamenti (' + res.status + '): ' + (await res.text()).slice(0, 200));
+            await db('easy_pagamenti?sincronizzato_il=lt.' + encodeURIComponent(adesso), 'DELETE');
+            return risposta({ ok: true, salvati: righe.length });
         }
 
         if (dati.azione === 'anagrafiche_esito') {

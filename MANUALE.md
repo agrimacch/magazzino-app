@@ -1176,3 +1176,11 @@ Libro degli ordini ai fornitori per **Consumabili e Ricambi** e **Scorte**, sepa
 **Su Supabase, in ordine:** `supabase/ordini-ricambi-1-campi.sql`, `-2-ordini.sql`, `-3-fornitori.sql`, `-4-proposte.sql`; funzione `notifica-telegram` aggiornata. Pulizia dei dati di prova: `supabase/pulizia-prove-ordini-ricambi.sql`.
 
 **File:** `ordini-ricambi-functions.js` (campi, allineamento, Excel per fornitore), `ordini-ricambi-libro.js` (libro, PDF/Excel, arrivi, proposte, programma), `ordini-ricambi.css`.
+
+## Pagamenti di EASY (v9.2.0, dic 2026)
+
+- **Elenco dei pagamenti da EASY:** il ponte sul server legge ogni ora `http://192.168.1.102:8081/ords/easydata1/erp/pagamenti` (EASY d&agrave; solo la `descrizione`; l'elenco &egrave; a pagine, il ponte segue il link `next`) e lo copia nella tabella `easy_pagamenti`. Chi non c'&egrave; pi&ugrave; in EASY viene tolto (solo se l'elenco arrivato non &egrave; vuoto). I pagamenti in EASY **non si modificano** dall'app: si scelgono soltanto. La voce &quot;.&quot; di EASY non compare.
+- **Nuovo cliente EASY:** il campo Pagamento &egrave; ora un **elenco a tendina** (facoltativo). Nella richiesta per EASY va solo la **descrizione** del pagamento, nel campo `pagamento` (come vuole il programmatore).
+- **Ordine cliente:** nuovo campo facoltativo **Pagamento EASY** (condizione per DDT / fattura) vicino al Metodo di pagamento, che resta quello di sempre (contanti, carta, ecc.). Scegliendo un cliente EASY viene proposto il suo pagamento (campo `pagamento` del cliente in EASY = descrizione, confrontata con l'elenco). Si vede nel dettaglio dell'ordine. Colonna `easy_pagamento` (descrizione) di `macchine_ordini`. Se l'elenco non c'&egrave; il campo resta nascosto e l'ordine funziona come prima.
+- **Per ora** dall'app non si crea e non si modifica nessun pagamento in EASY: si sceglie solo dall'elenco.
+- **Installazione:** `supabase/easy-pagamenti.sql` su Supabase; funzione `server-ponte` aggiornata (azione `pagamenti`); ponte `server/ponte.mjs` v1.5.0 sul server (prova: `node ponte.mjs pagamenti`). Facoltativo in `config.json`, voce easy: `"pagamenti_url"` (se manca si usa l'indirizzo dei clienti con /pagamenti al posto di /clienti).

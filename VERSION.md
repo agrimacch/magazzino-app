@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.1.1 - 2026-12-07 (PRODUZIONE)
+ok pagamenti easy
+
 ## v9.1.0 - 2026-12-05 (PRODUZIONE)
 sistemato grafiche
 
