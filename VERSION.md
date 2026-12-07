@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.3.0 - 2026-12-07 (PRODUZIONE)
+app per magazziniere implementata
+
 ## v9.2.12 - 2026-12-07 (PRODUZIONE)
 dowgrade
 
