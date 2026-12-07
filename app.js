@@ -69,6 +69,10 @@ const BUONI_RUOLI = ['admin', 'operatore'];
 
 function sezioneConsentita(sectionName) {
     if (sectionName === 'tecnici') sectionName = 'assistenza';
+    // v9.6.0: App magazziniere (MAG_RUOLI in magazziniere-functions.js: admin, operatori, magazzinieri).
+    // Il magazziniere vede SOLO la sua app.
+    if (sectionName === 'magazziniere') return typeof magPuoVedere === 'function' && magPuoVedere();
+    if (currentUserRole === 'magazziniere') return false;
     // Magazzino esterno mezzi (v8.1.0): MZ_RUOLI in mezzi-functions.js (dalla v8.5.0 admin, operatori e tecnici)
     if (sectionName === 'mezzi') return typeof mzPuoVedere === 'function' && mzPuoVedere();
     // Cartellini negozio (v8.3.0): CART_RUOLI in cartellini-functions.js (admin e operatori)
@@ -96,6 +100,7 @@ function ruoloEtichetta(role) {
     // dic 2026: senza emoji (grafica nuova), il ruolo si legge dalla scritta e dal colore
     if (role === 'admin') return 'Admin';
     if (role === 'tecnico') return 'Tecnico';
+    if (role === 'magazziniere') return 'Magazziniere';
     return 'Operatore';
 }
 
@@ -858,9 +863,14 @@ async function loadUserRole() {
     }
     // Grafica nuova: saluto "Buongiorno, Mario" e menu utente in alto (scrivania.js, menu.js)
     if (window.agdUtenteRiempi) window.agdUtenteRiempi();
-    if (window.agdScrivaniaAggiorna) window.agdScrivaniaAggiorna();
-    // Ordini Ricambi fase 4: proposte sotto soglia da confermare (Scrivania > Da fare)
-    if (typeof orContaProposte === 'function') orContaProposte();
+    // v9.6.0: il magazziniere non ha Scrivania ne' proposte (non legge quelle tabelle)
+    if (currentUserRole !== 'magazziniere') {
+        if (window.agdScrivaniaAggiorna) window.agdScrivaniaAggiorna();
+        // Ordini Ricambi fase 4: proposte sotto soglia da confermare (Scrivania > Da fare)
+        if (typeof orContaProposte === 'function') orContaProposte();
+        // v9.6.0: macchine pronte da avvisare, problemi, clienti da richiamare (app magazziniere)
+        if (typeof magContaAvvisi === 'function') magContaAvvisi();
+    }
     
     applyRolePermissions();
 }
@@ -868,7 +878,7 @@ async function loadUserRole() {
 function applyRolePermissions() {
     const roleBadge = document.getElementById('user-role');
     
-    roleBadge.classList.remove('admin', 'operatore', 'tecnico');
+    roleBadge.classList.remove('admin', 'operatore', 'tecnico', 'magazziniere');
     
     roleBadge.innerHTML = ruoloEtichetta(currentUserRole);
     roleBadge.classList.add(currentUserRole);
@@ -876,6 +886,10 @@ function applyRolePermissions() {
     const isAdmin = currentUserRole === 'admin';
     const isTecnico = currentUserRole === 'tecnico';
     document.body.classList.toggle('ruolo-tecnico', isTecnico);
+    // v9.6.0: il magazziniere vede solo la sua app (magazziniere.css nasconde menu e dashboard)
+    document.body.classList.toggle('ruolo-magazziniere', currentUserRole === 'magazziniere');
+    const magCard = document.getElementById('magazzino-magazziniere-card');
+    if (magCard) magCard.style.display = (sezioneConsentita('magazziniere') && currentUserRole !== 'magazziniere') ? 'flex' : 'none';
 
     // Il tecnico vede solo la card Tecnici
     const magazzinoCard = document.getElementById('dashboard-magazzino-card');
@@ -1008,6 +1022,12 @@ async function showMainScreen() {
     // Carica dati PRIMA di ripristinare la sezione
     // (il tecnico vede solo gli interventi esterni: niente dati di magazzino)
     const isTecnico = currentUserRole === 'tecnico';
+    // v9.6.0: il magazziniere entra direttamente nella sua app (non carica magazzino, listini, notifiche)
+    if (currentUserRole === 'magazziniere') {
+        if (typeof aziendaCarica === 'function') aziendaCarica();
+        openSection('magazziniere');
+        return;
+    }
     await loadAllUsers();
     // Dati aziendali per le intestazioni di ordini e report (non blocca l'avvio)
     if (typeof aziendaCarica === 'function') aziendaCarica();
@@ -1065,6 +1085,11 @@ async function showMainScreen() {
 // NAVIGAZIONE DASHBOARD E SEZIONI
 // ========================================
 function showDashboard() {
+    // v9.6.0: il magazziniere non ha la Dashboard: torna sempre alla sua app
+    if (currentUserRole === 'magazziniere') {
+        if (currentSection !== 'magazziniere') openSection('magazziniere');
+        return;
+    }
     currentSection = 'dashboard';
     ordinaCardAlfabetico();
     
@@ -1083,6 +1108,8 @@ function showDashboard() {
 
     // Avvisi listini fornitori scaduti o in scadenza (listini-fornitori-functions.js)
     if (typeof lfControllaScadenze === 'function') lfControllaScadenze();
+    // v9.6.0: avvisi dell'app magazziniere aggiornati ogni volta che si torna alla Dashboard
+    if (typeof magContaAvvisi === 'function') magContaAvvisi();
 }
 
 function openSection(sectionName) {
@@ -1112,6 +1139,8 @@ function openSection(sectionName) {
     if (sectionName !== 'scanner') {
         stopScanner();
     }
+    // v9.6.0: uscendo dall'app magazziniere si spegne la sua fotocamera
+    if (sectionName !== 'magazziniere' && typeof magChiudiScanner === 'function') magChiudiScanner();
     // Contanti: uscendo dalla sezione si spegne la fotocamera e si chiudono i QR
     if (sectionName !== 'contanti') {
         if (typeof contChiudiRicevi === 'function' && document.getElementById('cont-ricevi-modal')) contChiudiRicevi();
@@ -1140,6 +1169,8 @@ function openSection(sectionName) {
         applyRicambiFiltersAndSort();
     } else if (sectionName === 'scanner') {
         setTimeout(() => initScanner(), 100);
+    } else if (sectionName === 'magazziniere') {
+        if (typeof openMagazziniere === 'function') openMagazziniere();
     } else if (sectionName === 'utenti') {
         renderUsersList();
         tsMostra('newuser-turnstile');
@@ -2801,7 +2832,7 @@ async function renderUsersList() {
     users.forEach(user => {
         const row = document.createElement('tr');
         const isCurrentUser = user.email === loggedInUserEmail;
-        const roleClass = (user.role === 'admin' || user.role === 'tecnico') ? user.role : 'operatore';
+        const roleClass = (user.role === 'admin' || user.role === 'tecnico' || user.role === 'magazziniere') ? user.role : 'operatore';
         const roleText = ruoloEtichetta(user.role);
         
         const nomeUtente = String(user.nome || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

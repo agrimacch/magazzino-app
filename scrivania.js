@@ -72,6 +72,48 @@
     function voci() {
         const lista = [];
 
+        // 0) v9.6.0: macchine dall'app magazziniere (magazziniere-functions.js, magContaAvvisi)
+        //    problemi segnalati, macchine PRONTE da avvisare (una voce per ordine), clienti da richiamare
+        const mg = window.magAvvisiConteggio;
+        if (mg) {
+            const nomeM = function (x) { return [x.marchio, x.attrezzo, x.modello].filter(Boolean).join(' ') || x.riga_descrizione || 'Macchina'; };
+            const ordN = function (x) { return x.ordine_numero ? x.ordine_numero + '/' + x.ordine_anno : ''; };
+            const dataIt = function (ts) { const d = new Date(ts); return isNaN(d) ? '' : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
+            mg.problemi.forEach(function (x) {
+                lista.push({
+                    ico: 'alert', tono: 'rosso',
+                    titolo: 'Problema: ' + nomeM(x) + (x.cliente ? ' di ' + x.cliente : ''),
+                    dettaglio: (x.problema || '') + (x.problema_by ? ' \u00b7 ' + x.problema_by : ''),
+                    bottone: 'Apri',
+                    azione: function () { if (typeof magApriMacchina === 'function') magApriMacchina(x.id); }
+                });
+            });
+            const visti = {};
+            mg.daAvvisare.forEach(function (x) {
+                const k = x.ordine_id || ('p' + x.id);
+                if (visti[k]) return;
+                visti[k] = true;
+                const stesse = mg.daAvvisare.filter(function (y) { return (y.ordine_id || ('p' + y.id)) === k; });
+                lista.push({
+                    ico: 'ok', tono: 'giallo',
+                    titolo: (stesse.length > 1 ? stesse.length + ' macchine' : nomeM(x)) + ' di ' + (x.cliente || '') + (stesse.length > 1 ? ' pronte' : ' \u00e8 pronta'),
+                    dettaglio: 'PRONTA il ' + dataIt(x.pronta_at) + (x.pronta_by ? ' da ' + x.pronta_by : '') + (ordN(x) ? ' \u00b7 ordine ' + ordN(x) : ''),
+                    bottone: 'Avvisa su WhatsApp',
+                    azione: function () { if (typeof magAvvisaWhatsapp === 'function') magAvvisaWhatsapp(x.id); }
+                });
+            });
+            mg.daRichiamare.forEach(function (x) {
+                const gg = Math.floor((Date.now() - new Date(x.avvisato_at).getTime()) / 86400000);
+                lista.push({
+                    ico: 'cal', tono: 'arancio',
+                    titolo: (x.cliente || 'Il cliente') + ' non ha ancora ritirato',
+                    dettaglio: nomeM(x) + ' \u00b7 avvisato il ' + dataIt(x.avvisato_at) + ', sono passati ' + gg + ' giorni',
+                    bottone: 'Apri',
+                    azione: function () { if (typeof magApriMacchina === 'function') magApriMacchina(x.id); }
+                });
+            });
+        }
+
         // 1) Listini fornitori scaduti / in scadenza (stesso riquadro della Dashboard)
         const box = document.querySelector('#dashboard-view .lf-avviso-box');
         if (box && !box.classList.contains('hidden')) {

@@ -1504,3 +1504,11 @@ body.ord-pad-aperto { overflow: hidden; }
 .ord-cons-pezzo input { width: 18px; height: 18px; margin: 0; flex: 0 0 auto; }
 .ord-cons-pezzo small { font-weight: 400; color: #6b7280; }
 .ord-det-comp { color: #4b5563; }
+
+/* v9.6.0: consenso privacy nel modulo dell'ordine */
+.ord-privacy {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0 6px;
+}

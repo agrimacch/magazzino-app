@@ -709,6 +709,7 @@ function ordNuovoModulo() {
     ordFatture = [];
     ordImpostaDocumento(null);
     document.getElementById('ord-senza-installazione').checked = false;
+    if (document.getElementById('ord-privacy')) document.getElementById('ord-privacy').checked = false;   // v9.6.0
     document.getElementById('ord-sconto').value = '';
     ordAcconti = [];
     ordRenderAcconti();
@@ -1732,6 +1733,23 @@ function ordControllaClienteMetodo(testa, errori, nuovo) {
         errori.push('Il cliente deve essere di EASY: cercalo nella barra, oppure <strong>&#10133; Nuovo cliente</strong> per crearlo');
     }
     if (!prove && !document.getElementById('ord-metodo').value) errori.push('Scegli il <strong>metodo di pagamento</strong>');
+    // v9.6.0: telefono obbligatorio negli ordini nuovi (serve per avvisare il cliente su WhatsApp quando la macchina e' pronta)
+    if (nuovo && !prove && !testa.telefono) errori.push('Scrivi il <strong>telefono</strong> del cliente (serve per avvisarlo quando la macchina &egrave; pronta)');
+}
+
+// v9.6.0: consenso privacy (facoltativo). Colonne privacy_consenso / privacy_data (supabase/magazziniere-setup.sql):
+// si salvano solo se ci sono le colonne o se la casella e' spuntata
+function ordColonnaPrivacy() {
+    return ordOrdini.some(o => Object.prototype.hasOwnProperty.call(o, 'privacy_consenso'));
+}
+
+function ordCampiPrivacy() {
+    const el = document.getElementById('ord-privacy');
+    if (!el) return {};
+    const si = el.checked;
+    if (!si && !ordColonnaPrivacy()) return {};
+    const prima = ordInModifica && ordInModifica.privacy_consenso ? ordInModifica.privacy_data : null;
+    return { privacy_consenso: si, privacy_data: si ? (prima || ordOggiISO()) : null };
 }
 
 // ---------- Cliente: ricerca / scheda / modifica dei campi (v8.10.0) ----------
@@ -2258,7 +2276,7 @@ function ordLeggiTesta() {
         note: listinoPulisciTesto(v('note')),
         pagamento: listinoPulisciTesto(v('pagamento')),
         documento: ordLeggiDocumento()
-    }, easy);
+    }, easy, ordCampiPrivacy());
 }
 
 // Controllo del documento (scontrino / fattura)
@@ -2542,6 +2560,7 @@ function ordApriModifica(id) {
     ordFirmaImposta(ordFirme.vendita, o.firma);
     ordFirmaImposta(ordFirme.installazione, o.firma_installazione);
     document.getElementById('ord-senza-installazione').checked = !!o.senza_installazione;
+    if (document.getElementById('ord-privacy')) document.getElementById('ord-privacy').checked = !!o.privacy_consenso;   // v9.6.0
     document.getElementById('ord-sconto').value = Number(o.sconto) > 0 ? String(o.sconto).replace('.', ',') : '';
     // acconti: un vecchio acconto senza data prende la data dell'ordine
     ordAcconti = ordAccontiOrdine(o).map(a => ({ data: a.data || o.data || ordOggiISO(), importo: a.importo, metodo: a.metodo || '', operatore: a.operatore || null, at: a.at || null }));
@@ -2742,7 +2761,8 @@ function ordApriDettaglio(id, senzaAggiornareEasy) {
 
     const dati = [
         ['Data', ordDataIt(o.data)], ['Operatore', o.operatore], ['Indirizzo', o.indirizzo], ['Tel / Cell', o.telefono], ['E-mail', o.email],
-        ['C.F.', o.codice_fiscale], ['P.IVA', o.partita_iva], ['Documento', (ORD_DOCUMENTI[o.documento] || '') + (o.documento === 'FATTURA' && ordFattureTesto(o) ? ': ' + ordFattureTesto(o) : '')], ['Pagamento', o.pagamento], ['Note', o.note]
+        ['C.F.', o.codice_fiscale], ['P.IVA', o.partita_iva], ['Documento', (ORD_DOCUMENTI[o.documento] || '') + (o.documento === 'FATTURA' && ordFattureTesto(o) ? ': ' + ordFattureTesto(o) : '')], ['Pagamento', o.pagamento], ['Note', o.note],
+        ['Privacy', o.privacy_consenso ? 'Consenso dato' + (o.privacy_data ? ' il ' + ordDataIt(o.privacy_data) : '') : '']
     ].filter(d => d[1]);
 
     let html =
