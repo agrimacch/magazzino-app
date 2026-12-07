@@ -996,7 +996,7 @@ function mzRenderElencoRapportini() {
             '<td class="mz-rap-num"><strong>' + mzNumeroRap(x) + '</strong></td><td class="mz-rap-data">' + mzDataIt(x.data) + '</td><td class="mz-rap-cli">' + mzEsc(x.cliente) +
                 (mzRapNonSaldato(x) ? ' <span class="mz-badge-dasaldare" title="Scontrino non saldato">DA SALDARE ' + mzEuro(mzRapDaSaldareEuro(x)) + '</span>' : '') +
                 (x.pagato ? ' <span class="mz-badge-pagato">PAGATO</span>' : '') + '</td>' +
-            '<td class="mz-rap-mac">' + mzEsc([x.modello, x.matricola ? 'MATR. ' + x.matricola : ''].filter(Boolean).join(' - ')) + '</td>' +
+            '<td class="mz-rap-mac">' + mzEsc([[x.marca, x.modello].filter(Boolean).join(' '), x.matricola ? 'MATR. ' + x.matricola : ''].filter(Boolean).join(' - ')) + '</td>' +
             '<td class="mz-rap-tec">' + mzEsc(x.tecnico || '') + '</td><td class="mz-n mz-rap-tot"><strong>' + mzEuro(x.totale) + '</strong></td>' +
             '<td class="mz-rap-drive">' + (mzDriveInCorso[x.id] ? '&#8987;' : (x.drive_url ? '&#128452;&#65039;' : (mzDriveErrore[x.id] ? '&#10060;' : ''))) + '</td></tr>').join('') + '</tbody>';
 }
@@ -1073,9 +1073,20 @@ function mzRapMostra() {
             '<div><label for="mz-r-telefono">Telefono</label><input type="tel" id="mz-r-telefono" autocomplete="off" value="' + mzEsc(x.telefono || '') + '"></div>' +
             '<div><label for="mz-r-indirizzo">Indirizzo / paese</label><input type="text" id="mz-r-indirizzo" autocomplete="off" value="' + mzEsc(x.indirizzo || '') + '" oninput="mzRapUscitaAuto(true)"></div>' +
         '</div>' +
+        // dic 2026: macchina dell'intervento = attrezzo, marca, modello, matricola (se presente).
+        // Verranno scelti dall'elenco delle macchine del cliente in EASY (chiamata da fare); intanto si scrivono,
+        // con i suggerimenti degli elenchi attrezzi / marche di EASY.
+        '<div class="mz-sezione-form">&#128668; Macchina</div>' +
+        '<p class="mz-aiuto mz-mac-easy">Presto si sceglier&agrave; dalle macchine del cliente in EASY; intanto scrivila qui.</p>' +
+        (mzRapSchedaPronto
+            ? '<div class="mz-due">' +
+                '<div><label for="mz-r-attrezzo">Attrezzo</label><input type="text" id="mz-r-attrezzo" list="mz-r-attrezzi" autocomplete="off" value="' + mzEsc(x.attrezzo || '') + '"><datalist id="mz-r-attrezzi"></datalist></div>' +
+                '<div><label for="mz-r-marca">Marca</label><input type="text" id="mz-r-marca" list="mz-r-marche" autocomplete="off" value="' + mzEsc(x.marca || '') + '"><datalist id="mz-r-marche"></datalist></div>' +
+              '</div>'
+            : '') +
         '<div class="mz-due">' +
-            '<div><label for="mz-r-modello">Modello della macchina</label><input type="text" id="mz-r-modello" autocomplete="off" value="' + mzEsc(x.modello || '') + '"></div>' +
-            '<div><label for="mz-r-matricola">Matricola</label><input type="text" id="mz-r-matricola" autocomplete="off" value="' + mzEsc(x.matricola || '') + '"></div>' +
+            '<div><label for="mz-r-modello">Modello</label><input type="text" id="mz-r-modello" autocomplete="off" value="' + mzEsc(x.modello || '') + '"></div>' +
+            '<div><label for="mz-r-matricola">Matricola <small>(se presente)</small></label><input type="text" id="mz-r-matricola" autocomplete="off" value="' + mzEsc(x.matricola || '') + '"></div>' +
         '</div>' +
         '<label for="mz-r-lavori">Lavori eseguiti *</label><textarea id="mz-r-lavori" rows="3">' + mzEsc(x.lavori || '') + '</textarea>' +
         '<div class="mz-sezione-form">&#128295; Ricambi usati</div>' +
@@ -1102,9 +1113,13 @@ function mzRapMostra() {
     document.getElementById('mz-rap-elimina').classList.toggle('hidden', nuovo || !mzPuoGestire());
     document.getElementById('mz-rap-pdf').classList.toggle('hidden', nuovo);
     document.getElementById('mz-rap-modal').classList.remove('hidden');
+    // dic 2026: finestra a schermo intero, si riparte sempre dall'alto
+    const fin = document.querySelector('#mz-rap-modal .modal-content');
+    if (fin) fin.scrollTop = 0;
     mzRapRenderRighe();
     mzRapUscitaAuto(false);
     if (mzRapPagPronto) mzRapPagamentoAvvia();
+    if (mzRapSchedaPronto) mzRapSuggerimentiMacchina();
     // richieste di intervento: si caricano in sottofondo; a rapportino nuovo e vuoto propongo quelle di oggi
     mzRichCarica().then(() => {
         if (!mzRap) return;
@@ -1463,6 +1478,10 @@ async function mzSalvaRapportino() {
         indirizzo: mzTesto(document.getElementById('mz-r-indirizzo').value) || null,
         modello: mzTesto(document.getElementById('mz-r-modello').value) || null,
         matricola: mzTesto(document.getElementById('mz-r-matricola').value) || null,
+        ...(mzRapSchedaPronto ? {
+            attrezzo: mzTesto((document.getElementById('mz-r-attrezzo') || {}).value) || null,
+            marca: mzTesto((document.getElementById('mz-r-marca') || {}).value) || null
+        } : {}),
         lavori: String(document.getElementById('mz-r-lavori').value || '').trim().toUpperCase() || null,
         ore: mzRapLeggiOre(),
         uscita: mzCent(mzNum(document.getElementById('mz-r-uscita').value) || 0),
@@ -1624,6 +1643,25 @@ function mzRapHtmlScheda(x) {
                 '<div></div>' +
             '</div>' +
         '</div>';
+}
+
+// Suggerimenti per attrezzo e marca: elenchi di EASY (tabelle easy_attrezzi / easy_marche), letti una volta
+let mzRapElenchiEasy = null;
+async function mzRapSuggerimentiMacchina() {
+    if (!mzRapElenchiEasy) {
+        mzRapElenchiEasy = { attrezzi: [], marche: [] };
+        try {
+            const [a, m] = await Promise.all([
+                supabaseClient.from('easy_attrezzi').select('descrizione').order('descrizione').limit(5000),
+                supabaseClient.from('easy_marche').select('descrizione').order('descrizione').limit(5000)
+            ]);
+            if (!a.error) mzRapElenchiEasy.attrezzi = (a.data || []).map(x => x.descrizione).filter(Boolean);
+            if (!m.error) mzRapElenchiEasy.marche = (m.data || []).map(x => x.descrizione).filter(Boolean);
+        } catch (e) { /* senza elenchi si scrive a mano */ }
+    }
+    const metti = (id, lista) => { const el = document.getElementById(id); if (el) el.innerHTML = lista.map(d => '<option value="' + mzEsc(d) + '"></option>').join(''); };
+    metti('mz-r-attrezzi', mzRapElenchiEasy.attrezzi);
+    metti('mz-r-marche', mzRapElenchiEasy.marche);
 }
 
 function mzRapStatoCambiato() {
@@ -1876,6 +1914,7 @@ function mzHtmlRapportinoPdf(x, righe) {
         '</table>' +
         '<div class="rpt-sezione">Macchina</div>' +
         '<table class="mzr-dati"><colgroup><col style="width:14%"><col style="width:38%"><col style="width:12%"><col style="width:36%"></colgroup>' +
+            ((x.attrezzo || x.marca) ? '<tr>' + campo('Attrezzo', x.attrezzo) + campo('Marca', x.marca) + '</tr>' : '') +
             '<tr>' + campo('Modello', x.modello) + campo('Matricola', x.matricola) + '</tr>' +
         '</table>' +
         '<div class="rpt-sezione">Lavori eseguiti</div>' +
