@@ -56,6 +56,7 @@ let rafStorico = [];      // copie per "Annulla ultima operazione"
 let rafSceltaId = null;   // prima lettura della scatola per cui si sta scegliendo il modello
 let rafInSalvataggio = false;
 let rafCensimento = false; // carico iniziale delle macchine gia' in magazzino
+let rafOf = {};             // dic 2026: id articolo -> id ordine al fornitore scelto a mano (vuoto = automatico)
 let rafCreazione = null;   // { idLettura, codice, codiceModello } articolo in creazione dal carico
 
 // ----- Sessione salvata nel browser -----
@@ -79,6 +80,7 @@ function rafCaricaSessione() {
     } catch (e) { /* sessione illeggibile: si riparte */ }
     rafLetture = [];
     rafScelte = {};
+    rafOf = {};
     rafProssimoId = 1;
     rafOrdine = 'auto';
     rafCensimento = false;
@@ -494,9 +496,11 @@ function rafRender() {
             } else if (isSet) {
                 cosa = '&#129513; set: carica ' + macEsc(macDescrizioneComponenti(g.art.id)) + (g.scatole.some(s => s.matricola) ? '<br><small>matricole' + rafSetMatricolaTesto(g.art) + '</small>' : '');
             } else {
-                const attesa = assegna ? macPianoCarico(g.art.id, n).clienti : [];
+                const ofSel = assegna ? macOfSceltaHtml(g.art.id, rafOf[g.art.id] || '', 'class="mac-raf-of" onchange="rafOfCambiato(' + g.art.id + ', this.value)"') : '';
+                const attesa = assegna ? macPianoCarico(g.art.id, n, rafOf[g.art.id] || null).clienti : [];
                 const liberi = n - attesa.length;
-                cosa = (attesa.length ? '&#128100; ' + attesa.map(p => macEsc(p.cliente || '-')).join(', ') : '') +
+                cosa = (ofSel ? '<small>Da quale ordine al fornitore?</small><br>' + ofSel + '<br>' : '') +
+                    (attesa.length ? '&#128100; ' + attesa.map(p => macEsc(p.cliente || '-')).join(', ') : '') +
                     (attesa.length && liberi ? '<br>' : '') +
                     (liberi ? '&#9989; ' + liberi + ' disponibil' + (liberi === 1 ? 'e' : 'i') : '');
             }
@@ -786,7 +790,7 @@ async function rafConferma() {
                 const res = await macCaricaPezzi({
                     art: a, n: n, netto: a.netto_1 != null ? a.netto_1 : null, nettoOrdine: true,   // v8.4.0: prezzo dell'ordine se c'e'
                     matricole: g.scatole.map(s => s.matricola || null),
-                    assegna: assegna, dettaglio: 'CARICO A RAFFICA'
+                    assegna: assegna, dettaglio: 'CARICO A RAFFICA', of: rafOf[a.id] || null
                 });
                 clienti = res.clienti.length;
             }
@@ -1175,3 +1179,10 @@ document.addEventListener('DOMContentLoaded', () => {
 window.rafApri = rafApri;
 window.rafApriFoglio = rafApriFoglio;
 window.rafDopoSalvataggioListino = rafDopoSalvataggioListino;
+
+// dic 2026: ordine al fornitore scelto a mano per un modello del carico a raffica
+function rafOfCambiato(artId, v) {
+    if (v) rafOf[artId] = Number(v); else delete rafOf[artId];
+    rafRender();
+}
+window.rafOfCambiato = rafOfCambiato;
