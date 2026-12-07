@@ -76,6 +76,7 @@ const BUO_PAGAMENTI = ['CONTANTI', 'POS / CARTA', 'BONIFICO', 'ASSEGNO', 'OMAGGI
 let buoFiltroTipo = 'TUTTI';
 
 let buoBuoni = [];
+let buoColCategoria = false;     // dic 2026: colonna categoria (MACCHINE / RICAMBI) presente? supabase/buoni-macchine.sql
 let buoCaricati = false;
 let buoFiltro = 'TUTTI';
 let buoAnno = 'TUTTI';
@@ -235,7 +236,18 @@ async function buoCarica() {
         da += passo;
     }
     buoBuoni = tutti;
+    if (tutti.length) buoColCategoria = Object.prototype.hasOwnProperty.call(tutti[0], 'categoria');
+    else {
+        const { error } = await supabaseClient.from('buoni_regalo').select('id, categoria').limit(1);
+        buoColCategoria = !error;
+    }
     buoCaricati = true;
+}
+
+// dic 2026: reparto del buono (MACCHINE / RICAMBI)
+function buoScegliCategoria(c) {
+    document.getElementById('buo-f-categoria').value = c;
+    document.querySelectorAll('#buo-f-categoria-scelte button').forEach(x => x.classList.toggle('attivo', x.dataset.categoria === c));
 }
 
 async function openBuoniRegalo() {
@@ -367,6 +379,8 @@ function buoApriFinestra(b) {
     document.getElementById('buo-f-scadenza').value = b ? b.scadenza : buoPiuMesi(oggi, 12);
     document.getElementById('buo-f-note').value = b ? (b.note || '') : '';
     document.getElementById('buo-f-pagamento').value = b && b.pagamento && BUO_PAGAMENTI.includes(b.pagamento) ? b.pagamento : '';
+    document.getElementById('buo-f-categoria-box').classList.toggle('hidden', !buoColCategoria);
+    buoScegliCategoria(b && b.categoria ? b.categoria : '');
     buoAggiornaDurata();
 
     // Pulsanti dello stato (solo per un buono gia' salvato)
@@ -447,11 +461,13 @@ async function buoSalva() {
         note: buoTesto(document.getElementById('buo-f-note').value) || null,
         pagamento: document.getElementById('buo-f-pagamento').value || null
     };
+    if (buoColCategoria) valori.categoria = document.getElementById('buo-f-categoria').value || null;
     const errori = [];
     if (!valori.cliente) errori.push('Scrivi il <strong>nome del cliente</strong>');
     if (!valori.telefono) errori.push('Scrivi il <strong>telefono</strong>');
     if (!valori.importo) errori.push('Scrivi l&#39;<strong>importo</strong> (es. 50 oppure 50,00)');
     if (!valori.pagamento) errori.push('Scegli come &egrave; stato <strong>pagato</strong> il buono');
+    if (buoColCategoria && !valori.categoria) errori.push('Scegli il reparto: <strong>Macchine</strong> o <strong>Ricambi</strong>');
     if (prima && valori.importo && valori.importo < buoSpeso(prima) - 0.001) errori.push('Il cliente ha gi&agrave; speso <strong>' + buoEuro(buoSpeso(prima)) + '</strong>: l&#39;importo non pu&ograve; essere pi&ugrave; basso');
     if (!valori.scadenza) errori.push('Scegli la <strong>scadenza</strong>');
     else if (valori.scadenza < valori.data) errori.push('La scadenza &egrave; prima della data di emissione');
@@ -1042,3 +1058,4 @@ window.buoRipristina = buoRipristina;
 window.buoElimina = buoElimina;
 window.buoSalvaSuDrive = buoSalvaSuDrive;
 window.buoProvaDrive = buoProvaDrive;
+window.buoScegliCategoria = buoScegliCategoria;

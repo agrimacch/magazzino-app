@@ -4430,6 +4430,16 @@
                 <button type="button" data-tipo="SPESA" onclick="buoScegliTipo('SPESA')">&#128722; Buono spesa</button>
             </div>
 
+            <!-- dic 2026: reparto del buono. MACCHINE = come un ordine cliente (report per e-mail e contanti) -->
+            <div id="buo-f-categoria-box">
+                <label>Reparto * <small style="font-weight: 400; color: var(--gray);">(Macchine: conta nei report vendite e nei contanti come gli ordini clienti)</small></label>
+                <input type="hidden" id="buo-f-categoria" value="">
+                <div id="buo-f-categoria-scelte" class="int-scelte buo-f-tipi">
+                    <button type="button" data-categoria="MACCHINE" onclick="buoScegliCategoria('MACCHINE')">&#128668; Macchine</button>
+                    <button type="button" data-categoria="RICAMBI" onclick="buoScegliCategoria('RICAMBI')">&#128295; Ricambi</button>
+                </div>
+            </div>
+
             <div class="buo-f-due">
                 <div class="form-col">
                     <label for="buo-f-data">Data di emissione</label>

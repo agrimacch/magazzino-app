@@ -6,7 +6,8 @@
 //
 //   SETTIMANA (da lunedi' a domenica, mandata il lunedi' dopo alle 6): le "battute" degli ordini clienti giorno per giorno.
 //     Ogni acconto e ogni saldo e' una battuta (senza distinguere acconto o saldo), con la sua data,
-//     il metodo di pagamento, il cliente e l'importo; per contanti e assegni anche chi li ha ricevuti.
+//     il metodo di pagamento, il cliente e l'importo; per i contanti CHI LI HA ADESSO (sezione Contanti, CASSA se
+//     versati), per gli assegni chi li ha ricevuti. (dic 2026) Anche i buoni MACCHINE, come un ordine pagato.
 //     Totali della settimana per metodo.
 //   MESE: per ogni operatore (chi ha fatto l'ordine, non chi ha incassato) gli ordini SALDATI nel mese
 //     (data del saldo), le macchine e il totale dell'ordine intero. Gli ordini annullati non contano.
@@ -97,17 +98,37 @@ function numeroOrdine(o: any): string {
 // ---------- Calcoli (funzioni pure, provate a parte) ----------
 export type Battuta = { data: string; cliente: string; ordine: string; metodo: string; operatore: string; ricevuto: string; importo: number; annullato: boolean };
 
-// Solo per contanti e assegni si scrive chi li ha ricevuti (iniziali); per gli altri pagamenti resta vuoto
+// Solo per contanti e assegni si scrive chi ha i soldi (iniziali); per gli altri pagamenti resta vuoto
 const METODI_A_MANO = ['CONTANTI', 'ASSEGNO'];
+
+// dic 2026: chi ha FISICAMENTE i contanti adesso (sezione Contanti: passaggi col QR e versamenti).
+// chiave 'O<ordine>|A:<at>' / 'O<ordine>|S' / 'B<buono>|B' -> { detentore, versato }
+export type Detentori = Record<string, { detentore: string; versato: boolean }>;
+export function mappaDetentori(incassi: any[]): Detentori {
+    const out: Detentori = {};
+    (incassi || []).forEach(i => {
+        const k = (i.buono_id ? 'B' + i.buono_id : 'O' + i.ordine_id) + '|' + i.chiave;
+        out[k] = { detentore: String(i.detentore || '').toLowerCase(), versato: !!i.versato_at };
+    });
+    return out;
+}
+function iniz(email: unknown, iniziali: Record<string, string>): string {
+    const e = String(email || '').trim().toLowerCase();
+    if (!e) return '';
+    if (e === 'cassa') return 'CASSA';
+    return iniziali[e] || e.split('@')[0].toUpperCase();
+}
+// contanti -> chi li ha adesso (versati = CASSA); se non sono nei Contanti (prima dell'avvio) chi li ha ricevuti.
+// assegni -> chi li ha ricevuti
+function chiHa(metodo: string, ricevutoDa: unknown, chiave: string, iniziali: Record<string, string>, det: Detentori): string {
+    if (!METODI_A_MANO.includes(metodo)) return '';
+    if (metodo === 'CONTANTI' && det[chiave]) return det[chiave].versato ? 'CASSA' : iniz(det[chiave].detentore, iniziali);
+    return iniz(ricevutoDa, iniziali);
+}
 
 // Tutte le battute di un ordine: un acconto datato = una battuta; il saldo (ordine "pagato") = totale - acconti.
 // Stesse regole del PDF dell'ordine (ordMetodiPdfHtml in ordini-functions.js).
-export function battuteOrdine(o: any, iniziali: Record<string, string> = {}): Battuta[] {
-    const chi = (email: unknown, metodo: string): string => {
-        if (!METODI_A_MANO.includes(metodo) || !email) return '';
-        const e = String(email).trim().toLowerCase();
-        return iniziali[e] || e.split('@')[0].toUpperCase();
-    };
+export function battuteOrdine(o: any, iniziali: Record<string, string> = {}, det: Detentori = {}): Battuta[] {
     const base = {
         cliente: String(o.cliente || '').trim().toUpperCase(),
         ordine: numeroOrdine(o),
@@ -120,7 +141,7 @@ export function battuteOrdine(o: any, iniziali: Record<string, string> = {}): Ba
         const data = soloData(a && a.data);
         const imp = cent(Number(a && a.importo) || 0);
         const metodo = metodoPulito(a.metodo);
-        if (data && imp > 0) out.push({ ...base, data, metodo, ricevuto: chi(a.operatore, metodo), importo: imp });
+        if (data && imp > 0) out.push({ ...base, data, metodo, ricevuto: chiHa(metodo, a.operatore, 'O' + o.id + '|A:' + a.at, iniziali, det), importo: imp });
     }
     // Vecchi ordini con un solo acconto senza data: non si sa in che giorno e' stato battuto, non entra nel report
     if (o.pagato) {
@@ -130,16 +151,37 @@ export function battuteOrdine(o: any, iniziali: Record<string, string> = {}): Ba
         if (data && resto > 0) {
             const metodo = conAcconto ? (o.metodo_saldo || o.metodo_pagamento) : o.metodo_pagamento;
             const m = metodoPulito(metodo);
-            out.push({ ...base, data, metodo: m, ricevuto: chi(o.saldo_operatore, m), importo: resto });
+            out.push({ ...base, data, metodo: m, ricevuto: chiHa(m, o.saldo_operatore, 'O' + o.id + '|S', iniziali, det), importo: resto });
         }
     }
     return out;
 }
 
-export function calcolaSettimana(ordini: any[], giorno: string, iniziali: Record<string, string> = {}) {
+// dic 2026: un buono MACCHINE e' come un ordine pagato tutto il giorno dell'emissione (gli OMAGGIO non sono un incasso)
+export function buonoVale(b: any): boolean {
+    return !!b && b.categoria === 'MACCHINE' && !b.annullato_at && Number(b.importo) > 0 && !/OMAGGIO/i.test(String(b.pagamento || ''));
+}
+export function battuteBuono(b: any, iniziali: Record<string, string> = {}, det: Detentori = {}): Battuta[] {
+    if (!buonoVale(b) || !soloData(b.data)) return [];
+    const metodo = metodoPulito(b.pagamento);
+    return [{
+        data: soloData(b.data) as string,
+        cliente: String(b.cliente || '').trim().toUpperCase(),
+        ordine: 'BUONO ' + String(b.numero || '').padStart(4, '0') + '/' + (b.anno || ''),
+        metodo,
+        operatore: String(b.operatore || '').trim().toUpperCase(),
+        ricevuto: chiHa(metodo, b.created_by, 'B' + b.id + '|B', iniziali, det),
+        importo: cent(Number(b.importo) || 0),
+        annullato: false,
+    }];
+}
+
+export function calcolaSettimana(ordini: any[], giorno: string, iniziali: Record<string, string> = {}, det: Detentori = {}, buoni: any[] = []) {
     const dal = lunediDi(giorno);
     const al = piuGiorni(dal, 6);              // domenica (fiere)
-    const tutte = ordini.flatMap(o => battuteOrdine(o, iniziali)).filter(b => b.data >= dal && b.data <= al);
+    const tutte = ordini.flatMap(o => battuteOrdine(o, iniziali, det))
+        .concat(buoni.flatMap(b => battuteBuono(b, iniziali, det)))
+        .filter(b => b.data >= dal && b.data <= al);
     const giorni = [];
     for (let i = 0; i < 7; i++) {
         const data = piuGiorni(dal, i);
@@ -163,7 +205,7 @@ export function calcolaSettimana(ordini: any[], giorno: string, iniziali: Record
     };
 }
 
-export function calcolaMese(ordini: any[], pezzi: any[], anno: number, mese: number) {
+export function calcolaMese(ordini: any[], pezzi: any[], anno: number, mese: number, buoni: any[] = []) {
     const dal = anno + '-' + String(mese).padStart(2, '0') + '-01';
     const al = piuGiorni(mese === 12 ? (anno + 1) + '-01-01' : anno + '-' + String(mese + 1).padStart(2, '0') + '-01', -1);
     const saldati = ordini.filter(o => o.pagato && !o.annullato_at && soloData(o.saldo_data) &&
@@ -177,6 +219,13 @@ export function calcolaMese(ordini: any[], pezzi: any[], anno: number, mese: num
         r.ordini += 1;
         r.macchine += macchinePer[o.id] || 0;
         r.totale = cent(r.totale + (Number(o.totale) || 0));
+    });
+    // dic 2026: buoni MACCHINE del mese (data di emissione), a chi ha fatto il buono
+    buoni.filter(b => buonoVale(b) && soloData(b.data) && String(b.data).slice(0, 10) >= dal && String(b.data).slice(0, 10) <= al).forEach(b => {
+        const op = String(b.operatore || '').trim().toUpperCase() || '-';
+        const r = per[op] || (per[op] = { operatore: op, ordini: 0, macchine: 0, totale: 0 });
+        r.ordini += 1;
+        r.totale = cent(r.totale + (Number(b.importo) || 0));
     });
     const righe = Object.values(per).sort((x, y) => y.totale - x.totale || x.operatore.localeCompare(y.operatore));
     const nomeMese = MESI[mese - 1] + ' ' + anno;
@@ -322,6 +371,19 @@ async function dbTutto(percorso: string): Promise<any[]> {
 
 const CAMPI_ORDINE = 'id,anno,numero,cliente,operatore,totale,acconto,acconti,metodo_pagamento,metodo_saldo,pagato,saldo_data,saldo_operatore,annullato_at';
 
+// dic 2026: buoni MACCHINE (senza la colonna categoria: nessun buono) e contanti (senza tabella: chi li ha ricevuti)
+async function buoniMacchine(): Promise<any[]> {
+    try { return await dbTutto('buoni_regalo?select=id,anno,numero,cliente,data,importo,pagamento,categoria,operatore,created_by,annullato_at&categoria=eq.MACCHINE&annullato_at=is.null'); }
+    catch { return []; }
+}
+async function detentori(): Promise<Detentori> {
+    try { return mappaDetentori(await dbTutto('contanti_incassi?select=id,ordine_id,buono_id,chiave,detentore,versato_at&sparito=is.false')); }
+    catch {
+        try { return mappaDetentori(await dbTutto('contanti_incassi?select=id,ordine_id,chiave,detentore,versato_at&sparito=is.false')); }
+        catch { return {}; }
+    }
+}
+
 // email -> iniziali (user_roles), per scrivere chi ha ricevuto contanti e assegni
 async function iniziali(): Promise<Record<string, string>> {
     const out: Record<string, string> = {};
@@ -395,7 +457,7 @@ Deno.serve(async (req) => {
             const giorno = soloData(dati.dal);
             if (!giorno) return risposta({ ok: false, errore: 'Data della settimana mancante' }, 400);
             const ordini = await dbTutto('macchine_ordini?select=' + CAMPI_ORDINE);
-            return risposta({ ok: true, ...comuni('SETTIMANA'), report: calcolaSettimana(ordini, giorno, await iniziali()) });
+            return risposta({ ok: true, ...comuni('SETTIMANA'), report: calcolaSettimana(ordini, giorno, await iniziali(), await detentori(), await buoniMacchine()) });
         }
 
         if (dati.azione === 'mese') {
@@ -407,7 +469,7 @@ Deno.serve(async (req) => {
             for (let i = 0; i < ids.length; i += 200) {
                 pezzi = pezzi.concat(await dbTutto('macchine_pezzi?select=id,ordine_id&ordine_id=in.(' + ids.slice(i, i + 200).join(',') + ')'));
             }
-            return risposta({ ok: true, ...comuni('MESE'), report: calcolaMese(ordini, pezzi, anno, mese) });
+            return risposta({ ok: true, ...comuni('MESE'), report: calcolaMese(ordini, pezzi, anno, mese, await buoniMacchine()) });
         }
 
         if (dati.azione === 'richieste') {

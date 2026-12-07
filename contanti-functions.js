@@ -24,6 +24,7 @@ const contBlocchiAperti = { situazione: false, movimenti: false, report: false }
 
 function contBlocco(nome, aperto) { contBlocchiAperti[nome] = !!aperto; }
 let contOrdini = {};         // ordine_id -> { numero, anno, cliente }
+let contBuoni = {};          // dic 2026: buono_id -> { numero, anno, cliente } (buoni MACCHINE pagati in contanti)
 let contSel = new Set();     // miei incassi scelti per il QR / versamento
 let contQr = null;           // QR mostrato: { token, scade, timer, poll }
 let contScanner = null;
@@ -96,11 +97,17 @@ async function contCarica() {
     if (pas.error) throw pas.error;
     contIncassi = inc.data || [];
     contPassaggi = pas.data || [];
-    const ids = [...new Set(contIncassi.map(i => i.ordine_id))];
+    const ids = [...new Set(contIncassi.map(i => i.ordine_id).filter(Boolean))];
     contOrdini = {};
     if (ids.length) {
         const o = await supabaseClient.from('macchine_ordini').select('id, numero, anno, cliente').in('id', ids);
         if (!o.error) (o.data || []).forEach(x => { contOrdini[x.id] = x; });
+    }
+    const idsB = [...new Set(contIncassi.map(i => i.buono_id).filter(Boolean))];
+    contBuoni = {};
+    if (idsB.length) {
+        const b = await supabaseClient.from('buoni_regalo').select('id, numero, anno, cliente').in('id', idsB);
+        if (!b.error) (b.data || []).forEach(x => { contBuoni[x.id] = x; });
     }
     // tengo scelti solo quelli ancora miei (la prima volta: tutti i miei)
     const miei = new Set(contMiei().map(i => i.id));
@@ -130,6 +137,11 @@ async function openContanti() {
 
 // ---------- Disegno ----------
 function contTestoIncasso(i) {
+    if (i.buono_id) {
+        const b = contBuoni[i.buono_id];
+        return '<span class="cont-inc-ord">' + (b ? 'Buono N. ' + contEsc(String(b.numero).padStart(4, '0') + '/' + b.anno) + ' &middot; <strong>' + contEsc(b.cliente) + '</strong>' : 'Buono ' + i.buono_id) + '</span>' +
+            '<span class="cont-inc-sub">Buono macchine' + (i.data ? ' del ' + contData(i.data) : '') + ' &middot; registrato da ' + contEsc(contChi(i.registrato_da)) + '</span>';
+    }
     const o = contOrdini[i.ordine_id];
     return '<span class="cont-inc-ord">' + (o ? 'N. ' + contEsc(o.numero + '/' + o.anno) + ' &middot; <strong>' + contEsc(o.cliente) + '</strong>' : 'Ordine ' + i.ordine_id) + '</span>' +
         '<span class="cont-inc-sub">' + (i.tipo === 'SALDO' ? 'Saldo' : 'Acconto') + (i.data ? ' del ' + contData(i.data) : '') +
@@ -532,7 +544,21 @@ async function contRepScarica() {
             ordini.push(...(q.data || []));
             if (!q.data || q.data.length < 1000) break;
         }
-        const righe = ordini.flatMap(contRepBattute).filter(b => b.data >= dal && b.data <= al)
+        // dic 2026: anche i buoni MACCHINE (come un pagamento di un ordine; gli OMAGGIO non sono un incasso)
+        const buoni = [];
+        for (let da = 0; ; da += 1000) {
+            const q = await supabaseClient.from('buoni_regalo').select('id, numero, anno, cliente, data, importo, pagamento, categoria')
+                .eq('categoria', 'MACCHINE').is('annullato_at', null).order('id').range(da, da + 999);
+            if (q.error) break;   // colonna categoria non ancora creata: niente buoni
+            buoni.push(...(q.data || []));
+            if (!q.data || q.data.length < 1000) break;
+        }
+        const battuteBuoni = buoni.filter(b => !/OMAGGIO/i.test(b.pagamento || '') && Number(b.importo) > 0).map(b => ({
+            o: { id: 'B' + b.id, cliente: b.cliente, documento: '' },
+            etichetta: ' (BUONO ' + String(b.numero).padStart(4, '0') + '/' + b.anno + ')',
+            data: String(b.data).slice(0, 10), metodo: contRepMetodo(b.pagamento), importo: Math.round(Number(b.importo) * 100) / 100, chiave: 'B'
+        }));
+        const righe = ordini.flatMap(contRepBattute).concat(battuteBuoni).filter(b => b.data >= dal && b.data <= al)
             .sort((x, y) => x.data.localeCompare(y.data) || String(x.o.cliente || '').localeCompare(String(y.o.cliente || '')));
         // contanti: versati / da versare (per i pagamenti del periodo) e in mano a chi (adesso)
         const incassi = [];
@@ -543,7 +569,7 @@ async function contRepScarica() {
             if (!q.data || q.data.length < 1000) break;
         }
         const perChiave = {};
-        incassi.forEach(i => { perChiave[i.ordine_id + '|' + i.chiave] = i; });
+        incassi.forEach(i => { perChiave[(i.buono_id ? 'B' + i.buono_id : i.ordine_id) + '|' + i.chiave] = i; });
 
         const titoli = ['DATA', 'CLIENTE', 'SCONTRINO / FATTURA'].concat(CONT_REP_COLONNE.map(c => c.t)).concat(['VERSAMENTO CONTANTI']);
         const altri = righe.some(b => !CONT_REP_COLONNE.some(c => c.k === b.metodo));
@@ -551,7 +577,7 @@ async function contRepScarica() {
         const nCol = titoli.length;
         const totali = {};
         const dati = righe.map(b => {
-            const r = [contRepDataExcel(b.data), String(b.o.cliente || '').toUpperCase() + (b.o.numero ? ' (ORD. ' + b.o.numero + '/' + b.o.anno + ')' : ''), contRepDocumento(b.o)];
+            const r = [contRepDataExcel(b.data), String(b.o.cliente || '').toUpperCase() + (b.etichetta || (b.o.numero ? ' (ORD. ' + b.o.numero + '/' + b.o.anno + ')' : '')), contRepDocumento(b.o)];
             CONT_REP_COLONNE.forEach(c => r.push(c.k === b.metodo ? b.importo : null));
             if (altri) r.push(CONT_REP_COLONNE.some(c => c.k === b.metodo) ? null : b.importo);
             let vers = '';

@@ -242,7 +242,7 @@ function foglioSettimana(ss, r, azienda) {
   [100, 220, 75, 145, 75, 100].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
   let riga = intestazione(sh, 6, r.titolo, 'dal ' + giornoLungo(r.dal) + ' a ' + giornoLungo(r.al), azienda);
 
-  intestazioneTabella(sh, riga, ['Giorno', 'Cliente', 'Ordine', 'Pagamento', 'Ricevuto da', 'Importo']);
+  intestazioneTabella(sh, riga, ['Giorno', 'Cliente', 'Ordine', 'Pagamento', 'Chi li ha', 'Importo']);
   riga++;
   r.giorni.forEach(function (g) {
     // riga del giorno con il suo totale
@@ -289,7 +289,7 @@ function foglioSettimana(ss, r, azienda) {
   rigaTotale(sh, riga, 2, 'TOTALE SETTIMANA', r.totale, 6);
   riga += 2;
   nota(sh, riga, 6, r.battute + (r.battute === 1 ? ' battuta' : ' battute') +
-    '. Contano acconti e saldi degli ordini clienti di AGRIDESK nel giorno in cui sono stati battuti (senza distinguere acconto o saldo). Ricevuto da = chi ha preso contanti o assegni (vuoto per gli altri pagamenti).');
+    '. Contano acconti e saldi degli ordini clienti di AGRIDESK nel giorno in cui sono stati battuti (senza distinguere acconto o saldo). Anche i buoni MACCHINE. Chi li ha = per i contanti chi li ha adesso (CASSA se gi\u00e0 versati), per gli assegni chi li ha ricevuti (vuoto per gli altri pagamenti).');
   return sh;
 }
 
