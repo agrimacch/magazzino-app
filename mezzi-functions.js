@@ -73,6 +73,7 @@ const MZ_STATI_PROVVISORI = ["ATT.RISP. FORNITORE RICAMBI", "FATTO ROTTAMAZIONE"
 const MZ_STATO_NUOVO = 'IN LAVORAZIONE';   // proposto per un rapportino nuovo
 // dic 2026: scheda di riparazione verso EASY (supabase/rapportini-scheda-easy.sql)
 let mzRapSchedaEasyPronto = false;   // colonne note_interne / ritiro / consegna_modo presenti?
+let mzRapNroPronto = false;          // colonne nro_scheda / nro_scheda_agg presenti? (supabase/rapportini-nro-scheda.sql)
 const MZ_RITIRO = ['CLIENTE', 'NOI', 'ASSISTENZA'];
 const MZ_CONSEGNA = ['CLIENTE', 'NOI'];
 const mzDriveInCorso = {};
@@ -224,6 +225,7 @@ async function mzRapControllaColonne() {
         mzRapPagPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'pagato');
         mzRapSchedaPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'stato_scheda');
         mzRapSchedaEasyPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'ritiro');
+        mzRapNroPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'nro_scheda');
     } else if (mzRapPagPronto === null) {
         try {
             const { error } = await supabaseClient.from('mezzi_rapportini').select('id, pagato, easy_anagrafica_id').limit(1);
@@ -232,6 +234,8 @@ async function mzRapControllaColonne() {
             mzRapSchedaPronto = !e2;
             const { error: e3 } = await supabaseClient.from('mezzi_rapportini').select('id, ritiro, consegna_modo, note_interne').limit(1);
             mzRapSchedaEasyPronto = !e3;
+            const { error: e4 } = await supabaseClient.from('mezzi_rapportini').select('id, nro_scheda, nro_scheda_agg').limit(1);
+            mzRapNroPronto = !e4;
         } catch (e) { mzRapPagPronto = false; mzRapSchedaPronto = false; }
     }
     if (mzRapSchedaPronto && mzRapStati === null) await mzRapCaricaStati();
@@ -1681,6 +1685,15 @@ function mzRapHtmlScheda(x) {
                     '<div><label for="mz-r-consegna-modo">Consegna macchina</label><select id="mz-r-consegna-modo"><option value="">- scegli -</option>' +
                         MZ_CONSEGNA.map(v => '<option' + (v === x.consegna_modo ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>' +
                   '</div>' +
+                  (mzRapNroPronto
+                    ? '<div class="mz-due">' +
+                        '<div><label for="mz-r-nro-scheda">N. scheda <small>(solo numero)</small></label>' +
+                            '<input type="text" id="mz-r-nro-scheda" inputmode="numeric" autocomplete="off" maxlength="12" value="' + mzEsc(x.nro_scheda || '') + '" oninput="this.value = this.value.replace(/[^0-9]/g, \'\'); mzRapNroAnteprima()"></div>' +
+                        '<div><label for="mz-r-nro-agg">Dopo il + <small>(facoltativo)</small></label>' +
+                            '<input type="text" id="mz-r-nro-agg" autocomplete="off" maxlength="80" value="' + mzEsc(x.nro_scheda_agg || '') + '" oninput="mzRapNroAnteprima()"></div>' +
+                      '</div>' +
+                      '<p class="mz-aiuto" id="mz-r-nro-anteprima"></p>'
+                    : '') +
                   '<label for="mz-r-note-interne">Note interne <small>(solo per noi: NON vanno sul rapportino del cliente, vanno nella scheda EASY)</small></label>' +
                   '<textarea id="mz-r-note-interne" rows="2">' + mzEsc(x.note_interne || '') + '</textarea>'
                 : '') +
@@ -1715,6 +1728,21 @@ async function mzRapSuggerimentiMacchina() {
 //   tempo_manodopera (ore: 1,25 = 1 h 15'), lavori_eseguiti, ricambi [{ codice, qta, prezzo }]
 //   con l'uscita come prima voce (DIR_1 / DIR_2 = zona 1 / 2 dell'app) e la manodopera (MAN) dopo i ricambi.
 //   Tutti i prezzi IVA INCLUSA in centesimi. La tariffa della manodopera si cambia solo in Dati aziendali.
+// Numero scheda completo: "1234" oppure "1234+GARANZIA"
+function mzRapNroTesto(x) {
+    if (!x || !x.nro_scheda) return '';
+    return String(x.nro_scheda) + (x.nro_scheda_agg ? '+' + x.nro_scheda_agg : '');
+}
+
+function mzRapNroAnteprima() {
+    const el = document.getElementById('mz-r-nro-anteprima');
+    if (!el) return;
+    const n = String((document.getElementById('mz-r-nro-scheda') || {}).value || '').replace(/[^0-9]/g, '');
+    const agg = mzTesto(String((document.getElementById('mz-r-nro-agg') || {}).value || '').replace(/^\s*\+\s*/, ''));
+    el.innerHTML = n ? 'Sul rapportino e in EASY: <strong>' + mzEsc(n + (agg ? '+' + agg : '')) + '</strong>'
+        : (agg ? '&#9888;&#65039; Scrivi il numero della scheda' : '');
+}
+
 // Zona dell'uscita (1, 2...): quella del comune del cliente se l'importo e' il suo, altrimenti la zona con
 // quell'importo, altrimenti quella del comune; null se non c'e' uscita
 function mzRapZonaUscita(uscita, indirizzo) {
@@ -1760,6 +1788,8 @@ function mzRapDatiScheda(x, righe, note1) {
         importo_manodopera: cent(t.manodopera),                  // centesimi, IVA inclusa
         tempo_manodopera: ore,                                   // ore con i decimali (1 h 15 min = 1.25)
         lavori_eseguiti: x.lavori || '',
+        nro_scheda: x.nro_scheda ? Number(x.nro_scheda) : null,           // solo numero
+        nro_scheda_note: mzRapNroTesto(x),                                // numero + eventuale "+testo"
         ricambi: voci                                            // prezzo unitario in centesimi, IVA inclusa
     };
 }
@@ -1861,6 +1891,7 @@ function mzRapPagamentoAvvia() {
     }
     mzRapEasyBadge();
     mzRapPagRiepilogo();
+    mzRapNroAnteprima();
     const tot = document.getElementById('mz-r-totali');
     if (tot) new MutationObserver(mzRapPagRiepilogo).observe(tot, { childList: true });
 }
@@ -2019,6 +2050,11 @@ function mzRapLeggiPagamento() {
             valori.consegna_modo = (document.getElementById('mz-r-consegna-modo') || {}).value || null;
             valori.note_interne = String((document.getElementById('mz-r-note-interne') || {}).value || '').trim().toUpperCase() || null;
         }
+        if (mzRapNroPronto) {
+            const n = String((document.getElementById('mz-r-nro-scheda') || {}).value || '').replace(/[^0-9]/g, '');
+            valori.nro_scheda = n ? Number(n) : null;
+            valori.nro_scheda_agg = mzTesto(String((document.getElementById('mz-r-nro-agg') || {}).value || '').replace(/^\s*\+\s*/, '')) || null;
+        }
         // La scheda parte verso EASY quando e' chiusa consegnata; dopo, ogni cambio di stato va aggiornato in EASY (lo fara' il ponte)
         const giaMandata = !!(x.easy_scheda_id || x.easy_scheda_coda_id);
         if (chiusa && !giaMandata) valori.easy_scheda_invio = 'DA_MANDARE';
@@ -2040,6 +2076,7 @@ function mzRapLeggiPagamento() {
         if (!valori.stato_scheda) errori.push('Scegli lo <strong>stato della scheda</strong>');
         if (!valori.operatore) errori.push('Scrivi l&#39;<strong>operatore</strong> (iniziali)');
         if (valori.data_consegna && valori.data_consegna > mzOggi()) errori.push('La data di consegna &egrave; nel futuro');
+        if (mzRapNroPronto && valori.nro_scheda_agg && !valori.nro_scheda) errori.push('Hai scritto il testo dopo il + ma manca il <strong>numero della scheda</strong>');
         // la scheda chiusa va a EASY: servono ritiro e consegna
         if (mzRapSchedaEasyPronto && valori.data_consegna) {
             if (!valori.ritiro) errori.push('Scegli chi ha fatto il <strong>ritiro</strong> della macchina (CLIENTE, NOI o ASSISTENZA)');
@@ -2068,6 +2105,7 @@ function mzHtmlRapportinoPdf(x, righe) {
         '<div class="rpt-sezione">Cliente</div>' +
         '<table class="mzr-dati"><colgroup><col style="width:14%"><col style="width:38%"><col style="width:12%"><col style="width:36%"></colgroup>' +
             '<tr>' + campo('Cliente', x.cliente) + campo('Telefono', x.telefono) + '</tr>' +
+            (mzRapNroTesto(x) ? '<tr><td class="mzr-et">N. scheda</td><td class="mzr-val" colspan="3"><strong>' + mzEsc(mzRapNroTesto(x)) + '</strong></td></tr>' : '') +
             '<tr><td class="mzr-et">Indirizzo</td><td class="mzr-val" colspan="3">' + mzEsc(x.indirizzo || '') + '</td></tr>' +
         '</table>' +
         '<div class="rpt-sezione">Macchina</div>' +
@@ -3082,3 +3120,4 @@ window.mzPuoVedere = mzPuoVedere;
 window.mzRapEasyScollega = mzRapEasyScollega;
 window.mzRapPagRiepilogo = mzRapPagRiepilogo;
 window.mzRapStatoCambiato = mzRapStatoCambiato;
+window.mzRapNroAnteprima = mzRapNroAnteprima;

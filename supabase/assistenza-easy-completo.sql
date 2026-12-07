@@ -6,6 +6,7 @@
 --   2. easy-stati-scheda.sql     (stati della scheda = stati delle riparazioni di EASY)
 --   3. rapportini-scheda-easy.sql (scheda di riparazione verso EASY, note interne, ritiro, consegna, tariffa manodopera)
 --   4. easy-macchine.sql         (macchine del cliente da EASY)
+--   5. rapportini-nro-scheda.sql (numero scheda del rapportino)
 -- ============================================================
 
 -- ################ rapportini-pagamento.sql ################
@@ -205,6 +206,20 @@ drop policy if exists easy_macchine_lettura on public.easy_macchine;
 create policy easy_macchine_lettura on public.easy_macchine
     for select to authenticated using (public.puo_leggere_anagrafiche());
 -- nessuna policy di scrittura su easy_macchine: scrive solo la funzione server-ponte (chiave di servizio)
+
+notify pgrst, 'reload schema';
+
+
+-- ################ rapportini-nro-scheda.sql ################
+-- ============================================================
+-- AGRIDESK (7 dic 2026) - NUMERO SCHEDA DEL RAPPORTINO (per EASY e per il PDF)
+-- Da eseguire UNA volta su Supabase > SQL Editor (si puo' rieseguire: non cancella nulla).
+--   nro_scheda      = solo numero (va a EASY come nro_scheda)
+--   nro_scheda_agg  = testo facoltativo dopo il + (a EASY va nro_scheda_note = "numero+testo", es. 1234+GARANZIA)
+-- ============================================================
+
+alter table public.mezzi_rapportini add column if not exists nro_scheda     bigint;
+alter table public.mezzi_rapportini add column if not exists nro_scheda_agg text;
 
 notify pgrst, 'reload schema';
 
