@@ -2821,6 +2821,13 @@ function ordApriDettaglio(id, senzaAggiornareEasy) {
         azioni += '<button type="button" class="btn-back" data-ord-azione="correggi">&#128260; Correggi lo stato</button>';
         // v8.9.0: macchine gia' arrivate (ordini vecchi) -> richieste di carico verso EASY
         if (pezzi.some(p => p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA')) azioni += '<button type="button" class="btn-back" data-ord-azione="easy">&#128228; Manda il carico a EASY</button>';
+        // v9.6.0: ordine arrivato solo in parte -> il magazziniere aspetta il resto, salvo che l'ufficio dica di preparare lo stesso
+        const mancano = pezzi.filter(p => p.stato === 'DA_ORDINARE' || p.stato === 'ORDINATA').length;
+        if (inCasa && mancano && Object.prototype.hasOwnProperty.call(o, 'prepara_parziale')) {
+            azioni += o.prepara_parziale
+                ? '<button type="button" class="btn-back" data-ord-azione="parziale-no">&#9208;&#65039; Il magazziniere aspetti il resto dell&#39;ordine</button>'
+                : '<button type="button" class="btn-back" data-ord-azione="parziale-si">&#128230; Fai preparare le macchine arrivate (' + inCasa + ' di ' + (inCasa + mancano) + ')</button>';
+        }
         // v8.10.7: macchine rifiutate da EASY (10 tentativi) -> si rimettono in coda
         const easyErrori = pezzi.filter(p => { const es = ordEasyStatoPezzo(p); return es && es.cod === 'ERRORE'; }).length;
         if (easyErrori) azioni += '<button type="button" class="btn-back" data-ord-azione="easy-riprova">&#128260; Riprova invio a EASY (' + easyErrori + ')</button>';
@@ -3143,6 +3150,25 @@ function ordChiudiDettaglio() {
     ordDettaglioId = null;
 }
 
+// v9.6.0: "il cliente ritira lo stesso": le macchine gia' arrivate vanno nell'elenco Da preparare del magazziniere
+async function ordPreparaParziale(o, si) {
+    const msg = si
+        ? 'Far preparare al magazziniere le macchine gia\' arrivate dell\'ordine N. ' + ordNumero(o) + '?\n\nIl cliente ritira anche se l\'ordine non e\' completo.'
+        : 'Il magazziniere aspetta che arrivi tutto l\'ordine N. ' + ordNumero(o) + ' prima di prepararlo?';
+    if (!window.confirm(msg)) return;
+    const { error } = await supabaseClient.from('macchine_ordini')
+        .update({ prepara_parziale: si, prepara_parziale_by: si ? macUtente() : null, updated_at: new Date().toISOString() })
+        .eq('id', o.id);
+    if (error) {
+        await showCustomAlert('Non salvato:<br>' + macEsc(error.message) + '<br><br>Esegui su Supabase lo script <strong>supabase/magazziniere-setup.sql</strong>.', 'Errore', '&#10060;');
+        return;
+    }
+    o.prepara_parziale = si;
+    o.prepara_parziale_by = si ? macUtente() : null;
+    ordApriDettaglio(o.id);
+    if (typeof magContaAvvisi === 'function') magContaAvvisi();
+}
+
 async function ordAzione(azione) {
     const o = ordOrdini.find(x => x.id === ordDettaglioId);
     if (!o) return;
@@ -3154,6 +3180,7 @@ async function ordAzione(azione) {
     if (azione === 'correggi') return ordApriCorreggiStato(o);
     if (azione === 'easy') return ordMandaCaricoEasy(o);
     if (azione === 'easy-riprova') return ordEasyRiprova(o);   // v8.10.7
+    if (azione === 'parziale-si' || azione === 'parziale-no') return ordPreparaParziale(o, azione === 'parziale-si');   // v9.6.0
 
     const pezzi = ordPezziOrdine(o);
     const adesso = new Date().toISOString();

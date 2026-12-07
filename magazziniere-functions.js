@@ -2,10 +2,14 @@
 // APP MAGAZZINIERE (v9.6.0, ramo magazziniere)
 // ------------------------------------------------------------
 // Una sezione pensata per il lavoro del magazziniere, da PC, iPad e telefono:
-//  - Da preparare: macchine IN CASA per un ordine cliente, non ancora pronte
+//  - Da preparare: macchine IN CASA per un ordine cliente arrivato TUTTO (o che l'ufficio ha detto
+//    di preparare lo stesso), non ancora pronte
 //  - Pronte: segnate PRONTA, con lo stato dell'avviso al cliente
-//  - Matricola da registrare: macchine in casa senza matricola
+//  - Arrivate, aspettano il resto dell'ordine (solo da vedere)
 //  - In arrivo: macchine ordinate al fornitore per un cliente (solo da vedere)
+// Le macchine per il magazzino (senza ordine) non ci sono: si sa che restano in casa o in esposizione.
+// Robot e antizanzare CON installazione: niente WhatsApp, il cliente lo avvisa l'Assistenza
+// quando fissa il montaggio (stessa regola di ordCeInstallabile in ordini-functions.js).
 // Scheda della macchina: matricola (scrivendola, col lettore o con la fotocamera), posto,
 // "manca un pezzo / c'e' un problema", PRONTA, WhatsApp al cliente (testo gia' pronto).
 // NIENTE PREZZI. I dati arrivano SOLO dalle funzioni Supabase mag_elenco() e mag_azione()
@@ -71,14 +75,26 @@ function magMontaggio(x) {
     return null;
 }
 
+// Robot / antizanzare con il servizio di installazione: lo avvisa l'Assistenza
+function magInstallazione(x) {
+    if (x.senza_installazione) return false;
+    return /ROBOT|ZANZAR/i.test((x.attrezzo || '') + ' ' + (x.riga_descrizione || ''));
+}
+
+// L'ordine e' arrivato tutto (o l'ufficio ha detto di preparare lo stesso)?
+function magOrdinePronto(x) {
+    return !(Number(x.ordine_mancanti) > 0) || !!x.prepara_parziale;
+}
+
 // ---------- Gruppi ----------
 function magGruppi(lista) {
-    const g = { preparare: [], pronte: [], matricola: [], arrivo: [] };
+    const g = { preparare: [], pronte: [], attesa: [], arrivo: [] };
     (lista || magDati).forEach(x => {
+        if (!x.ordine_id) return;
         const inCasa = x.stato === 'IN_CASA';
-        if (inCasa && x.ordine_id && !x.pronta_at) g.preparare.push(x);
-        else if (inCasa && x.ordine_id && x.pronta_at) g.pronte.push(x);
-        else if (inCasa && !x.ordine_id) g.matricola.push(x);
+        if (inCasa && x.pronta_at) g.pronte.push(x);
+        else if (inCasa && magOrdinePronto(x)) g.preparare.push(x);
+        else if (inCasa) g.attesa.push(x);
         else if (x.stato === 'ORDINATA') g.arrivo.push(x);
     });
     // prima i problemi, poi chi aspetta da piu' tempo
@@ -90,6 +106,9 @@ function magGruppi(lista) {
 // Stato dell'avviso al cliente di una macchina pronta
 function magAvviso(x) {
     if (!x.pronta_at) return null;
+    if (magInstallazione(x)) return x.avvisato_at
+        ? { cod: 'ASSISTENZA_OK', testo: 'Installazione fissata' }
+        : { cod: 'ASSISTENZA', testo: 'Installazione: la fissa l\u0027Assistenza' };
     if (!x.avvisato_at) return { cod: 'DA_AVVISARE', testo: 'Da avvisare' };
     const gg = magGiorniDa(x.avvisato_at);
     if (gg >= MAG_GIORNI_RICHIAMO) return { cod: 'RICHIAMARE', testo: 'Da richiamare (' + gg + ' giorni)' };
@@ -151,9 +170,14 @@ function magVoceHtml(x) {
     if (x.problema) etich.push('<span class="mag-tag mag-tag-rosso">Problema</span>');
     if (x.stato === 'IN_CASA' && !x.matricola) etich.push('<span class="mag-tag mag-tag-blu">Manca la matricola</span>');
     if (m && !x.pronta_at && x.stato === 'IN_CASA') etich.push('<span class="mag-tag ' + (m.cod === 'MONTARE' ? 'mag-tag-arancio' : 'mag-tag-grigio') + '">' + m.testo + '</span>');
-    if (av) etich.push('<span class="mag-tag ' + (av.cod === 'AVVISATO' ? 'mag-tag-verde' : (av.cod === 'RICHIAMARE' ? 'mag-tag-rosso' : 'mag-tag-arancio')) + '">' + magEsc(av.testo) + '</span>');
+    if (av) etich.push('<span class="mag-tag ' + (av.cod === 'AVVISATO' ? 'mag-tag-verde' : (av.cod === 'RICHIAMARE' ? 'mag-tag-rosso' : (/^ASSISTENZA/.test(av.cod) ? 'mag-tag-blu' : 'mag-tag-arancio'))) + '">' + magEsc(av.testo) + '</span>');
+    if (!av && magInstallazione(x)) etich.push('<span class="mag-tag mag-tag-blu">Con installazione</span>');
+    if (x.stato === 'IN_CASA' && !x.pronta_at && Number(x.ordine_mancanti) > 0) {
+        etich.push('<span class="mag-tag ' + (x.prepara_parziale ? 'mag-tag-arancio' : 'mag-tag-grigio') + '">' +
+            (x.prepara_parziale ? 'Ordine parziale: preparala lo stesso' : 'Mancano ' + x.ordine_mancanti + ' macchine dell&#39;ordine') + '</span>');
+    }
     if (x.posto) etich.push('<span class="mag-tag mag-tag-grigio">Posto ' + magEsc(x.posto) + '</span>');
-    const per = x.ordine_id ? 'per <strong>' + magEsc(x.cliente || '') + '</strong>' + (magOrdine(x) ? ' &middot; ordine ' + magEsc(magOrdine(x)) : '') : 'per il magazzino';
+    const per = 'per <strong>' + magEsc(x.cliente || '') + '</strong>' + (magOrdine(x) ? ' &middot; ordine ' + magEsc(magOrdine(x)) : '');
     return '<button type="button" class="mag-voce' + (x.id === magSelId ? ' mag-voce-sel' : '') + (x.problema ? ' mag-voce-problema' : '') + '" data-mag-id="' + x.id + '"' + (x.id === magSelId ? ' aria-current="true"' : '') + '>' +
         '<span class="mag-voce-nome">' + magEsc(magNome(x)) + '</span>' +
         '<span class="mag-voce-per">' + per + (x.matricola ? ' &middot; MATR. ' + magEsc(x.matricola) : '') + '</span>' +
@@ -193,7 +217,7 @@ function magDisegna() {
             '<div class="mag-testa-titolo">' +
                 '<h2>Magazzino</h2>' +
                 '<p>' + giorni[oggi.getDay()].charAt(0).toUpperCase() + giorni[oggi.getDay()].slice(1) + ' ' + oggi.getDate() + ' ' + mesi[oggi.getMonth()] +
-                    ' &middot; ' + tot.preparare.length + ' da preparare &middot; ' + tot.pronte.length + ' pronte &middot; ' + tot.matricola.length + ' senza matricola</p>' +
+                    ' &middot; ' + tot.preparare.length + ' da preparare &middot; ' + tot.pronte.length + ' pronte</p>' +
             '</div>' +
             '<button type="button" class="mag-btn mag-btn-scan" data-mag-azione="scan-cerca">' +
                 '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>' +
@@ -207,7 +231,7 @@ function magDisegna() {
                     '<input type="search" id="mag-cerca" autocomplete="off" placeholder="Cerca o leggi: matricola, cliente, modello, posto" value="' + magEsc(magFiltro) + '"></label>' +
                 magGruppoHtml('preparare', 'Da preparare', 'mag-g-preparare', g.preparare, 'Niente da preparare.', false) +
                 magGruppoHtml('pronte', 'Pronte, aspettano il cliente', 'mag-g-pronte', g.pronte, 'Nessuna macchina pronta.', false) +
-                magGruppoHtml('matricola', 'In magazzino senza matricola', 'mag-g-matricola', g.matricola, 'Tutte le macchine hanno la matricola.', false) +
+                magGruppoHtml('attesa', 'Arrivate, aspettano il resto dell&#39;ordine', 'mag-g-arrivo', g.attesa, 'Nessuna.', true) +
                 magGruppoHtml('arrivo', 'In arrivo per i clienti', 'mag-g-arrivo', g.arrivo, 'Nessuna macchina in arrivo.', true) +
             '</nav>' +
             '<main class="mag-scheda" id="mag-scheda">' + (sel ? magSchedaHtml(sel) : '<div class="mag-scheda-vuota">Tocca una macchina per aprirla.</div>') + '</main>' +
@@ -218,13 +242,12 @@ function magSchedaHtml(x) {
     const m = magMontaggio(x);
     const av = magAvviso(x);
     const inCasa = x.stato === 'IN_CASA';
+    const inst = magInstallazione(x);
     const righe = [];
-    if (x.ordine_id) {
-        righe.push(['Per', '<strong>' + magEsc(x.cliente || '') + '</strong>']);
-        righe.push(['Ordine', 'N. ' + magEsc(magOrdine(x)) + (x.ordine_data ? ' del ' + magEsc(magData(x.ordine_data)) : '')]);
-    } else {
-        righe.push(['Per', 'il magazzino']);
-    }
+    righe.push(['Per', '<strong>' + magEsc(x.cliente || '') + '</strong>']);
+    righe.push(['Ordine', 'N. ' + magEsc(magOrdine(x)) + (x.ordine_data ? ' del ' + magEsc(magData(x.ordine_data)) : '')]);
+    if (Number(x.ordine_mancanti) > 0) righe.push(['Resto dell&#39;ordine', x.prepara_parziale ? '<strong class="mag-arancio">Ne mancano ' + x.ordine_mancanti + ': l&#39;ufficio dice di prepararla lo stesso</strong>' : 'Ne mancano ' + x.ordine_mancanti + ': aspetta il resto']);
+    if (inst) righe.push(['Installazione', 'S&igrave;: il cliente lo avvisa l&#39;Assistenza']);
     righe.push(['Stato', x.stato === 'ORDINATA' ? 'In arrivo dal fornitore' : (x.pronta_at ? 'PRONTA dal ' + magEsc(magDataOra(x.pronta_at)) + (x.pronta_by ? ' (' + magEsc(x.pronta_by) + ')' : '') : 'In casa')]);
     if (m) righe.push(['Come va consegnata', m.cod === 'MONTARE' ? '<strong class="mag-arancio">Montata, pronta all&#39;uso</strong>' : 'In scatola']);
     if (x.data_carico) righe.push(['Arrivata il', magEsc(magData(x.data_carico))]);
@@ -265,22 +288,31 @@ function magSchedaHtml(x) {
     }
 
     // Azioni
+    // v9.6.0: dopo PRONTA resta scritto in modo fisso
+    if (inCasa && x.pronta_at) {
+        h += '<div class="mag-box mag-box-pronta"><strong>&#10004; PRONTA</strong> il ' + magEsc(magDataOra(x.pronta_at)) + (x.pronta_by ? ' da ' + magEsc(x.pronta_by) : '') +
+            ' &middot; ' + (inst ? 'l&#39;ufficio e l&#39;Assistenza sono avvisati: fissano loro l&#39;installazione' : 'l&#39;ufficio &egrave; avvisato') + '</div>';
+    }
     h += '<div class="mag-azioni">';
-    if (inCasa && x.ordine_id && !x.pronta_at) {
+    if (inCasa && x.ordine_id && !x.pronta_at && !magOrdinePronto(x)) {
+        h += '<p class="mag-nota">L&#39;ordine non &egrave; ancora arrivato tutto: si prepara quando arriva il resto, oppure se l&#39;ufficio dice di prepararla lo stesso.</p>';
+    } else if (inCasa && x.ordine_id && !x.pronta_at) {
         if (!x.problema) h += '<button type="button" class="mag-btn mag-btn-problema" data-mag-azione="apri-problema">Manca un pezzo / c&#39;&egrave; un problema</button>';
         h += '<button type="button" class="mag-btn mag-btn-pronta" data-mag-azione="pronta">' +
             '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg> PRONTA</button>';
     } else if (inCasa && x.ordine_id && x.pronta_at) {
         h += '<button type="button" class="mag-btn mag-btn-secondario" data-mag-azione="non-pronta">Non &egrave; pronta (annulla)</button>';
-        h += '<button type="button" class="mag-btn mag-btn-whatsapp" data-mag-azione="whatsapp">' +
+        if (!inst) h += '<button type="button" class="mag-btn mag-btn-whatsapp" data-mag-azione="whatsapp">' +
             '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19.3z"/><path d="M9 9.5c.3 2 2.5 4.3 4.6 4.8l1.2-1.1 1.7.8-.4 1.6c-3.7.4-8-3.9-7.6-7.6l1.6-.4.8 1.7z"/></svg>' +
             (av && av.cod !== 'DA_AVVISARE' ? ' Avvisa di nuovo su WhatsApp' : ' Avvisa il cliente su WhatsApp') + '</button>';
     }
     h += '</div>';
-    if (inCasa && x.ordine_id && !x.pronta_at) {
+    if (inCasa && x.ordine_id && !x.pronta_at && magOrdinePronto(x)) {
         h += '<p class="mag-nota mag-nota-dx">Con PRONTA l&#39;ufficio riceve subito l&#39;avviso.</p>';
     }
-    if (av) {
+    if (av && /^ASSISTENZA/.test(av.cod)) {
+        h += '<p class="mag-nota mag-nota-dx">' + (x.avvisato_at ? 'Installazione fissata: segnato il ' + magEsc(magDataOra(x.avvisato_at)) + (x.avvisato_by ? ' da ' + magEsc(x.avvisato_by) : '') + '.' : 'Il cliente lo avvisa l&#39;Assistenza quando fissa l&#39;installazione.') + '</p>';
+    } else if (av) {
         h += '<p class="mag-nota mag-nota-dx">' + (av.cod === 'DA_AVVISARE' ? 'Il cliente non &egrave; ancora stato avvisato.' :
             'Avvisato il ' + magEsc(magDataOra(x.avvisato_at)) + (x.avvisato_by ? ' da ' + magEsc(x.avvisato_by) : '') + '.' + (av.cod === 'RICHIAMARE' ? ' <strong class="mag-rosso">Non &egrave; ancora passato: da richiamare.</strong>' : '')) + '</p>';
     }
@@ -328,7 +360,7 @@ function magTitolo(nome) {
 
 // Testo del messaggio (deciso il 7/12/2026), con tutte le macchine PRONTE dello stesso ordine
 function magTestoWhatsapp(x) {
-    const stesse = magDati.filter(y => y.ordine_id === x.ordine_id && y.stato === 'IN_CASA' && y.pronta_at);
+    const stesse = magDati.filter(y => y.ordine_id === x.ordine_id && y.stato === 'IN_CASA' && y.pronta_at && !magInstallazione(y));
     const macchine = (stesse.length ? stesse : [x]).map(magNome).filter((v, i, a) => a.indexOf(v) === i).join(', ');
     return 'Buongiorno ' + magTitolo(x.cliente) + ',\n' +
         'la informiamo che il suo ordine N. ' + magOrdine(x) + ' (' + macchine + ') è pronto per il ritiro.\n' +
@@ -349,7 +381,7 @@ async function magAvvisaWhatsapp(id) {
     const url = 'https://wa.me/' + numero + '?text=' + encodeURIComponent(magTestoWhatsapp(x));
     window.open(url, '_blank');
     if (!window.confirm('Hai mandato il messaggio su WhatsApp?\n\nPremi OK per segnare il cliente come avvisato.')) return;
-    const stesse = magDati.filter(y => y.ordine_id === x.ordine_id && y.stato === 'IN_CASA' && y.pronta_at);
+    const stesse = magDati.filter(y => y.ordine_id === x.ordine_id && y.stato === 'IN_CASA' && y.pronta_at && !magInstallazione(y));
     for (const y of (stesse.length ? stesse : [x])) {
         await magAzione(y.id, 'AVVISATO');
     }
@@ -526,8 +558,9 @@ async function magAvvisiUfficio() {
     if (!ok) return null;
     const g = magGruppi(magDati);
     return {
-        daAvvisare: g.pronte.filter(x => !x.avvisato_at),
-        daRichiamare: g.pronte.filter(x => x.avvisato_at && magGiorniDa(x.avvisato_at) >= MAG_GIORNI_RICHIAMO),
+        daAvvisare: g.pronte.filter(x => !x.avvisato_at && !magInstallazione(x)),
+        daRichiamare: g.pronte.filter(x => x.avvisato_at && !magInstallazione(x) && magGiorniDa(x.avvisato_at) >= MAG_GIORNI_RICHIAMO),
+        installazione: g.pronte.filter(x => magInstallazione(x) && !x.avvisato_at),
         problemi: magDati.filter(x => x.problema && x.stato === 'IN_CASA')
     };
 }
@@ -542,6 +575,12 @@ async function magContaAvvisi() {
     if (typeof window.agdScrivaniaAggiorna === 'function') window.agdScrivaniaAggiorna();
 }
 
+// Dall'ufficio (Assistenza): installazione fissata col cliente -> la voce esce dalla Scrivania
+async function magSegnaInstallazione(id) {
+    if (!window.confirm('Installazione fissata con il cliente?\n\nLa voce esce dalla Scrivania.')) return;
+    if (await magAzione(id, 'AVVISATO')) magContaAvvisi();
+}
+
 // Dall'ufficio: apre l'app magazziniere sulla macchina indicata
 function magApriMacchina(id) {
     magSelId = id;
@@ -554,4 +593,5 @@ window.magAvvisiUfficio = magAvvisiUfficio;
 window.magAvvisaWhatsapp = magAvvisaWhatsapp;
 window.magApriMacchina = magApriMacchina;
 window.magContaAvvisi = magContaAvvisi;
+window.magSegnaInstallazione = magSegnaInstallazione;
 window.magChiudiScanner = magChiudiScanner;

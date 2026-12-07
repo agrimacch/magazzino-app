@@ -371,3 +371,11 @@ body.ruolo-magazziniere #main-screen.active { padding-left: 0 !important; }
     color: #92400E;
     border: 2px solid #B45309;
 }
+
+/* Dopo PRONTA resta scritto (v9.6.0) */
+.mag-box-pronta {
+    border-color: #86EFAC;
+    background: #F0FDF4;
+    color: #14532D;
+    font-size: 15px;
+}

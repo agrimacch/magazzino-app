@@ -115,9 +115,16 @@ alter table public.macchine_pezzi add column if not exists avvisato_by text;
 alter table public.macchine_ordini add column if not exists privacy_consenso boolean;
 alter table public.macchine_ordini add column if not exists privacy_data     date;
 
+-- Ordine arrivato solo in parte: di solito il magazziniere aspetta il resto. Se l'ufficio lo decide
+-- ("il cliente ritira lo stesso") le macchine arrivate si preparano subito.
+alter table public.macchine_ordini add column if not exists prepara_parziale    boolean not null default false;
+alter table public.macchine_ordini add column if not exists prepara_parziale_by text;
+
 -- ------------------------------------------------------------
--- 4a. Elenco per l'app del magazziniere: macchine in casa o in arrivo
---     per un ordine cliente, e macchine in casa senza matricola.
+-- 4a. Elenco per l'app del magazziniere: macchine in casa o in arrivo per un ordine cliente
+--     (le macchine per il magazzino non ci sono: si sa che restano in casa o in esposizione).
+--     Per ogni macchina: quante macchine dello stesso ordine non sono ancora arrivate,
+--     se l'ufficio ha detto di preparare lo stesso, se l'ordine e' senza installazione.
 --     NIENTE PREZZI (ne' netti ne' prezzi di vendita).
 -- ------------------------------------------------------------
 create or replace function public.mag_elenco()
@@ -156,6 +163,10 @@ begin
             o.data            as ordine_data,
             o.telefono        as ordine_telefono,
             o.note            as ordine_note,
+            coalesce(o.senza_installazione, false) as senza_installazione,
+            coalesce(o.prepara_parziale, false)    as prepara_parziale,
+            (select count(*) from public.macchine_pezzi q
+              where q.ordine_id = p.ordine_id and q.stato in ('DA_ORDINARE', 'ORDINATA')) as ordine_mancanti,
             r.descrizione     as riga_descrizione,
             r.montaggio       as montaggio,
             a.marchio,
@@ -167,11 +178,9 @@ begin
         left join public.macchine_ordini o on o.id = p.ordine_id
         left join public.macchine_ordini_righe r on r.id = p.ordine_riga_id
         left join public.listino_articoli a on a.id = p.articolo_id
-        where (o.id is null or o.annullato_at is null)
-          and (
-                (p.stato in ('IN_CASA', 'ORDINATA') and p.ordine_id is not null)
-             or (p.stato = 'IN_CASA' and coalesce(trim(p.matricola), '') = '')
-          )
+        where p.ordine_id is not null
+          and o.annullato_at is null
+          and p.stato in ('IN_CASA', 'ORDINATA')
     ) x;
 
     return risultato;

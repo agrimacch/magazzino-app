@@ -102,6 +102,15 @@
                     azione: function () { if (typeof magAvvisaWhatsapp === 'function') magAvvisaWhatsapp(x.id); }
                 });
             });
+            (mg.installazione || []).forEach(function (x) {
+                lista.push({
+                    ico: 'robot', tono: 'verde',
+                    titolo: nomeM(x) + ' di ' + (x.cliente || '') + ' pronto: fissare l\u0027installazione',
+                    dettaglio: 'PRONTO il ' + dataIt(x.pronta_at) + (x.pronta_by ? ' da ' + x.pronta_by : '') + (ordN(x) ? ' \u00b7 ordine ' + ordN(x) : '') + ' \u00b7 lo avvisa l\u0027Assistenza',
+                    bottone: 'Installazione fissata',
+                    azione: function () { if (typeof magSegnaInstallazione === 'function') magSegnaInstallazione(x.id); }
+                });
+            });
             mg.daRichiamare.forEach(function (x) {
                 const gg = Math.floor((Date.now() - new Date(x.avvisato_at).getTime()) / 86400000);
                 lista.push({
