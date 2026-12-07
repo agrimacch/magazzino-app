@@ -1141,6 +1141,7 @@ function mzRapMostra() {
     mzRapUscitaAuto(false);
     mzRapTotali();
     if (mzRapPagPronto) mzRapPagamentoAvvia();
+    mzRapStatoCoda(x);
     if (mzRapSchedaPronto) mzRapSuggerimentiMacchina();
     // richieste di intervento: si caricano in sottofondo; a rapportino nuovo e vuoto propongo quelle di oggi
     mzRichCarica().then(() => {
@@ -1501,7 +1502,10 @@ async function mzProssimoNumero(anno) {
     return (data && data.length ? data[0].numero : 0) + 1;
 }
 
+let mzRapForzaInvio = false;   // dic 2026: pulsante "Manda a EASY" (salva e manda la scheda)
 async function mzSalvaRapportino() {
+    const manuale = mzRapForzaInvio;
+    mzRapForzaInvio = false;
     const x = mzRap;
     if (!x) return;
     const v = {
@@ -1605,7 +1609,7 @@ async function mzSalvaRapportino() {
         mzRender();
         mzToast('&#10004; Rapportino salvato');
         mzSalvaSuDrive(id);
-        mzRapMandaScheda(id);   // dic 2026: scheda chiusa consegnata -> EASY
+        mzRapMandaScheda(id, { manuale: manuale });   // dic 2026: scheda chiusa consegnata -> EASY
     } catch (err) {
         mzErrore(err, 'salvataggio rapportino');
         try { await mzCarica(); mzRender(); } catch (e) { /* niente */ }
@@ -1668,6 +1672,10 @@ function mzRapHtmlScheda(x) {
     return '<div class="mz-sezione-form">&#128203; Scheda EASY</div>' +
         '<div class="mz-scheda">' +
             '<p class="mz-aiuto mz-scheda-id">ID scheda EASY: ' + invio + '</p>' +
+            (x.id && mzRapSchedaEasyPronto
+                ? '<div class="mz-scheda-invio"><span id="mz-r-scheda-coda"></span>' +
+                    '<button type="button" class="btn-back mz-btn-piccolo" onclick="mzRapMandaOra()">&#128228; ' + (x.easy_scheda_coda_id ? 'Manda di nuovo a EASY' : 'Manda a EASY') + '</button></div>'
+                : '') +
             '<div class="mz-due">' +
                 '<div><label for="mz-r-stato">Stato scheda *</label><select id="mz-r-stato" onchange="mzRapStatoCambiato()">' +
                     (stato ? '' : '<option value="">- scegli -</option>') +
@@ -1798,10 +1806,41 @@ function mzRapDatiScheda(x, righe, note1) {
     };
 }
 
-async function mzRapMandaScheda(id) {
+// Pulsante "Manda a EASY": salva il rapportino com'e' nella finestra e poi manda la scheda (anche di nuovo)
+function mzRapMandaOra() {
+    mzRapForzaInvio = true;
+    mzSalvaRapportino();
+}
+
+// Stato della richiesta in coda verso EASY (nella finestra del rapportino)
+async function mzRapStatoCoda(x) {
+    const el = document.getElementById('mz-r-scheda-coda');
+    if (!el || !x || !x.easy_scheda_coda_id) return;
+    try {
+        const { data } = await supabaseClient.from('easy_coda').select('stato, errore, tentativi, inviata_at').eq('id', x.easy_scheda_coda_id).maybeSingle();
+        if (!data) { el.innerHTML = 'Richiesta n. ' + x.easy_scheda_coda_id + ' non trovata. '; return; }
+        const testo = data.stato === 'INVIATA' || data.stato === 'CREATO' ? '&#9989; arrivata a EASY'
+            : data.stato === 'ERRORE' ? '&#10060; EASY ha rifiutato la scheda: ' + mzEsc(data.errore || '')
+            : '&#8987; in attesa del server' + (data.errore ? ' (' + mzEsc(data.errore) + ')' : '') + (data.tentativi ? ', tentativi ' + data.tentativi : '');
+        el.innerHTML = 'Richiesta n. ' + x.easy_scheda_coda_id + ': ' + testo + ' ';
+    } catch (e) { /* niente */ }
+}
+
+async function mzRapMandaScheda(id, opz) {
+    const manuale = !!(opz && opz.manuale);
     if (!mzRapSchedaEasyPronto) return;
     const x = mzRapportini.find(r => r.id === id);
-    if (!x || x.easy_scheda_coda_id || !x.easy_anagrafica_id || !mzRapStatoChiuso(x.stato_scheda)) return;
+    if (!x) return;
+    // perche' non parte (detto solo quando la si manda col pulsante)
+    const manca = [];
+    if (!x.easy_anagrafica_id) manca.push(x.easy_richiesta_id ? 'il cliente nuovo non &egrave; ancora stato creato in EASY (riprova tra qualche minuto)' : 'il rapportino non &egrave; collegato a un <strong>cliente EASY</strong>');
+    if (!mzRapStatoChiuso(x.stato_scheda)) manca.push('lo stato non &egrave; <strong>SCHEDA CHIUSA_CONSEGNATO</strong>');
+    if (manca.length) {
+        if (manuale) await showCustomAlert('La scheda non parte perch&eacute;:<br>- ' + manca.join('<br>- '), 'Scheda EASY', '&#9888;&#65039;');
+        return;
+    }
+    if (x.easy_scheda_coda_id && !manuale) return;   // in automatico parte una volta sola
+    if (x.easy_scheda_coda_id && !window.confirm('La scheda di questo rapportino e\' gia\' stata mandata (richiesta n. ' + x.easy_scheda_coda_id + ').\n\nMandarla di nuovo a EASY?')) return;
     try {
         const { data: righe, error: er } = await supabaseClient.from('mezzi_rapportini_righe').select('codice, descrizione, quantita, prezzo_ic').eq('rapportino_id', id).order('posizione');
         if (er) throw er;
@@ -1820,6 +1859,7 @@ async function mzRapMandaScheda(id) {
         if (e2) throw e2;
         Object.assign(x, agg);
         mzToast('&#128228; Scheda del rapportino ' + mzNumeroRap(x) + ' in partenza verso EASY');
+        if (manuale) await showCustomAlert('Scheda del rapportino ' + mzNumeroRap(x) + ' messa in coda (richiesta n. ' + coda.id + '): il server la manda a EASY entro un minuto.', 'Scheda EASY', '&#128228;');
         if (typeof mzRenderElencoRapportini === 'function') mzRenderElencoRapportini();
     } catch (err) {
         console.error('Scheda EASY non mandata:', err);
@@ -3125,3 +3165,4 @@ window.mzRapEasyScollega = mzRapEasyScollega;
 window.mzRapPagRiepilogo = mzRapPagRiepilogo;
 window.mzRapStatoCambiato = mzRapStatoCambiato;
 window.mzRapNroAnteprima = mzRapNroAnteprima;
+window.mzRapMandaOra = mzRapMandaOra;

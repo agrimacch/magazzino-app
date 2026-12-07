@@ -507,3 +507,6 @@ input.mz-bloccato { background: #f3f4f6; color: #374151; }
 @media (max-width: 768px) {
     #mz-rap-modal .modal-content { padding: 0 12px; }
 }
+
+.mz-scheda-invio { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -2px 0 10px; font-size: 12px; }
+.mz-scheda-invio .mz-btn-piccolo { width: auto; margin: 0; }
