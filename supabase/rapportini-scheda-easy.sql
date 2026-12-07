@@ -6,16 +6,17 @@
 -- Quando il rapportino e' "SCHEDA CHIUSA_CONSEGNATO" (e il cliente e' di EASY) l'app mette in easy_coda una
 -- richiesta tipo RIPARAZIONE; il ponte la manda a EASY (POST .../erp/coda) come per i clienti nuovi.
 -- Nuovi campi del rapportino: note interne (NON vanno sul PDF), ritiro (CLIENTE / NOI / ASSISTENZA),
--- consegna (CLIENTE / NOI), manodopera modificabile, zona dell'uscita e il numero della richiesta in coda verso EASY.
+-- consegna (CLIENTE / NOI), tariffa manodopera in Dati aziendali, zona dell'uscita e il numero della richiesta in coda verso EASY.
 -- ============================================================
 
 alter table public.mezzi_rapportini add column if not exists note_interne        text;
 alter table public.mezzi_rapportini add column if not exists ritiro              text;
 alter table public.mezzi_rapportini add column if not exists consegna_modo       text;
 alter table public.mezzi_rapportini add column if not exists easy_scheda_coda_id bigint;
--- manodopera scritta a mano (IVA compresa; vuota = calcolata ore x tariffa) e zona dell'uscita (1 = DIR_1, 2 = DIR_2...)
-alter table public.mezzi_rapportini add column if not exists manodopera          numeric(10,2);
+-- zona dell'uscita (1 = DIR_1, 2 = DIR_2... in EASY)
 alter table public.mezzi_rapportini add column if not exists uscita_zona         integer;
+-- tariffa della manodopera dei rapportini (euro all'ora IVA esclusa): si cambia solo in Dati aziendali
+alter table public.impostazioni_azienda add column if not exists tariffa_manodopera numeric(8,2) not null default 40;
 
 alter table public.mezzi_rapportini drop constraint if exists mezzi_rapportini_ritiro_check;
 alter table public.mezzi_rapportini add constraint mezzi_rapportini_ritiro_check
@@ -36,7 +37,7 @@ create policy easy_coda_lettura_clienti on public.easy_coda
 
 notify pgrst, 'reload schema';
 
--- CONTROLLO FINALE: deve dare 6 righe
+-- CONTROLLO FINALE: deve dare 5 righe
 select column_name from information_schema.columns
 where table_schema = 'public' and table_name = 'mezzi_rapportini'
-  and column_name in ('note_interne', 'ritiro', 'consegna_modo', 'easy_scheda_coda_id', 'manodopera', 'uscita_zona') order by 1;
+  and column_name in ('note_interne', 'ritiro', 'consegna_modo', 'easy_scheda_coda_id', 'uscita_zona') order by 1;

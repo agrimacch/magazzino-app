@@ -37,6 +37,8 @@ let aziendaCaricata = false;
 let aziendaUscitaColonna = false;  // colonna uscita_zone presente su Supabase?
 let aziendaLogoNuovo = null;    // logo scelto nel pannello e non ancora salvato ('' = togli)
 let aziendaReportColonna = false; // v8.5.0: colonna report_email presente su Supabase?
+let aziendaTariffaColonna = false; // dic 2026: colonna tariffa_manodopera presente su Supabase?
+const AZIENDA_TARIFFA_PREDEFINITA = 40;   // manodopera dei rapportini: euro all'ora IVA esclusa
 let aziendaRepDestColonna = false; // dic 2026: colonna report_destinatari (report scelti per e-mail)?
 let aziendaRepBozza = [];          // [{ email, report: [...] }] mentre si modifica il pannello
 
@@ -55,6 +57,8 @@ async function aziendaCarica() {
             if (Array.isArray(data.uscita_zone)) d.uscita_zone = data.uscita_zone;
             aziendaUscitaColonna = Object.prototype.hasOwnProperty.call(data, 'uscita_zone');
             aziendaReportColonna = Object.prototype.hasOwnProperty.call(data, 'report_email');
+            aziendaTariffaColonna = Object.prototype.hasOwnProperty.call(data, 'tariffa_manodopera');
+            d.tariffa_manodopera = Number(data.tariffa_manodopera) > 0 ? Number(data.tariffa_manodopera) : AZIENDA_TARIFFA_PREDEFINITA;
             d.report_email = Array.isArray(data.report_email) ? data.report_email : [];
             aziendaRepDestColonna = Object.prototype.hasOwnProperty.call(data, 'report_destinatari');
             d.report_destinatari = aziendaRepNormalizza(data.report_destinatari, d.report_email);
@@ -88,6 +92,41 @@ function aziendaIntestazioneHtml() {
 }
 
 // ---------- Diritto di uscita per comune ----------
+// dic 2026: tariffa della manodopera dei rapportini (euro all'ora IVA esclusa), si cambia solo qui in Dati aziendali
+function aziendaTariffaManodopera() {
+    return Number(aziendaDati.tariffa_manodopera) > 0 ? Number(aziendaDati.tariffa_manodopera) : AZIENDA_TARIFFA_PREDEFINITA;
+}
+
+function aziendaTariffaRender() {
+    const box = document.getElementById('az-tariffa');
+    if (!box) return;
+    if (!aziendaTariffaColonna) {
+        box.innerHTML = '<div class="az-avviso">&#9888;&#65039; Per cambiare la tariffa della manodopera esegui su Supabase lo script <strong>supabase/assistenza-easy-completo.sql</strong>, poi riapri questo pannello. Ora vale ' + AZIENDA_TARIFFA_PREDEFINITA + ' &euro; + IVA all&#39;ora.</div>';
+        return;
+    }
+    const t = aziendaTariffaManodopera();
+    box.innerHTML = '<label for="az-tariffa-manodopera">Manodopera rapportini: &euro; all&#39;ora <small>(IVA esclusa)</small></label>' +
+        '<input type="text" id="az-tariffa-manodopera" inputmode="decimal" autocomplete="off" value="' + String(t).replace('.', ',') + '" oninput="aziendaTariffaNota()">' +
+        '<p class="mac-aiuto" id="az-tariffa-nota"></p>';
+    aziendaTariffaNota();
+}
+
+function aziendaTariffaLeggi() {
+    const el = document.getElementById('az-tariffa-manodopera');
+    if (!el) return null;
+    const n = Number(String(el.value || '').replace(/\s/g, '').replace(',', '.'));
+    return isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+
+function aziendaTariffaNota() {
+    const nota = document.getElementById('az-tariffa-nota');
+    if (!nota) return;
+    const n = aziendaTariffaLeggi();
+    nota.innerHTML = n > 0
+        ? 'Con l&#39;IVA: <strong>' + (Math.round(n * 122) / 100).toFixed(2).replace('.', ',') + ' &euro;</strong> all&#39;ora. Vale per i rapportini nuovi; quelli gi&agrave; fatti tengono la tariffa di quando sono stati creati.'
+        : 'Scrivi un importo maggiore di zero.';
+}
+
 function aziendaZoneUscita() {
     const z = Array.isArray(aziendaDati.uscita_zone) && aziendaDati.uscita_zone.length ? aziendaDati.uscita_zone : AZIENDA_USCITA_PREDEFINITA;
     return z.map(x => ({ importo: Number(x.importo) || 0, comuni: (x.comuni || []).map(c => String(c).trim()).filter(Boolean) }));
@@ -388,6 +427,7 @@ async function openDatiAzienda() {
     document.getElementById('az-logo-file').value = '';
     aziendaUscitaBozza = aziendaZoneUscita().map(z => ({ importo: z.importo, comuni: z.comuni.slice() }));
     aziendaUscitaRender();
+    aziendaTariffaRender();
     aziendaReportRender();
     aziendaMostraLogo();
     aziendaAnteprima();
@@ -467,6 +507,14 @@ async function aziendaSalva() {
         }
         dati.uscita_zone = zone;
     }
+    if (aziendaTariffaColonna && document.getElementById('az-tariffa-manodopera')) {
+        const t = aziendaTariffaLeggi();
+        if (!(t > 0)) {
+            await showCustomAlert('Scrivi la tariffa della manodopera (euro all&#39;ora, IVA esclusa).', 'Manodopera rapportini', '&#9888;&#65039;');
+            return;
+        }
+        dati.tariffa_manodopera = t;
+    }
     if (aziendaReportColonna) {
         const rep = aziendaReportLeggi();
         if (rep.sbagliate.length) {
@@ -488,6 +536,7 @@ async function aziendaSalva() {
         await aziendaCarica();
         aziendaUscitaBozza = aziendaZoneUscita().map(z => ({ importo: z.importo, comuni: z.comuni.slice() }));
         aziendaUscitaRender();
+        aziendaTariffaRender();
         aziendaReportRender();
         aziendaMostraLogo();
         aziendaAnteprima();
@@ -530,3 +579,4 @@ window.openDatiAzienda = openDatiAzienda;
 window.aziendaCarica = aziendaCarica;
 window.aziendaUscitaPer = aziendaUscitaPer;
 window.aziendaReportChiedi = aziendaReportChiedi;
+window.aziendaTariffaNota = aziendaTariffaNota;

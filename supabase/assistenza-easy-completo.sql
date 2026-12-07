@@ -4,7 +4,7 @@
 -- Contiene, nell'ordine, i 4 script di oggi (anche se ne avevi gia' eseguito qualcuno va bene):
 --   1. rapportini-pagamento.sql  (cliente EASY, Scontrino/Fattura, pagamento, scheda, macchina nelle richieste)
 --   2. easy-stati-scheda.sql     (stati della scheda = stati delle riparazioni di EASY)
---   3. rapportini-scheda-easy.sql (scheda di riparazione verso EASY, note interne, ritiro, consegna, manodopera)
+--   3. rapportini-scheda-easy.sql (scheda di riparazione verso EASY, note interne, ritiro, consegna, tariffa manodopera)
 --   4. easy-macchine.sql         (macchine del cliente da EASY)
 -- ============================================================
 
@@ -123,16 +123,17 @@ delete from public.easy_stati_scheda where descrizione in ('APERTA', 'SCHEDA CHI
 -- Quando il rapportino e' "SCHEDA CHIUSA_CONSEGNATO" (e il cliente e' di EASY) l'app mette in easy_coda una
 -- richiesta tipo RIPARAZIONE; il ponte la manda a EASY (POST .../erp/coda) come per i clienti nuovi.
 -- Nuovi campi del rapportino: note interne (NON vanno sul PDF), ritiro (CLIENTE / NOI / ASSISTENZA),
--- consegna (CLIENTE / NOI), manodopera modificabile, zona dell'uscita e il numero della richiesta in coda verso EASY.
+-- consegna (CLIENTE / NOI), tariffa manodopera in Dati aziendali, zona dell'uscita e il numero della richiesta in coda verso EASY.
 -- ============================================================
 
 alter table public.mezzi_rapportini add column if not exists note_interne        text;
 alter table public.mezzi_rapportini add column if not exists ritiro              text;
 alter table public.mezzi_rapportini add column if not exists consegna_modo       text;
 alter table public.mezzi_rapportini add column if not exists easy_scheda_coda_id bigint;
--- manodopera scritta a mano (IVA compresa; vuota = calcolata ore x tariffa) e zona dell'uscita (1 = DIR_1, 2 = DIR_2...)
-alter table public.mezzi_rapportini add column if not exists manodopera          numeric(10,2);
+-- zona dell'uscita (1 = DIR_1, 2 = DIR_2... in EASY)
 alter table public.mezzi_rapportini add column if not exists uscita_zona         integer;
+-- tariffa della manodopera dei rapportini (euro all'ora IVA esclusa): si cambia solo in Dati aziendali
+alter table public.impostazioni_azienda add column if not exists tariffa_manodopera numeric(8,2) not null default 40;
 
 alter table public.mezzi_rapportini drop constraint if exists mezzi_rapportini_ritiro_check;
 alter table public.mezzi_rapportini add constraint mezzi_rapportini_ritiro_check
@@ -212,7 +213,9 @@ notify pgrst, 'reload schema';
 select
     (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'mezzi_rapportini'
        and column_name in ('easy_anagrafica_id','documento','pagato','stato_scheda','data_consegna','numero_scontrino','operatore',
-                           'note_interne','ritiro','consegna_modo','manodopera','uscita_zona','easy_scheda_coda_id','attrezzo','marca')) as colonne_rapportino_15,
+                           'note_interne','ritiro','consegna_modo','uscita_zona','easy_scheda_coda_id','attrezzo','marca')) as colonne_rapportino_14,
+    (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'impostazioni_azienda'
+       and column_name = 'tariffa_manodopera') as tariffa_manodopera_1,
     (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'richieste_robot'
        and column_name in ('attrezzo','marca','modello','matricola')) as colonne_richieste_4,
     (select count(*) from public.easy_stati_scheda) as stati_11,

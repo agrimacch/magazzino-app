@@ -1022,7 +1022,7 @@ function mzApriNuovoRapportino() {
     const mio = mzTecnicoMio();
     mzRap = {
         id: null, data: mzOggi(), cliente: '', telefono: '', indirizzo: '', modello: b.modello || '', matricola: '', lavori: '',
-        ore: 0, tariffa_oraria: MZ_TARIFFA_ORA, iva: MZ_IVA, uscita: 0, note: '', tecnico: mio ? mio.nome : '',
+        ore: 0, tariffa_oraria: (typeof aziendaTariffaManodopera === 'function' ? aziendaTariffaManodopera() : MZ_TARIFFA_ORA), iva: MZ_IVA, uscita: 0, note: '', tecnico: mio ? mio.nome : '',
         furgone_id: b.furgone_id || mzFurgoneCorrente(),
         righe: (b.righe || []).map(x => Object.assign({}, x)),
         easy_anagrafica_id: null, easy_richiesta_id: null, documento: null, metodo_pagamento: '',
@@ -1032,6 +1032,12 @@ function mzApriNuovoRapportino() {
     };
     mzRapRigheOrig = [];
     mzRapMostra();
+    // dic 2026: tariffa della manodopera da Dati aziendali (se non erano ancora letti, li leggo e aggiorno)
+    if (typeof aziendaCaricata !== 'undefined' && !aziendaCaricata && typeof aziendaCarica === 'function') {
+        aziendaCarica().then(() => {
+            if (mzRap && !mzRap.id && typeof aziendaTariffaManodopera === 'function') { mzRap.tariffa_oraria = aziendaTariffaManodopera(); mzRapTotali(); }
+        });
+    }
 }
 
 async function mzApriRapportino(id) {
@@ -1054,7 +1060,6 @@ function mzOreDivise(ore) {
 
 function mzRapMostra() {
     const x = mzRap;
-    x._manManuale = x.manodopera !== null && x.manodopera !== undefined;   // dic 2026: manodopera scritta a mano
     const nuovo = !x.id;
     document.getElementById('mz-rap-titolo').innerHTML = nuovo ? '&#129534; Nuovo rapportino di intervento' : '&#129534; Rapportino N. ' + mzNumeroRap(x);
     const od = mzOreDivise(x.ore);
@@ -1115,12 +1120,7 @@ function mzRapMostra() {
             '<div><label for="mz-r-minuti">Minuti</label><input type="number" id="mz-r-minuti" min="0" max="59" step="5" value="' + od.m + '" oninput="mzRapTotali()"></div>' +
             '<div><label for="mz-r-uscita">Uscita &euro; <small>(IVA compresa)</small></label><input type="text" id="mz-r-uscita" inputmode="decimal" autocomplete="off" value="' + mzEsc(mzNumForm(x.uscita)) + '" oninput="mzRapTotali(); mzRapUscitaAuto(false)"></div>' +
         '</div>' +
-        // dic 2026: manodopera modificabile (vuota sul database = calcolata ore x tariffa)
-        (mzRapSchedaEasyPronto
-            ? '<div class="mz-due"><div><label for="mz-r-manodopera">Manodopera &euro; <small>(IVA compresa, si calcola da sola: puoi cambiarla)</small></label>' +
-                '<input type="text" id="mz-r-manodopera" inputmode="decimal" autocomplete="off" value="' + (x.manodopera !== null && x.manodopera !== undefined ? mzEsc(mzNumForm(x.manodopera)) : '') + '"' +
-                ' oninput="mzRap._manManuale = true; mzRapTotali()"></div><div></div></div>'
-            : '') +
+
         '<p class="mz-aiuto" id="mz-r-ore-testo"></p>' +
         '<p class="mz-aiuto" id="mz-r-uscita-nota"></p>' +
         '<label for="mz-r-note">Note</label><textarea id="mz-r-note" rows="2">' + mzEsc(x.note || '') + '</textarea>' +
@@ -1423,12 +1423,10 @@ function mzRapLeggiOre() {
     return mzCent(h + m / 60);
 }
 
-// dic 2026: manodoperaFissa = manodopera scritta a mano (IVA compresa); null / undefined = ore x tariffa
-function mzCalcolaTotali(righe, ore, uscita, tariffa, iva, manodoperaFissa) {
+function mzCalcolaTotali(righe, ore, uscita, tariffa, iva) {
     const ricambi = mzCent(righe.reduce((t, r) => t + (Number(r.quantita) || 0) * (Number(r.prezzo_ic) || 0), 0));
-    const tariffaIc = mzCent((tariffa === undefined ? MZ_TARIFFA_ORA : Number(tariffa)) * (1 + (iva === undefined ? MZ_IVA : Number(iva)) / 100));
-    const fissa = manodoperaFissa !== null && manodoperaFissa !== undefined && manodoperaFissa !== '' && !isNaN(Number(manodoperaFissa));
-    const manodopera = fissa ? mzCent(manodoperaFissa) : mzCent((Number(ore) || 0) * tariffaIc);
+    const tariffaIc = mzCent((tariffa === undefined || tariffa === null ? MZ_TARIFFA_ORA : Number(tariffa)) * (1 + (iva === undefined ? MZ_IVA : Number(iva)) / 100));
+    const manodopera = mzCent((Number(ore) || 0) * tariffaIc);
     const usc = mzCent(uscita);
     return { ricambi: ricambi, tariffaIc: tariffaIc, manodopera: manodopera, uscita: usc, totale: mzCent(ricambi + manodopera + usc) };
 }
@@ -1480,14 +1478,11 @@ function mzRapTotali() {
     const box = document.getElementById('mz-r-totali');
     if (!box || !mzRap) return;
     const ore = mzRapLeggiOre();
-    // dic 2026: manodopera modificabile (come l'uscita): segue ore x tariffa finche' non la scrivi a mano
-    const campoMan = document.getElementById('mz-r-manodopera');
-    const auto = mzCalcolaTotali([], ore, 0, mzRap.tariffa_oraria, mzRap.iva).manodopera;
-    if (campoMan && !mzRap._manManuale) campoMan.value = mzNumForm(auto);
-    const t = mzCalcolaTotali(mzRap.righe, ore, mzNum(document.getElementById('mz-r-uscita').value) || 0, mzRap.tariffa_oraria, mzRap.iva, mzRapManodoperaCampo());
+    const t = mzCalcolaTotali(mzRap.righe, ore, mzNum(document.getElementById('mz-r-uscita').value) || 0, mzRap.tariffa_oraria, mzRap.iva);
     const testo = document.getElementById('mz-r-ore-testo');
-    if (testo) testo.innerHTML = 'Manodopera calcolata: <strong>' + String(ore).replace('.', ',') + ' h</strong> x ' + mzEuro(t.tariffaIc) + ' (' + MZ_TARIFFA_ORA + ' &euro; + IVA all&#39;ora) = ' + mzEuro(auto) +
-        (campoMan && mzRap._manManuale && mzCent(mzNum(campoMan.value) || 0) !== auto ? ' &middot; <a href="#" onclick="mzRapManodoperaAuto(); return false;">usa questa</a>' : '');
+    // la tariffa all'ora si cambia solo in Dati aziendali (dic 2026)
+    if (testo) testo.innerHTML = 'Manodopera: <strong>' + String(ore).replace('.', ',') + ' h</strong> x ' + mzEuro(t.tariffaIc) +
+        ' (' + mzNumForm(mzRap.tariffa_oraria === undefined || mzRap.tariffa_oraria === null ? MZ_TARIFFA_ORA : mzRap.tariffa_oraria) + ' &euro; + IVA all&#39;ora) = ' + mzEuro(t.manodopera);
     box.innerHTML = '<div><span>Ricambi</span><span>' + mzEuro(t.ricambi) + '</span></div>' +
         '<div><span>Manodopera (' + String(ore).replace('.', ',') + ' h)</span><span>' + mzEuro(t.manodopera) + '</span></div>' +
         '<div><span>Uscita</span><span>' + mzEuro(t.uscita) + '</span></div>' +
@@ -1556,11 +1551,8 @@ async function mzSalvaRapportino() {
         }
     });
     if (errori.length) { await showCustomAlert(errori.join('<br>'), 'Controlla il rapportino', '&#9888;&#65039;'); return; }
-    if (mzRapSchedaEasyPronto) {
-        v.manodopera = mzRapManodoperaCampo();   // null = calcolata
-        v.uscita_zona = mzRapZonaUscita(v.uscita, v.indirizzo);
-    }
-    v.totale = mzCalcolaTotali(righe, v.ore, v.uscita, v.tariffa_oraria, v.iva, v.manodopera).totale;
+    if (mzRapSchedaEasyPronto) v.uscita_zona = mzRapZonaUscita(v.uscita, v.indirizzo);
+    v.totale = mzCalcolaTotali(righe, v.ore, v.uscita, v.tariffa_oraria, v.iva).totale;
     if (pag && v.acconto > v.totale + 0.001) { await showCustomAlert('L&#39;acconto (' + mzEuro(v.acconto) + ') &egrave; pi&ugrave; alto del totale (' + mzEuro(v.totale) + ').', 'Controlla il rapportino', '&#9888;&#65039;'); return; }
     v.updated_at = new Date().toISOString();
     v.updated_by = mzEmail();
@@ -1719,21 +1711,10 @@ async function mzRapSuggerimentiMacchina() {
 // rapportino e' chiuso consegnato e il cliente e' di EASY. Campi chiesti da EASY:
 //   id_intervento (nostro numero rapportino), id_cliente, data_registrazione (data dell'intervento), data_consegna,
 //   operatore (iniziali), attrezzo, marca, modello, matricola, stato, note_interne, note_1 (note della richiesta del
-//   cliente), ritiro (CLIENTE/NOI/ASSISTENZA), consegna (CLIENTE/NOI), importo_manodopera (centesimi),
+//   cliente), ritiro (CLIENTE/NOI/ASSISTENZA), consegna (CLIENTE/NOI), importo_manodopera (centesimi IVA inclusa),
 //   tempo_manodopera (ore: 1,25 = 1 h 15'), lavori_eseguiti, ricambi [{ codice, qta, prezzo }]
 //   con l'uscita come prima voce (DIR_1 / DIR_2 = zona 1 / 2 dell'app) e la manodopera (MAN) dopo i ricambi.
-function mzRapManodoperaCampo() {
-    const c = document.getElementById('mz-r-manodopera');
-    if (!c || !mzRap || !mzRap._manManuale) return null;
-    return mzCent(mzNum(c.value) || 0);
-}
-
-function mzRapManodoperaAuto() {
-    if (!mzRap) return;
-    mzRap._manManuale = false;
-    mzRapTotali();
-}
-
+//   Tutti i prezzi IVA INCLUSA in centesimi. La tariffa della manodopera si cambia solo in Dati aziendali.
 // Zona dell'uscita (1, 2...): quella del comune del cliente se l'importo e' il suo, altrimenti la zona con
 // quell'importo, altrimenti quella del comune; null se non c'e' uscita
 function mzRapZonaUscita(uscita, indirizzo) {
@@ -1748,20 +1729,19 @@ function mzRapZonaUscita(uscita, indirizzo) {
 }
 
 function mzRapDatiScheda(x, righe, note1) {
-    const ivaK = 1 + (Number(x.iva) || MZ_IVA) / 100;
+    // tutti i prezzi IVA INCLUSA, in centesimi
     const ore = mzCent(x.ore);
-    const t = mzCalcolaTotali(righe || [], ore, x.uscita, x.tariffa_oraria, x.iva, x.manodopera);
+    const t = mzCalcolaTotali(righe || [], ore, x.uscita, x.tariffa_oraria, x.iva);
     const cent = v => Math.round((Number(v) || 0) * 100);
-    const manIe = t.manodopera / ivaK;                    // manodopera IVA esclusa
-    // Righe in EASY: prima l'uscita (DIR_1, DIR_2...), poi i ricambi, poi la manodopera (MAN)
+    // Righe in EASY: prima l'uscita (DIR_1, DIR_2...), poi i ricambi, poi la manodopera (MAN: ore x prezzo all'ora)
     const voci = [];
-    if (t.uscita > 0) voci.push({ codice: 'DIR_' + (x.uscita_zona || mzRapZonaUscita(x.uscita, x.indirizzo) || 1), qta: 1, prezzo: cent(t.uscita / ivaK) });
+    if (t.uscita > 0) voci.push({ codice: 'DIR_' + (x.uscita_zona || mzRapZonaUscita(x.uscita, x.indirizzo) || 1), qta: 1, prezzo: cent(t.uscita) });
     (righe || []).forEach(r => voci.push({
         codice: r.codice || '',
         qta: Number(r.quantita) || 0,
-        prezzo: r.prezzo_ic === null || r.prezzo_ic === undefined ? 0 : cent(Number(r.prezzo_ic) / ivaK)
+        prezzo: r.prezzo_ic === null || r.prezzo_ic === undefined ? 0 : cent(r.prezzo_ic)
     }));
-    if (t.manodopera > 0) voci.push({ codice: 'MAN', qta: ore > 0 ? ore : 1, prezzo: cent(ore > 0 ? manIe / ore : manIe) });
+    if (t.manodopera > 0) voci.push({ codice: 'MAN', qta: ore, prezzo: cent(t.tariffaIc) });
     return {
         id_intervento: mzNumeroRap(x),
         id_cliente: Number(x.easy_anagrafica_id),
@@ -1777,10 +1757,10 @@ function mzRapDatiScheda(x, righe, note1) {
         note_1: note1 || '',
         ritiro: x.ritiro || '',
         consegna: x.consegna_modo || '',
-        importo_manodopera: cent(manIe),                         // centesimi, IVA esclusa
+        importo_manodopera: cent(t.manodopera),                  // centesimi, IVA inclusa
         tempo_manodopera: ore,                                   // ore con i decimali (1 h 15 min = 1.25)
         lavori_eseguiti: x.lavori || '',
-        ricambi: voci                                            // prezzo unitario in centesimi, IVA esclusa
+        ricambi: voci                                            // prezzo unitario in centesimi, IVA inclusa
     };
 }
 
@@ -2002,7 +1982,7 @@ function mzRapPagRiepilogo() {
     const pagato = !!(document.getElementById('mz-r-pagato') || {}).checked;
     const pb = document.getElementById('mz-r-pagato-box');
     if (pb) pb.classList.toggle('hidden', !pagato);
-    const t = mzCalcolaTotali(mzRap.righe, mzRapLeggiOre(), mzNum(document.getElementById('mz-r-uscita').value) || 0, mzRap.tariffa_oraria, mzRap.iva, mzRapManodoperaCampo()).totale;
+    const t = mzCalcolaTotali(mzRap.righe, mzRapLeggiOre(), mzNum(document.getElementById('mz-r-uscita').value) || 0, mzRap.tariffa_oraria, mzRap.iva).totale;
     const acc = mzCent(mzNum((document.getElementById('mz-r-acconto') || {}).value) || 0);
     box.innerHTML = pagato ? '&#9989; Pagato: ' + mzEuro(t)
         : (acc > 0 ? 'Acconto ' + mzEuro(acc) + ' &middot; ' : '') + '<strong>Da saldare ' + mzEuro(mzCent(t - acc)) + '</strong>';
@@ -2081,7 +2061,7 @@ function mzRapPdfPagamento(x) {
 }
 
 function mzHtmlRapportinoPdf(x, righe) {
-    const t = mzCalcolaTotali(righe, x.ore, x.uscita, x.tariffa_oraria, x.iva, x.manodopera);
+    const t = mzCalcolaTotali(righe, x.ore, x.uscita, x.tariffa_oraria, x.iva);
     const campo = (e, v) => '<td class="mzr-et">' + e + '</td><td class="mzr-val">' + mzEsc(v || '') + '</td>';
     return '<div class="rpt-pagina mzr">' +
         mzHtmlTestaPdf('Rapporto di intervento N. ' + mzNumeroRap(x), 'Data intervento <strong>' + mzDataIt(x.data) + '</strong>') +
@@ -3102,4 +3082,3 @@ window.mzPuoVedere = mzPuoVedere;
 window.mzRapEasyScollega = mzRapEasyScollega;
 window.mzRapPagRiepilogo = mzRapPagRiepilogo;
 window.mzRapStatoCambiato = mzRapStatoCambiato;
-window.mzRapManodoperaAuto = mzRapManodoperaAuto;
