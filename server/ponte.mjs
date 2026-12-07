@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.5.0, app v9.2.0)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.6.0, app v9.3.0)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -24,6 +24,8 @@
 //     (v1.4.1) CARICO MACCHINE: stessa coda, una richiesta per ogni macchina caricata (id_cliente solo se e' per un cliente).
 //     (v1.5.0) PAGAMENTI: ogni ora copia l'elenco dei pagamenti di EASY (.../erp/pagamenti, voce "pagamenti_url"
 //       in config.json; se manca: quello dei clienti con /pagamenti al posto di /clienti) nella tabella easy_pagamenti.
+//     (v1.6.0) MODIFICA CLIENTI: le richieste "MODIFICA" dell'app (stessa coda) vanno con POST all'indirizzo dei clienti
+//       (.../erp/clienti, voce "clienti_url" in config.json; se manca: quello della voce "url" senza ?filtri), con idanagrafiche.
 //     Copia dei clienti: ogni "ogni_minuti" (10); senza filtri per data ricopia tutto; chi non c'e' piu' in EASY
 //       viene tolto anche dalla copia. Verso EASY il ponte scrive SOLO le richieste di nuovi clienti (POST /coda).
 // Verso internet si collega solo lui (HTTPS verso Supabase).
@@ -45,7 +47,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.5.0';
+const VERSIONE = '1.6.0';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -75,6 +77,8 @@ function leggiConfig() {
         c.easy.ogni_minuti = Math.max(2, Number(c.easy.ogni_minuti) || (c.easy.usa_q ? 10 : 30));
         c.easy.filtro = c.easy.filtro && typeof c.easy.filtro === 'object' ? c.easy.filtro : {};
         c.easy.coda_url = String(c.easy.coda_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/coda')).trim();
+        // v1.6.0: modifica di un cliente esistente (POST con idanagrafiche)
+        c.easy.clienti_url = String(c.easy.clienti_url || c.easy.url.replace(/\?.*$/, '')).trim();
         // v1.5.0: elenco dei pagamenti (solo lettura)
         c.easy.pagamenti_url = String(c.easy.pagamenti_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/pagamenti')).trim();
     } else {
@@ -454,9 +458,12 @@ async function easyRichieste(cfg) {
     const { richieste } = await chiama(cfg, { azione: 'easy_richieste' });
     for (const r of richieste || []) {
         try {
+            // v1.6.0: MODIFICA di un cliente: POST all'indirizzo dei clienti, il JSON e' gia' come lo vuole EASY (senza "tipo")
+            const modifica = r.tipo === 'MODIFICA';
+            if (modifica && !/\/clienti/.test(cfg.easy.clienti_url)) throw new Error('config.json: manca "clienti_url" (.../erp/clienti) per le modifiche dei clienti');
             // EASY vuole sempre "tipo": CLIENTE (nuovo cliente) oppure ARTICOLO (carico macchina, con o senza id_cliente)
-            const corpo = { tipo: r.tipo === 'CARICO' ? 'ARTICOLO' : (r.tipo || 'CLIENTE'), ...(r.dati || {}) };
-            const res = await fetch(cfg.easy.coda_url, {
+            const corpo = modifica ? { ...(r.dati || {}) } : { tipo: r.tipo === 'CARICO' ? 'ARTICOLO' : (r.tipo || 'CLIENTE'), ...(r.dati || {}) };
+            const res = await fetch(modifica ? cfg.easy.clienti_url : cfg.easy.coda_url, {
                 method: 'POST', headers: easyIntestazioni(cfg, { 'Content-Type': 'application/json' }),
                 body: JSON.stringify(corpo), signal: AbortSignal.timeout(60000),
             });
@@ -465,7 +472,7 @@ async function easyRichieste(cfg) {
             let j = {};
             try { j = JSON.parse(testo); } catch { /* risposta non JSON: va bene lo stesso */ }
             await chiama(cfg, { azione: 'easy_richiesta_esito', id: r.id, risposta: { id: j.id, stato: j.stato } });
-            registra('EASY     ', (r.tipo === 'CARICO'
+            registra('EASY     ', (modifica ? 'modifica cliente mandata a EASY: n. ' + corpo.idanagrafiche + ' ' + (corpo.ragsocfiscale || '') : r.tipo === 'CARICO'
                 ? 'carico mandato a EASY: ' + (corpo.codice_articolo || '') + ' matr. ' + (corpo.serial_number || '-') + (corpo.id_cliente ? ' cliente ' + corpo.id_cliente : ' magazzino')
                 : 'nuovo cliente mandato a EASY: ' + (corpo.ragione_sociale || '')) + ' (richiesta ' + r.id + (j.id ? ', coda EASY ' + j.id : '') + ')');
         } catch (e) {

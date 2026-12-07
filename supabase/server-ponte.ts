@@ -16,6 +16,7 @@
 //   pagamenti { righe }      -> (v9.2.0) elenco completo dei pagamenti di EASY: copia in easy_pagamenti
 //   easy_richieste           -> (v8.8.0) nuovi clienti da creare in EASY (tabella easy_coda, stato IN_ATTESA)
 //   easy_richiesta_esito { id, risposta?, errore? } -> il ponte ha mandato la richiesta a EASY (o ha avuto un errore)
+//                               (v9.3.0: per le MODIFICA dei clienti aggiorna subito easy_anagrafiche e segna CREATO)
 //   controllo                -> lo lancia Supabase ogni mattina (pg_cron, 7:00 d'inverno / 8:00 d'estate):
 //                               UN messaggio Telegram con l'esito del backup e lo stato del ponte
 //
@@ -390,7 +391,7 @@ Deno.serve(async (req) => {
         if (dati.azione === 'easy_richiesta_esito') {
             const id = Number(dati.id);
             if (!(id > 0)) return risposta({ ok: false, errore: 'id mancante' }, 400);
-            const r = (await db('easy_coda?select=id,tentativi&id=eq.' + id) || [])[0];
+            const r = (await db('easy_coda?select=id,tentativi,tipo,dati,idanagrafiche&id=eq.' + id) || [])[0];
             if (!r) return risposta({ ok: false, errore: 'richiesta ' + id + ' non trovata' }, 404);
             if (dati.errore) {
                 const t = r.tentativi + 1;
@@ -401,6 +402,22 @@ Deno.serve(async (req) => {
                     stato: 'INVIATA', errore: null, inviata_at: new Date().toISOString(),
                     easy_id: Number(ris.id) > 0 ? Number(ris.id) : null, easy_stato: ris.stato ? String(ris.stato).slice(0, 40) : null,
                 });
+                // v9.3.0: modifica di un cliente arrivata a EASY -> aggiorno subito la copia (la prossima copia da EASY la conferma)
+                if (r.tipo === 'MODIFICA' && Number(r.idanagrafiche) > 0) {
+                    try {
+                        const m = r.dati || {};
+                        const ora = (await db('easy_anagrafiche?select=dati&id=eq.' + Number(r.idanagrafiche)) || [])[0];
+                        if (ora) {
+                            await db('easy_anagrafiche?id=eq.' + Number(r.idanagrafiche), 'PATCH', {
+                                ragsocfiscale: testo(m.ragsocfiscale), via: testo(m.via), cap: testo(m.cap, 20), citta: testo(m.citta),
+                                provincia: testo(m.provincia, 10), codfisc: testo(m.codfisc, 30), piva: testo(m.piva, 30),
+                                tel1: testo(m.tel1, 60), tel2: testo(m.tel2, 60), email: testo(m.email),
+                                dati: { ...(ora.dati || {}), ...m },
+                            });
+                        }
+                        await db('easy_coda?id=eq.' + id, 'PATCH', { stato: 'CREATO', creato_at: new Date().toISOString() });
+                    } catch (_) { /* la copia da EASY sistemera' */ }
+                }
             }
             return risposta({ ok: true });
         }

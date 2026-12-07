@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.1.3 - 2026-12-07 (PRODUZIONE)
+modifica cliente easy
+
 ## v9.1.2 - 2026-12-07 (PRODUZIONE)
 ok pagamenti ok
 

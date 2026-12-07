@@ -17,7 +17,7 @@ ad esempio, un trattorino rasaerba, per mandare una newsletter o filtrare per nu
 - Solo i clienti che hanno accettato il **consenso privacy**, che metteremo in fase di ordine (sara' un campo
   obbligatorio, da definire).
 
-### 3. Modifica dell'anagrafica di un cliente esistente
+### 3. Modifica dell'anagrafica di un cliente esistente - FATTO 7/12/2026 (POST .../erp/clienti con idanagrafiche)
 Vogliamo rendere **obbligatorio il codice fiscale o la partita IVA**. Se in EASY un cliente non ce l'ha, dall'app
 dobbiamo poterlo **aggiungere**, quindi serve poter **modificare l'anagrafica** di un cliente gia' esistente
 (es. anche telefono cambiato).
