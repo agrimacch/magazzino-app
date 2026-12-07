@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.0 - 2026-12-07 (PRODUZIONE)
+int ext 1
+
 ## v9.1.9 - 2026-12-07 (PRODUZIONE)
 okoko rapportini
 
