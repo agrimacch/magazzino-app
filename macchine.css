@@ -2826,9 +2826,3 @@
 .om-of-sc-pezzi { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0 2px; }
 .om-of-sc-pezzi .om-of-sconto { margin: 0; padding: 2px 8px; border: 1px solid #d5e6d0; border-radius: 6px; background: #fff; }
 .om-of-sc-pezzi .om-of-sconto.om-of-sc-on { background: #F0F7EE; border-color: #7bb56f; }
-
-/* dic 2026: scelta dell'ordine al fornitore nel carico (singolo e a raffica) */
-.mac-carico-of { margin: 8px 0; }
-.mac-carico-of select { width: 100%; max-width: 100%; }
-.mac-carico-of .mac-aiuto { display: block; margin-top: 4px; }
-.mac-raf-of { max-width: 100%; font-size: 0.85em; margin: 2px 0; }

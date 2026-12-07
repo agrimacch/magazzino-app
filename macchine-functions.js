@@ -1667,7 +1667,6 @@ function macApriCarico(articoloId) {
     document.getElementById('mac-carico-qta').value = '1';
     document.getElementById('mac-carico-netto').value = '';
     document.getElementById('mac-carico-assegna').checked = true;
-    macCaricoOf = null;
     document.getElementById('mac-carico-art-search').value = '';
     macSostScelti = [];
     document.getElementById('mac-carico-sost').checked = false;
@@ -1702,52 +1701,11 @@ function macInAttesa(articoloId) {
 
 // v8.4.0: netto d'acquisto scritto nell'ordine al fornitore (macchine_pezzi.netto_ordine) della prima macchina
 // ordinata che arriva per questo articolo: { netto, of } oppure null. Al carico si propone al posto del netto 1.
-function macNettoOrdine(articoloId, ofId) {
+function macNettoOrdine(articoloId) {
     // dic 2026: le macchine in sconto merce (netto 0) non danno il prezzo da proporre
-    const p = macInAttesa(articoloId).find(x => x.stato === 'ORDINATA' && (!ofId || x.ordine_fornitore_id === ofId) &&
-        !x.sconto_merce && x.netto_ordine !== null && x.netto_ordine !== undefined);
+    const p = macInAttesa(articoloId).find(x => x.stato === 'ORDINATA' && !x.sconto_merce && x.netto_ordine !== null && x.netto_ordine !== undefined);
     return p ? { netto: Number(p.netto_ordine), of: typeof macOf === 'function' ? macOf(p.ordine_fornitore_id) : null } : null;
 }
-// dic 2026: ordini al fornitore aperti per un articolo (macchine ORDINATE in attesa), dal piu' vecchio:
-// [{ of, n, clienti: [nomi], netto }]
-function macOfAperti(articoloId) {
-    const per = {};
-    macPezzi.filter(p => p.articolo_id === articoloId && p.stato === 'ORDINATA' && p.ordine_fornitore_id).forEach(p => {
-        const r = per[p.ordine_fornitore_id] || (per[p.ordine_fornitore_id] = { of: macOf(p.ordine_fornitore_id), id: p.ordine_fornitore_id, n: 0, clienti: [], netto: null });
-        r.n++;
-        if (p.cliente) r.clienti.push(p.cliente);
-        if (r.netto === null && !p.sconto_merce && p.netto_ordine !== null && p.netto_ordine !== undefined) r.netto = Number(p.netto_ordine);
-    });
-    return Object.values(per).sort((x, y) => String(x.of ? x.of.data : '0000').localeCompare(String(y.of ? y.of.data : '0000')) || x.id - y.id);
-}
-function macOfApertoTesto(r) {
-    const o = r.of;
-    const sez = o ? macOfSezione(o.sezione_id) : null;
-    return (o ? 'Ordine del ' + macDataCorta(o.data) + (o.operatore ? ' ' + o.operatore : '') : 'Ordine ' + r.id) +
-        (sez ? ' - ' + sez.nome : '') + (o && o.consegna ? ' - ' + o.consegna : '') +
-        ' - ' + r.n + ' in attesa' + (r.clienti.length ? ' (' + r.clienti.join(', ') + ')' : '') +
-        (r.netto !== null ? ' - netto ' + String(r.netto.toFixed(2)).replace('.', ',') + ' \u20ac' : '');
-}
-// Tendina "Da quale ordine al fornitore arriva?": value = id ordine, '' = automatico
-function macOfSceltaHtml(articoloId, scelto, attr) {
-    const aperti = macOfAperti(articoloId);
-    if (!aperti.length) return '';
-    return '<select ' + attr + '><option value="">Automatico (prima i clienti che aspettano da pi&ugrave; tempo)</option>' +
-        aperti.map(r => '<option value="' + r.id + '"' + (String(scelto) === String(r.id) ? ' selected' : '') + '>' + macEsc(macOfApertoTesto(r)) + '</option>').join('') +
-        '</select>';
-}
-let macCaricoOf = null;   // dic 2026: ordine al fornitore scelto nel carico singolo (null = automatico)
-function macCaricoOfCambiato(v) {
-    macCaricoOf = v ? Number(v) : null;
-    const a = macCaricoArticolo;
-    const nettoEl = document.getElementById('mac-carico-netto');
-    if (a && nettoEl) {
-        const nOrd = macNettoOrdine(a.id, macCaricoOf);
-        nettoEl.value = listinoNumeroPerForm(nOrd ? nOrd.netto : a.netto_1);
-    }
-    macCaricoAggiorna();
-}
-
 function macNettoProposto(a) {
     const o = a ? macNettoOrdine(a.id) : null;
     return o ? o.netto : (a ? a.netto_1 : null);
@@ -1764,14 +1722,8 @@ function macNomeAttesa(p) {
 //  - prima si toglie una ordinata senza cliente (prestagionale libero, la piu' vecchia)
 //  - poi la ordinata del cliente arrivato per ultimo torna DA ORDINARE
 // L'ordine al fornitore del posto tolto passa alla macchina arrivata (nel libro risulta arrivata).
-function macPianoCarico(articoloId, n, ofId) {
-    let attesa = macInAttesa(articoloId);
-    // dic 2026: ordine al fornitore scelto a mano: arrivano prima le macchine di QUELL'ordine
-    // (prima quelle dei clienti, poi le libere), poi le altre come sempre
-    if (ofId) {
-        const diQuello = attesa.filter(p => p.stato === 'ORDINATA' && p.ordine_fornitore_id === ofId);
-        attesa = diQuello.concat(attesa.filter(p => diQuello.indexOf(p) === -1));
-    }
+function macPianoCarico(articoloId, n) {
+    const attesa = macInAttesa(articoloId);
     const arrivati = attesa.slice(0, n);
     const rimasti = attesa.slice(arrivati.length);
     const ordinateTot = attesa.filter(p => p.stato === 'ORDINATA').length;
@@ -1834,15 +1786,7 @@ function macCaricoAggiorna() {
     const isSet = macIsSet(a.id);
     const nettoEl = document.getElementById('mac-carico-netto');
     // v8.4.0: se c'e' una macchina ordinata con il prezzo dell'ordine, si propone quello (si puo' cambiare)
-    if (macCaricoOf && !macOfAperti(a.id).some(r => r.id === macCaricoOf)) macCaricoOf = null;   // articolo cambiato
-    const nOrd = isSet ? null : macNettoOrdine(a.id, macCaricoOf);
-    const ofBox = document.getElementById('mac-carico-of-box');
-    if (ofBox) {
-        const sel = isSet ? '' : macOfSceltaHtml(a.id, macCaricoOf, 'id="mac-carico-of" onchange="macCaricoOfCambiato(this.value)"');
-        ofBox.innerHTML = sel ? '<label for="mac-carico-of">Da quale ordine al fornitore arriva?</label>' + sel +
-            '<small class="mac-aiuto">Arrivano prima le macchine di quell&#39;ordine (e i suoi clienti), con il suo netto.</small>' : '';
-        ofBox.classList.toggle('hidden', !sel);
-    }
+    const nOrd = isSet ? null : macNettoOrdine(a.id);
     if (!isSet && !nettoEl.value) nettoEl.value = listinoNumeroPerForm(nOrd ? nOrd.netto : a.netto_1);
     const nettoDa = document.getElementById('mac-carico-netto-da');
     if (nettoDa) nettoDa.innerHTML = nOrd ? '(proposto il prezzo dell\'ordine' + (nOrd.of ? ' del ' + macDataCorta(nOrd.of.data) : '') +
@@ -2046,12 +1990,12 @@ function macCaricoAnteprima() {
     elenco.forEach(x => {
         x = Object.assign({}, x, { n: x.n - (elenco.length === 1 ? sost.length : 0) });
         if (x.n < 1) return;
-        const piano = assegna ? macPianoCarico(x.art.id, x.n, elenco.length === 1 ? macCaricoOf : null) : null;
+        const piano = assegna ? macPianoCarico(x.art.id, x.n) : null;
         const usati = piano ? piano.clienti : [];
         const liberi = x.n - usati.length;
         html += '<li><strong>' + macEsc(macNome(x.art)) + '</strong>: ' + x.n + ' pezz' + (x.n === 1 ? 'o' : 'i');
         if (usati.length) {
-            html += '<br>&#128100; vanno ai clienti che aspettano (' + (macCaricoOf && elenco.length === 1 ? 'prima quelli dell&#39;ordine scelto' : 'chi ha ordinato prima') + '): ' + usati.map(p =>
+            html += '<br>&#128100; vanno ai clienti che aspettano (chi ha ordinato prima): ' + usati.map(p =>
                 '<span class="mac-anteprima-cliente"><span class="mac-quadro mac-quadro-mini ' + MAC_STATI[p.stato].classe + '"></span>' + macEsc(p.cliente || '-') + '</span>'
             ).join(' ');
         }
@@ -2081,7 +2025,7 @@ async function macCaricaPezzi(opz) {
     const ddt = opz.ddt && opz.ddt.numero ? { ddt_numero: opz.ddt.numero, ddt_data: opz.ddt.data || null } : null;
     const ddtTesto = ddt ? macDdtTesto(ddt.ddt_numero, ddt.ddt_data).toUpperCase() : '';
     const extra = (opz.setArt ? ' (' + macNome(opz.setArt) + ')' : '') + (opz.dettaglio ? ' - ' + opz.dettaglio : '') + (ddtTesto ? ' - ' + ddtTesto : '');
-    const piano = opz.assegna ? macPianoCarico(opz.art.id, opz.n, opz.of || null) : { arrivati: [], clienti: [], nuovi: opz.n, togliLibere: [], declassa: [], passaggi: [] };
+    const piano = opz.assegna ? macPianoCarico(opz.art.id, opz.n) : { arrivati: [], clienti: [], nuovi: opz.n, togliLibere: [], declassa: [], passaggi: [] };
     const attesa = piano.arrivati;
     const log = [];
     const caricati = [];   // v8.9.0: macchine entrate in casa con questo carico (per EASY)
@@ -2233,7 +2177,7 @@ async function macSalvaCarico(e) {
             const res = await macCaricaPezzi({
                 art: x.art, n: n, netto: x.netto,
                 matricole: isSet ? (princ && x.art.id === princ.id ? matricole : []) : matricole.slice(sost.length),
-                assegna: assegna, setArt: isSet ? a : null, of: isSet ? null : macCaricoOf
+                assegna: assegna, setArt: isSet ? a : null
             });
             riepilogo.push('<strong>' + macEsc(macNome(x.art)) + '</strong>: ' + n + ' caricat' + (n === 1 ? 'o' : 'i') +
                 (res.clienti.length ? ' (' + res.clienti.length + ' ai clienti in attesa)' : '') +
@@ -2300,7 +2244,7 @@ async function macProponiNetto1(voci, dettaglio) {
 
 // Testo per la nota del netto 1: ordine e consegna della prima macchina ordinata di quell'articolo
 function macNotaCarico(art) {
-    const o = art ? macNettoOrdine(art.id, macCaricoOf) : null;
+    const o = art ? macNettoOrdine(art.id) : null;
     if (!o || !o.of) return 'CARICO ' + macDataCorta(new Date().toISOString());
     return 'ORDINE ' + macDataCorta(o.of.data) + (o.of.consegna ? ' ' + o.of.consegna : '');
 }
@@ -4354,4 +4298,3 @@ async function macSpostaScelto(a) {
 }
 
 window.macScanApri = macScanApri;
-window.macCaricoOfCambiato = macCaricoOfCambiato;
