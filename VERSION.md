@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.6 - 2026-12-07 (PRODUZIONE)
+pulsante easy
+
 ## v9.2.5 - 2026-12-07 (PRODUZIONE)
 ok rapportino completo
 
