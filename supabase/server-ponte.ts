@@ -14,6 +14,7 @@
 //   anagrafiche_esito { completo, inizio, totale, errore? } -> fine di un giro di copia; dopo una copia COMPLETA
 //                               toglie i clienti spariti da EASY (con un controllo di sicurezza)
 //   elenco { tabella, righe } -> (v9.5.0) marche / attrezzi di EASY: copia in easy_marche / easy_attrezzi
+//                               (dic 2026) riparazioni_stato -> easy_stati_scheda (stati della scheda del rapportino)
 //   pagamenti { righe }      -> (v9.2.0) elenco completo dei pagamenti di EASY: copia in easy_pagamenti
 //   easy_richieste           -> (v8.8.0) nuovi clienti da creare in EASY (tabella easy_coda, stato IN_ATTESA)
 //   easy_richiesta_esito { id, risposta?, errore? } -> il ponte ha mandato la richiesta a EASY (o ha avuto un errore)
@@ -376,11 +377,17 @@ Deno.serve(async (req) => {
 
         // v9.5.0: elenchi di EASY (marche, attrezzi): { tabella: 'marche' | 'attrezzi', righe: [{ descrizione }] }
         if (dati.azione === 'elenco') {
-            const tab = dati.tabella === 'marche' ? 'easy_marche' : dati.tabella === 'attrezzi' ? 'easy_attrezzi' : null;
+            const tab = dati.tabella === 'marche' ? 'easy_marche' : dati.tabella === 'attrezzi' ? 'easy_attrezzi'
+                : dati.tabella === 'riparazioni_stato' ? 'easy_stati_scheda' : null;   // dic 2026: stati della scheda (rapportino)
             if (!tab) return risposta({ ok: false, errore: 'tabella sconosciuta: ' + dati.tabella }, 400);
             const righe = Array.isArray(dati.righe) ? dati.righe : [];
             if (righe.length > 10000) return risposta({ ok: false, errore: 'troppe righe' }, 400);
             const salvati = await salvaElencoEasy(tab, righe);
+            // dic 2026: lo stato che chiude la scheda (SCHEDA CHIUSA_CONSEGNATO)
+            if (tab === 'easy_stati_scheda') {
+                await db('easy_stati_scheda?descrizione=not.ilike.*CHIUS*CONSEGN*', 'PATCH', { chiusa_consegnata: false });
+                await db('easy_stati_scheda?descrizione=ilike.*CHIUS*CONSEGN*', 'PATCH', { chiusa_consegnata: true });
+            }
             return risposta({ ok: true, salvati });
         }
 

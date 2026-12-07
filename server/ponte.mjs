@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.8.0, dic 2026)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.8.1, dic 2026)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -31,6 +31,7 @@
 //       chiede le macchine di un cliente chiama .../erp/macchine?idanagrafiche=... (voce "macchine_url" in config.json;
 //       se manca: quello dei clienti con /macchine al posto di /clienti) e le copia su Supabase (easy_macchine).
 //       Di notte (21-6) ascolta solo ogni 2 minuti, per non consumare chiamate inutili.
+//     (v1.8.1) STATI DELLA SCHEDA: ogni ora copia .../erp/riparazioni_stato in easy_stati_scheda (con gli altri elenchi).
 //     Copia dei clienti: ogni "ogni_minuti" (10); senza filtri per data ricopia tutto; chi non c'e' piu' in EASY
 //       viene tolto anche dalla copia. Verso EASY il ponte scrive SOLO le richieste di nuovi clienti (POST /coda).
 // Verso internet si collega solo lui (HTTPS verso Supabase).
@@ -54,7 +55,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.8.0';
+const VERSIONE = '1.8.1';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -92,6 +93,8 @@ function leggiConfig() {
         c.easy.marche_url = String(c.easy.marche_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/marche')).trim();
         c.easy.attrezzi_url = String(c.easy.attrezzi_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/attrezzi')).trim();
         // v1.8.0: macchine del cliente (solo lettura, con ?idanagrafiche=...)
+        // v1.8.1: stati delle riparazioni (= stati della scheda del rapportino)
+        c.easy.riparazioni_stato_url = String(c.easy.riparazioni_stato_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/riparazioni_stato')).trim();
         c.easy.macchine_url = String(c.easy.macchine_url || c.easy.url.replace(/\/clienti\/?(\?.*)?$/, '/macchine')).trim();
     } else {
         c.easy = null;
@@ -418,7 +421,7 @@ async function easySeServe(cfg, forzaCompleta = false) {
 // Indirizzi: voci "pagamenti_url", "marche_url", "attrezzi_url" di config.json; se mancano, quello dei clienti
 // con /pagamenti, /marche, /attrezzi al posto di /clienti.
 const ELENCHI_OGNI_MINUTI = 60;
-const ELENCHI = ['pagamenti', 'marche', 'attrezzi'];
+const ELENCHI = ['pagamenti', 'marche', 'attrezzi', 'riparazioni_stato'];   // v1.8.1: + stati della scheda
 
 async function easyElenco(cfg, nome) {
     const tutti = [];

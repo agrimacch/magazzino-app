@@ -68,7 +68,9 @@ let mzRapSoloDaSaldare = false;      // elenco: solo i rapportini con scontrino 
 // dic 2026: scheda EASY (stato, data di consegna, operatore, numero scontrino)
 let mzRapSchedaPronto = false;       // colonne della scheda presenti?
 let mzRapStati = null;               // [{ descrizione, chiusa_consegnata }] (null = non ancora letti)
-const MZ_STATI_PROVVISORI = [{ descrizione: 'APERTA', chiusa_consegnata: false }, { descrizione: 'SCHEDA CHIUSA CONSEGNATO', chiusa_consegnata: true }];
+// Stati delle riparazioni di EASY (.../erp/riparazioni_stato), usati se la tabella easy_stati_scheda non c'e'
+const MZ_STATI_PROVVISORI = ["ATT.RISP. FORNITORE RICAMBI", "FATTO ROTTAMAZIONE", "IN LAVORAZIONE", "IN VENDITA COME USATO", "LAVORO EFFETTUATO", "LAVORO EFFETTUATO_CONTO DA FARE", "LAVORO SOSPESO PER MOTIVI TECNICI", "LAVORO SOSPESO X ATT.RIC.", "LAVORO SOSPESO X CONF.PREV", "RIP DA FARE", "SCHEDA CHIUSA_CONSEGNATO"].map(d => ({ descrizione: d, chiusa_consegnata: d === 'SCHEDA CHIUSA_CONSEGNATO' }));
+const MZ_STATO_NUOVO = 'IN LAVORAZIONE';   // proposto per un rapportino nuovo
 const mzDriveInCorso = {};
 const mzDriveErrore = {};
 
@@ -1629,7 +1631,7 @@ function mzHtmlTestaPdf(titolo, sotto) {
 // L'ID scheda lo scrive il ponte quando EASY ha creato la scheda (parte quando la scheda e' chiusa consegnata).
 function mzRapHtmlScheda(x) {
     const stati = (mzRapStati || MZ_STATI_PROVVISORI).map(st => st.descrizione);
-    const stato = x.stato_scheda || (x.id ? '' : (stati[0] || ''));
+    const stato = x.stato_scheda || (x.id ? '' : (stati.indexOf(MZ_STATO_NUOVO) !== -1 ? MZ_STATO_NUOVO : (stati[0] || '')));
     if (stato && stati.indexOf(stato) === -1) stati.push(stato);
     const iniziali = typeof userInitials === 'object' && userInitials ? Array.from(new Set(Object.values(userInitials).map(v => String(v).toUpperCase()))).sort() : [];
     const chiusa = mzRapStatoChiuso(stato);
