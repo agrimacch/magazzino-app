@@ -1193,3 +1193,8 @@ Libro degli ordini ai fornitori per **Consumabili e Ricambi** e **Scorte**, sepa
 - Quando EASY ha risposto, la funzione `server-ponte` aggiorna subito la copia `easy_anagrafiche` (la ricerca mostra i dati nuovi) e segna la richiesta CREATO. La copia completa da EASY poi conferma.
 - Se il C.F. / P.IVA scritto c'&egrave; gi&agrave; su **un altro** cliente EASY, l'app chiede conferma. Se c'&egrave; gi&agrave; una modifica in attesa per lo stesso cliente, l'app avvisa.
 - Nessuno script SQL nuovo (la tabella `easy_coda` accetta gi&agrave; il tipo MODIFICA). Da aggiornare: funzione `server-ponte` e `server/ponte.mjs` sul server.
+
+## Carico macchine verso EASY: tag articolo e consegna (v9.4.0, dic 2026)
+
+- Il carico di una macchina **venduta a un cliente** (richiesta CARICO in `easy_coda`) parte verso EASY **solo quando la macchina &egrave; CONSEGNATA** (prima resta in attesa con la nota "in attesa: la macchina non &egrave; ancora consegnata al cliente").
+- Oltre ai campi di prima (`codice_articolo`, `descrizione_articolo`, `serial_number`, `prezzo`, `id_cliente`) vanno a EASY: `marca`, `attrezzo`, `modello` (dal Listino), `data_ordine` = **giorno della consegna** (AAAA-MM-GG, ora italiana) e `id_ordine` = **id AGRIDESK dell'ordine cliente**. Li aggiunge la funzione `server-ponte` al momento dell'invio (niente da cambiare nell'app n&eacute; nel ponte).

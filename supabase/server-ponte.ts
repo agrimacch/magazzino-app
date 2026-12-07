@@ -369,7 +369,22 @@ Deno.serve(async (req) => {
                         if (r.errore !== msg) await db('easy_coda?id=eq.' + r.id, 'PATCH', { errore: msg });
                         continue;
                     }
-                    r.dati = { id_cliente: idCliente, ...(r.dati || {}) };
+                    // v9.4.0: il carico per il cliente parte SOLO quando la macchina e' consegnata (data_ordine = data di consegna)
+                    const pc = (await db('macchine_pezzi?select=stato,data_consegna,articolo_id&id=eq.' + Number(r.pezzo_id)) || [])[0];
+                    if (!pc || pc.stato !== 'CONSEGNATA' || !pc.data_consegna) {
+                        const msg = 'in attesa: la macchina non e\' ancora consegnata al cliente';
+                        if (r.errore !== msg) await db('easy_coda?id=eq.' + r.id, 'PATCH', { errore: msg });
+                        continue;
+                    }
+                    // v9.4.0: tag dell'articolo (marca, attrezzo, modello), data_ordine = giorno della consegna (ora italiana),
+                    // id_ordine = id AGRIDESK dell'ordine cliente
+                    const art = (await db('listino_articoli?select=marchio,attrezzo,modello&id=eq.' + Number(pc.articolo_id)) || [])[0] || {};
+                    const giornoConsegna = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(pc.data_consegna));
+                    r.dati = {
+                        id_cliente: idCliente, ...(r.dati || {}),
+                        marca: testo(art.marchio), attrezzo: testo(art.attrezzo), modello: testo(art.modello),
+                        data_ordine: giornoConsegna, id_ordine: Number(r.ordine_id),
+                    };
                     // prezzo di vendita al cliente IVA esclusa: riga dell'ordine / macchine della riga / 1,22
                     try {
                         const pz = (await db('macchine_pezzi?select=ordine_riga_id&id=eq.' + Number(r.pezzo_id)) || [])[0];

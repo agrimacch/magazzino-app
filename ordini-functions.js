@@ -3084,7 +3084,26 @@ async function ordMandaCaricoEasy(o) {
     const fatte = new Set((gia || []).map(x => x.pezzo_id));
     const da = pezzi.filter(p => !fatte.has(p.id));
     if (!da.length) {
-        await showCustomAlert('Le ' + pezzi.length + ' macchine di questo ordine sono gi&agrave; state mandate a EASY.', 'Carico EASY', '&#8505;&#65039;');
+        // v9.4.1: gia' mandate ma in EASY non arrivate -> si possono RIMANDARE (stessa richiesta rimessa in coda)
+        const rimandabili = (gia || []).filter(x => ['INVIATA', 'CREATO', 'ERRORE'].indexOf(x.stato) !== -1).map(x => x.pezzo_id);
+        const inCoda = (gia || []).filter(x => x.stato === 'IN_ATTESA').length;
+        if (!rimandabili.length) {
+            await showCustomAlert('Le macchine di questo ordine sono gi&agrave; in coda verso EASY' + (inCoda ? ' (' + inCoda + ' in attesa)' : '') +
+                ': il server le manda appena possibile (le macchine vendute partono quando sono <strong>consegnate</strong>).', 'Carico EASY', '&#8505;&#65039;');
+            return;
+        }
+        if (!window.confirm('Le macchine di questo ordine sono gia\' state mandate a EASY.\n\n' +
+            'Se in EASY non sono arrivate, RIMANDARE ' + rimandabili.length + (rimandabili.length === 1 ? ' macchina' : ' macchine') + '?\n' +
+            '(Attenzione: se EASY le aveva gia\' ricevute, potrebbero risultare doppie.)')) return;
+        const { error: e2 } = await supabaseClient.from('easy_coda').update({ stato: 'IN_ATTESA', tentativi: 0, errore: null })
+            .eq('tipo', 'CARICO').eq('per_cliente', true).in('pezzo_id', rimandabili).in('stato', ['INVIATA', 'CREATO', 'ERRORE']);
+        if (e2) {
+            await showCustomAlert('Non riesco a rimettere in coda le richieste:<br>' + macEsc(e2.message), 'Errore', '&#10060;');
+            return;
+        }
+        await ordEasyAggiornaDettaglio(o.id);
+        await showCustomAlert('Rimesse in coda: il server le rimanda a EASY entro un minuto' +
+            (pezzi.some(p => rimandabili.indexOf(p.id) !== -1 && p.stato !== 'CONSEGNATA') ? ' (quelle non ancora consegnate partono alla consegna)' : '') + '.', 'Carico EASY', '&#10004;');
         return;
     }
     const senzaMatr = da.filter(p => !p.matricola).length;

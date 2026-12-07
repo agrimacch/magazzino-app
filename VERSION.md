@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.1.5 - 2026-12-07 (PRODUZIONE)
+OK MANDARE CARICO
+
 ## v9.1.4 - 2026-12-07 (PRODUZIONE)
 ok id cliente con errore
 

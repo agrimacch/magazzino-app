@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.6.1, app v9.3.1)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.6.2, app v9.3.1)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -47,7 +47,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.6.1';
+const VERSIONE = '1.6.2';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -446,6 +446,20 @@ async function easyPagamentiSeServe(cfg, forza = false) {
     }
 }
 
+// v1.6.2: JSON della modifica cliente nello STESSO ORDINE dell'esempio del programmatore (idanagrafiche per primo,
+// numero). Supabase (jsonb) rimescola l'ordine dei campi: qui lo rimetto a posto. I campi vuoti restano null.
+const EASY_CAMPI_MODIFICA = ['idanagrafiche', 'ragsocfiscale', 'via', 'cap', 'citta', 'provincia', 'codfisc', 'piva',
+    'tel1', 'tel2', 'email', 'pagamento', 'sdi', 'pec'];
+function easyCorpoModifica(dati) {
+    const d = dati || {};
+    const corpo = {};
+    for (const k of EASY_CAMPI_MODIFICA) {
+        const v = d[k];
+        corpo[k] = k === 'idanagrafiche' ? Number(v) : (v === undefined || v === null || String(v).trim() === '' ? null : String(v));
+    }
+    return corpo;
+}
+
 // ---------- Nuovi clienti verso EASY (v1.4.0) ----------
 function easyIntestazioni(cfg, extra = {}) {
     const h = { Accept: 'application/json', ...extra };
@@ -462,14 +476,17 @@ async function easyRichieste(cfg) {
             const modifica = r.tipo === 'MODIFICA';
             if (modifica && !/\/clienti/.test(cfg.easy.clienti_url)) throw new Error('config.json: manca "clienti_url" (.../erp/clienti) per le modifiche dei clienti');
             // EASY vuole sempre "tipo": CLIENTE (nuovo cliente) oppure ARTICOLO (carico macchina, con o senza id_cliente)
-            const corpo = modifica ? { ...(r.dati || {}) } : { tipo: r.tipo === 'CARICO' ? 'ARTICOLO' : (r.tipo || 'CLIENTE'), ...(r.dati || {}) };
-            const res = await fetch(modifica ? cfg.easy.clienti_url : cfg.easy.coda_url, {
+            const corpo = modifica ? easyCorpoModifica(r.dati) : { tipo: r.tipo === 'CARICO' ? 'ARTICOLO' : (r.tipo || 'CLIENTE'), ...(r.dati || {}) };
+            if (modifica && !(corpo.idanagrafiche > 0)) throw new Error('manca idanagrafiche nella richiesta');
+            // v1.6.2: idanagrafiche anche nell'indirizzo (?idanagrafiche=...), oltre che per primo nel JSON
+            const dove = modifica ? cfg.easy.clienti_url + (cfg.easy.clienti_url.includes('?') ? '&' : '?') + 'idanagrafiche=' + corpo.idanagrafiche : cfg.easy.coda_url;
+            const res = await fetch(dove, {
                 method: 'POST', headers: easyIntestazioni(cfg, { 'Content-Type': 'application/json' }),
                 body: JSON.stringify(corpo), signal: AbortSignal.timeout(60000),
             });
             const testo = await res.text();
             // v1.6.1: nel registro il JSON mandato per la modifica (per controllare idanagrafiche e campi con il programmatore)
-            if (modifica) registra('EASY     ', 'modifica richiesta ' + r.id + ' -> POST ' + cfg.easy.clienti_url + ' JSON ' + JSON.stringify(corpo).slice(0, 600) + ' -> codice ' + res.status);
+            if (modifica) registra('EASY     ', 'modifica richiesta ' + r.id + ' -> POST ' + dove + ' JSON ' + JSON.stringify(corpo).slice(0, 600) + ' -> codice ' + res.status);
             // v1.6.1: per la modifica il programmatore risponde 200; qualsiasi altro codice e' un errore (segnalato su Telegram)
             if (modifica ? res.status !== 200 : !res.ok) throw new Error('EASY risponde ' + res.status + ': ' + (testo.slice(0, 200) || '(risposta vuota)'));
             let j = {};
