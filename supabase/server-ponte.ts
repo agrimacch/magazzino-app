@@ -422,7 +422,7 @@ Deno.serve(async (req) => {
                         continue;
                     }
                     // v9.4.0: il carico per il cliente parte SOLO quando la macchina e' consegnata (data_ordine = data di consegna)
-                    const pc = (await db('macchine_pezzi?select=stato,data_consegna,articolo_id,matricola&id=eq.' + Number(r.pezzo_id)) || [])[0];
+                    const pc = (await db('macchine_pezzi?select=stato,data_consegna,articolo_id,matricola,ordine_riga_id&id=eq.' + Number(r.pezzo_id)) || [])[0];
                     if (!pc || pc.stato !== 'CONSEGNATA' || !pc.data_consegna) {
                         const msg = 'in attesa: la macchina non e\' ancora consegnata al cliente';
                         if (r.errore !== msg) await db('easy_coda?id=eq.' + r.id, 'PATCH', { errore: msg });
@@ -459,11 +459,17 @@ Deno.serve(async (req) => {
                         }
                         continue;
                     }
+                    // v9.5.3: n_riga_ordine = posizione della riga dell'ordine da cui e' partita la macchina (1, 2, 3... come nel PDF)
+                    let nRiga: number | null = null;
+                    if (pc.ordine_riga_id) {
+                        const rg = (await db('macchine_ordini_righe?select=posizione&id=eq.' + Number(pc.ordine_riga_id)) || [])[0];
+                        if (rg && Number(rg.posizione) > 0) nRiga = Number(rg.posizione);
+                    }
                     const giornoConsegna = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(pc.data_consegna));
                     r.dati = {
                         id_cliente: idCliente, ...(r.dati || {}), serial_number: matricola.slice(0, 30),
                         marca: marcaEasy, attrezzo: attrezzoEasy, modello: testo(art.modello),
-                        data_ordine: giornoConsegna, id_ordine: Number(r.ordine_id),
+                        data_ordine: giornoConsegna, id_ordine: Number(r.ordine_id), n_riga_ordine: nRiga,
                     };
                     // prezzo di vendita al cliente IVA esclusa: riga dell'ordine / macchine della riga / 1,22
                     try {

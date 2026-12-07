@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.1.8 - 2026-12-07 (PRODUZIONE)
+ok rapportini tecnici
+
 ## v9.1.7 - 2026-12-07 (PRODUZIONE)
 OK RINOMINATI ARTICOLI
 
