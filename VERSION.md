@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.5 - 2026-12-07 (PRODUZIONE)
+ok rapportino completo
+
 ## v9.2.4 - 2026-12-07 (PRODUZIONE)
 ok rapportico completo
 
