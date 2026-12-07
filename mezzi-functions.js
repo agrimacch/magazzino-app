@@ -1734,10 +1734,11 @@ async function mzRapSuggerimentiMacchina() {
 // rapportino e' chiuso consegnato e il cliente e' di EASY. Campi chiesti da EASY:
 //   id_intervento (nostro numero rapportino), id_cliente, data_registrazione (data dell'intervento), data_consegna,
 //   operatore (iniziali), attrezzo, marca, modello, matricola, stato, note_interne, note_1 (note della richiesta del
-//   cliente), ritiro (CLIENTE/NOI/ASSISTENZA), consegna (CLIENTE/NOI), importo_manodopera (centesimi IVA inclusa),
+//   cliente), ritiro (CLIENTE/NOI/ASSISTENZA), consegna (CLIENTE/NOI), importo_manodopera (centesimi IVA esclusa),
 //   tempo_manodopera (ore: 1,25 = 1 h 15'), lavori_eseguiti, ricambi [{ codice, qta, prezzo }]
 //   con l'uscita come prima voce (DIR_1 / DIR_2 = zona 1 / 2 dell'app) e la manodopera (MAN) dopo i ricambi.
-//   Tutti i prezzi IVA INCLUSA in centesimi. La tariffa della manodopera si cambia solo in Dati aziendali.
+//   Tutti i prezzi IMPONIBILI (IVA esclusa) in centesimi (dic 2026, prima erano IVA inclusa).
+//   La tariffa della manodopera si cambia solo in Dati aziendali.
 // Numero scheda completo: "1234" oppure "1234+GARANZIA"
 function mzRapNroTesto(x) {
     if (!x || !x.nro_scheda) return '';
@@ -1767,10 +1768,14 @@ function mzRapZonaUscita(uscita, indirizzo) {
 }
 
 function mzRapDatiScheda(x, righe, note1) {
-    // tutti i prezzi IVA INCLUSA, in centesimi
+    // dic 2026: tutti i prezzi IMPONIBILI (IVA esclusa), in centesimi. Nell'app uscita e ricambi sono IVA compresa:
+    // si scorpora l'IVA del rapportino; la tariffa della manodopera e' gia' IVA esclusa (Dati aziendali).
     const ore = mzCent(x.ore);
+    const iva = x.iva === undefined || x.iva === null ? MZ_IVA : Number(x.iva);
     const t = mzCalcolaTotali(righe || [], ore, x.uscita, x.tariffa_oraria, x.iva);
-    const cent = v => Math.round((Number(v) || 0) * 100);
+    const cent = v => Math.round((Number(v) || 0) * 100 / (1 + iva / 100));     // IVA compresa -> imponibile
+    const tariffa = x.tariffa_oraria === undefined || x.tariffa_oraria === null ? MZ_TARIFFA_ORA : Number(x.tariffa_oraria);
+    const tariffaCent = Math.round(tariffa * 100);
     // Righe in EASY: prima l'uscita (DIR_1, DIR_2...), poi i ricambi, poi la manodopera (MAN: ore x prezzo all'ora)
     const voci = [];
     if (t.uscita > 0) voci.push({ codice: 'DIR_' + (x.uscita_zona || mzRapZonaUscita(x.uscita, x.indirizzo) || 1), qta: 1, prezzo: cent(t.uscita) });
@@ -1779,7 +1784,7 @@ function mzRapDatiScheda(x, righe, note1) {
         qta: Number(r.quantita) || 0,
         prezzo: r.prezzo_ic === null || r.prezzo_ic === undefined ? 0 : cent(r.prezzo_ic)
     }));
-    if (t.manodopera > 0) voci.push({ codice: 'MAN', qta: ore, prezzo: cent(t.tariffaIc) });
+    if (t.manodopera > 0) voci.push({ codice: 'MAN', qta: ore, prezzo: tariffaCent });
     // dic 2026: id_linea = numero della riga in EASY (1 = uscita, poi ricambi, poi manodopera)
     voci.forEach((v, i) => { voci[i] = Object.assign({ id_linea: i + 1 }, v); });
     return {
@@ -1797,12 +1802,12 @@ function mzRapDatiScheda(x, righe, note1) {
         note_1: note1 || '',
         ritiro: x.ritiro || '',
         consegna: x.consegna_modo || '',
-        importo_manodopera: cent(t.manodopera),                  // centesimi, IVA inclusa
+        importo_manodopera: t.manodopera > 0 ? Math.round(ore * tariffaCent) : 0,   // centesimi, IVA esclusa
         tempo_manodopera: ore,                                   // ore con i decimali (1 h 15 min = 1.25)
         lavori_eseguiti: x.lavori || '',
         nro_scheda: x.nro_scheda ? Number(x.nro_scheda) : null,           // solo numero
         nro_scheda_note: mzRapNroTesto(x),                                // numero + eventuale "+testo"
-        ricambi: voci                                            // prezzo unitario in centesimi, IVA inclusa
+        ricambi: voci                                            // prezzo unitario in centesimi, IVA esclusa
     };
 }
 
