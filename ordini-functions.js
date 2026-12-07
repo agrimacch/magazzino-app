@@ -37,7 +37,7 @@ const ORD_CAMPI_METODO = { 'ord-metodo': 'metodo_pagamento', 'ord-metodo-saldo':
 
 // ---------- v9.2.0: Pagamenti di EASY (sola lettura: in EASY non si modificano) ----------
 // Il ponte copia l'elenco da EASY (.../erp/pagamenti: solo la DESCRIZIONE) nella tabella easy_pagamenti
-// (supabase/easy-pagamenti.sql). Si usa nel nuovo cliente EASY e nell'ordine (colonna easy_pagamento = descrizione).
+// (supabase/easy-pagamenti.sql). Si usa nel nuovo cliente EASY e (v9.2.1) per Metodo di pagamento, saldo e acconti dell'ordine.
 // Senza tabella o con elenco vuoto: il campo dell'ordine resta nascosto e tutto funziona come prima.
 let ordPagEasy = null;          // [descrizione, ...] (null = non ancora letto)
 let ordPagEasyLettura = null;
@@ -76,18 +76,39 @@ function ordPagEasyRiempi(sel, testo) {
     sel.value = scelto;
 }
 
-// Campo "Pagamento EASY" dell'ordine: visibile solo se c'e' l'elenco (o l'ordine ne ha gia' uno)
-async function ordPagEasyForm(testo, tieni) {
-    const sel = document.getElementById('ord-pag-easy');
-    const box = document.getElementById('ord-pag-easy-box');
-    if (!sel || !box) return;
-    sel.dataset.tieni = tieni ? '1' : '';
-    ordPagEasyRiempi(sel, testo);
-    box.classList.toggle('hidden', !(ordPagEasy && ordPagEasy.length) && !sel.value);
+// v9.2.1: Metodo di pagamento, saldo e acconti dell'ordine usano l'elenco dei pagamenti di EASY.
+// Senza elenco (tabella non creata / ponte spento) si usa il vecchio elenco fisso ORD_METODI.
+// Un metodo gia' salvato che non e' nell'elenco (ordini vecchi: CARTA DI CREDITO...) resta visibile e scelto.
+function ordMetodiLista() {
+    return ordPagEasy && ordPagEasy.length ? ordPagEasy : ORD_METODI;
+}
+
+function ordMetodiOpzioni(valore, vuoto) {
+    const lista = ordMetodiLista();
+    const v = String(valore || '').trim();
+    const extra = v && !lista.includes(v) ? [v] : [];
+    return '<option value="">' + vuoto + '</option>' +
+        extra.concat(lista).map(m => '<option value="' + macEsc(m) + '"' + (m === v ? ' selected' : '') + '>' + macEsc(m) + '</option>').join('');
+}
+
+// Imposta un elenco Metodo (ord-metodo / ord-metodo-saldo) con il valore indicato
+function ordMetodoImposta(id, valore) {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    sel.innerHTML = ordMetodiOpzioni(valore, '- scegli -');
+    sel.value = String(valore || '').trim();
+}
+
+// All'apertura del modulo: imposta i metodi e, se l'elenco EASY non e' ancora letto, lo legge e ridisegna
+// tenendo quello che nel frattempo e' stato scelto (anche negli acconti)
+function ordMetodiForm(valori) {
+    Object.keys(ORD_CAMPI_METODO).forEach(id => ordMetodoImposta(id, valori[id] || ''));
     if (ordPagEasy === null) {
-        await ordPagEasyCarica();
-        ordPagEasyRiempi(sel, sel.value || testo);   // nel frattempo l'utente puo' aver gia' scelto
-        box.classList.toggle('hidden', !ordPagEasy.length && !sel.value);
+        ordPagEasyCarica().then(() => {
+            if (!ordPagEasy.length) return;
+            Object.keys(ORD_CAMPI_METODO).forEach(id => ordMetodoImposta(id, document.getElementById(id).value));
+            ordRenderAcconti();
+        });
     }
 }
 // v7.11.4: PIU' ACCONTI, ognuno con data, importo e metodo (colonna acconti jsonb di macchine_ordini:
@@ -697,8 +718,7 @@ function ordNuovoModulo() {
     document.getElementById('ord-consegnato-data').value = ordOggiISO();
     document.getElementById('ord-consegnato-data-box').classList.add('hidden');
     document.getElementById('ord-consegnato-box').classList.remove('hidden');
-    Object.keys(ORD_CAMPI_METODO).forEach(id => { document.getElementById(id).value = ''; });
-    ordPagEasyForm('', false);   // v9.2.0
+    ordMetodiForm({});   // v9.2.1: elenco dei pagamenti EASY
     ordAggiornaSenzaInstallazione();
     ordRenderFormRighe();
 }
@@ -1231,7 +1251,7 @@ function ordEtichettaAcconto(a) {
 function ordRenderAcconti() {
     const box = document.getElementById('ord-acconti-lista');
     if (!box) return;
-    const opz = (sel) => '<option value="">- metodo -</option>' + ORD_METODI.map(m => '<option' + (m === sel ? ' selected' : '') + '>' + m + '</option>').join('');
+    const opz = (sel) => ordMetodiOpzioni(sel, '- metodo -');   // v9.2.1: elenco dei pagamenti EASY (o quello fisso)
     box.innerHTML = !ordAcconti.length ? '<div class="ord-acconti-vuoto">Nessun acconto.</div>' :
         ordAcconti.map((a, i) => '<div class="ord-acconto-riga">' +
             '<input type="date" value="' + macEsc(a.data || '') + '" max="' + ordOggiISO() + '" title="Data dell&#39;acconto" onchange="ordAccontoCampo(' + i + ', \'data\', this.value)">' +
@@ -1314,10 +1334,6 @@ function ordCampiPagamento(prima) {
         if (campo !== 'metodo_pagamento' && !(ac.euro > 0)) v = null;   // senza acconto niente metodo acconto / saldo
         if (v || (prima && prima[campo])) c[campo] = v;
     });
-    // v9.2.0: pagamento EASY (mandato solo se c'e' o c'era: senza lo script easy-pagamenti.sql gli ordini si salvano come prima)
-    const pagSel = document.getElementById('ord-pag-easy');
-    const pag = pagSel && pagSel.value ? pagSel.value : null;
-    if (pag || (prima && prima.easy_pagamento)) c.easy_pagamento = pag;
     return c;
 }
 
@@ -2106,10 +2122,15 @@ function ordClienteEasyScelto(c) {
     metti('cf', c.codfisc);
     metti('piva', c.piva);
     metti('pec', c.pec ? String(c.pec).trim().toLowerCase() : '');
-    // v9.2.0: pagamento del cliente in EASY (campo "pagamento" = descrizione) proposto nell'ordine, se l'ordine non ne ha gia' uno
-    const pagSel = document.getElementById('ord-pag-easy');
-    if (pagSel && !pagSel.value && c.pagamento) {
-        ordPagEasyCarica().then(() => { if (!pagSel.value) ordPagEasyForm(c.pagamento, false); });
+    // v9.2.1: pagamento del cliente in EASY (campo "pagamento" = descrizione) proposto come Metodo di pagamento,
+    // se non e' gia' scelto e se c'e' nell'elenco dei pagamenti di EASY
+    const metSel = document.getElementById('ord-metodo');
+    if (metSel && !metSel.value && c.pagamento) {
+        ordPagEasyCarica().then(() => {
+            const norm = v => String(v).replace(/\s+/g, ' ').trim().toUpperCase();
+            const m = (ordPagEasy || []).find(d => norm(d) === norm(c.pagamento));
+            if (m && !metSel.value) { ordMetodoImposta('ord-metodo', m); ordAggiornaTotale(); }
+        });
     }
     ordEasyRichiesta = null;
     ordImpostaEasy(c.id, anaNome(c));
@@ -2427,8 +2448,9 @@ function ordApriModifica(id) {
     // in modifica la consegna si fa dal dettaglio ("Consegnato al cliente")
     document.getElementById('ord-consegnato').checked = false;
     document.getElementById('ord-consegnato-box').classList.add('hidden');
-    Object.keys(ORD_CAMPI_METODO).forEach(id => { document.getElementById(id).value = o[ORD_CAMPI_METODO[id]] || ''; });
-    ordPagEasyForm(o.easy_pagamento, true);   // v9.2.0
+    const metodi = {};
+    Object.keys(ORD_CAMPI_METODO).forEach(id => { metodi[id] = o[ORD_CAMPI_METODO[id]] || ''; });
+    ordMetodiForm(metodi);   // v9.2.1: elenco dei pagamenti EASY
     ordAggiornaSenzaInstallazione();
     ordAggiornaNoInst();   // v8.12.1
     ordAggiornaTotale();
@@ -2656,7 +2678,6 @@ function ordApriDettaglio(id, senzaAggiornareEasy) {
             (a.operatore ? ' <span class="ord-chi" title="Registrato da">' + macEsc(ordChi(a.operatore)) + '</span>' : '') + '</span><span>&minus; ' + macEuro(a.importo) + '</span></div>').join('') +
         (!o.pagato && Number(o.acconto) > 0 ? '<div class="ord-det-saldo ord-da-saldare"><span>DA SALDARE' + (o.metodo_saldo ? ' (' + macEsc(o.metodo_saldo) + ')' : '') + '</span><span>' + macEuro(Math.round((Number(o.totale) - Number(o.acconto)) * 100) / 100) + '</span></div>' : '') +
         (o.metodo_pagamento ? '<div class="ord-det-saldo"><span>Metodo di pagamento</span><span>' + macEsc(o.metodo_pagamento) + '</span></div>' : '') +
-        (o.easy_pagamento ? '<div class="ord-det-saldo"><span>Pagamento EASY</span><span>' + macEsc(o.easy_pagamento) + '</span></div>' : '') +
         (o.firma ? '<div class="ord-det-firma"><span>Firma per accettazione</span><img src="' + o.firma + '" alt="Firma"></div>' : '<p class="mac-aiuto">Ordine non firmato.</p>') +
         (o.senza_installazione ? '<div class="ord-det-noinst"><strong>&#9888;&#65039; Senza servizio di installazione</strong>' +
             (o.firma_installazione ? '<div class="ord-det-firma"><span>Firma della dichiarazione</span><img src="' + o.firma_installazione + '" alt="Firma"></div>'

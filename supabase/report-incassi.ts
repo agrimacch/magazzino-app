@@ -78,9 +78,17 @@ function soloData(v: unknown): string | null {
 function cent(n: number): number {
     return Math.round(n * 100) / 100;
 }
+// v9.2.1: i metodi ora sono i pagamenti di EASY ("CARTA DI CREDITO / BANCOMAT", "ASSEGNO BANCARIO",
+// "BONIFICO BANCARIO 30 GG..."): li riporto ai tipi del report. Gli altri (RI.BA...) restano col loro nome.
 function metodoPulito(m: unknown): string {
     const t = String(m ?? '').trim().toUpperCase();
-    return t || SENZA_METODO;
+    if (!t) return SENZA_METODO;
+    if (t.includes('CONTANT')) return 'CONTANTI';
+    if (/CARTA|BANCOMAT|\bPOS\b/.test(t)) return 'CARTA DI CREDITO';
+    if (t.includes('ASSEGN')) return 'ASSEGNO';
+    if (t.includes('FINANZ')) return 'FINANZIAMENTO';
+    if (t.includes('BONIF')) return t.includes('ANTICIP') ? 'BONIFICO ANTICIPATO' : 'BONIFICO';
+    return t;
 }
 function numeroOrdine(o: any): string {
     return o.numero ? String(o.numero).padStart(4, '0') + '/' + (o.anno || '') : '#' + o.id;

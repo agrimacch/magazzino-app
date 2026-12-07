@@ -457,10 +457,17 @@ function contRepHtml() {
     '</details>';
 }
 
+// v9.2.1: i metodi ora sono i pagamenti di EASY ("CARTA DI CREDITO / BANCOMAT", "ASSEGNO BANCARIO",
+// "BONIFICO BANCARIO 30 GG..."): li riporto alle colonne del report. Gli altri (RI.BA...) vanno in ALTRO.
 function contRepMetodo(m) {
     const t = String(m || '').trim().toUpperCase();
-    if (t === 'BONIFICO ANTICIPATO') return 'BONIFICO';
-    return t || 'NON INDICATO';
+    if (!t) return 'NON INDICATO';
+    if (t.includes('CONTANT')) return 'CONTANTI';
+    if (/CARTA|BANCOMAT|\bPOS\b/.test(t)) return 'CARTA DI CREDITO';
+    if (t.includes('ASSEGN')) return 'ASSEGNO';
+    if (t.includes('FINANZ')) return 'FINANZIAMENTO';
+    if (t.includes('BONIF')) return 'BONIFICO';
+    return t;
 }
 
 // Pagamenti di un ordine (come battuteOrdine del report per e-mail), con la chiave dei contanti
