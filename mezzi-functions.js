@@ -1160,7 +1160,7 @@ async function mzRichCarica(forza) {
         // dic 2026: anche il cliente EASY della richiesta (se le colonne non ci sono, si legge senza)
         const leggi = (campi) => supabaseClient.from('richieste_robot').select(campi)
             .gte('data', daIso).order('data', { ascending: false }).limit(1000);
-        const base = 'id, data, cliente, indirizzo, paese, telefono, note, tipo, esito, ordine_id';
+        const base = 'id, data, cliente, indirizzo, paese, telefono, note, tipo, esito, ordine_id, operatore';
         const [r0, i] = await Promise.all([
             leggi(base + ', easy_anagrafica_id, easy_richiesta_id, attrezzo, marca, modello, matricola'),
             supabaseClient.from('interventi').select('richiesta_id, data, tecnico_id').not('richiesta_id', 'is', null).gte('data', daIso).limit(5000)
@@ -1260,6 +1260,8 @@ async function mzRichScegli(id) {
     const imposta = (campo, valore) => { const el = document.getElementById(campo); if (el && valore) el.value = valore; };
     mzRap.richiesta_id = id;
     imposta('mz-r-cliente', r.cliente);
+    // dic 2026: l'operatore e' quello che ha in carico la richiesta
+    if (r.operatore) imposta('mz-r-operatore', mzTesto(r.operatore));
     // dic 2026: la macchina scritta nella richiesta (solo nei campi ancora vuoti)
     ['attrezzo', 'marca', 'modello', 'matricola'].forEach(c => {
         const el = document.getElementById('mz-r-' + c);
