@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.2.4 - 2026-12-07 (PRODUZIONE)
+ok stato schede
+
 ## v9.2.3 - 2026-12-07 (PRODUZIONE)
 elenco macchine cliente
 
