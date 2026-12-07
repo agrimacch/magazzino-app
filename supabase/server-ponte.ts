@@ -396,6 +396,15 @@ Deno.serve(async (req) => {
             if (dati.errore) {
                 const t = r.tentativi + 1;
                 await db('easy_coda?id=eq.' + id, 'PATCH', { tentativi: t, errore: String(dati.errore).slice(0, 500), stato: t >= MAX_TENTATIVI_EASY ? 'ERRORE' : 'IN_ATTESA' });
+                // v9.3.1: avviso su Telegram (gruppo AGRIDESK sistema) al primo errore e quando la richiesta si ferma in ERRORE
+                if (t === 1 || t === MAX_TENTATIVI_EASY) {
+                    const m = r.dati || {};
+                    const cosa = r.tipo === 'MODIFICA' ? 'Modifica cliente EASY n. ' + (r.idanagrafiche || m.idanagrafiche || '?') + ' ' + (m.ragsocfiscale || '')
+                        : r.tipo === 'CARICO' ? 'Carico macchina ' + (m.codice_articolo || '') + ' matr. ' + (m.serial_number || '-')
+                        : 'Nuovo cliente EASY ' + (m.ragione_sociale || '');
+                    await telegram('\u26a0\ufe0f EASY: ' + cosa.trim() + ' (richiesta ' + id + ')\n' + String(dati.errore).slice(0, 400) +
+                        (t === MAX_TENTATIVI_EASY ? '\n\nFermata dopo ' + t + ' tentativi: stato ERRORE.' : '\n\nIl ponte riprova ogni minuto (max ' + MAX_TENTATIVI_EASY + ' volte).')).catch(() => null);
+                }
             } else {
                 const ris = dati.risposta || {};
                 await db('easy_coda?id=eq.' + id, 'PATCH', {

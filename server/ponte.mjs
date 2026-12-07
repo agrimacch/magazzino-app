@@ -1,5 +1,5 @@
 // ============================================================
-// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.6.0, app v9.3.0)
+// AGRIDESK - SERVIZIO PONTE SUL SERVER AZIENDALE (v1.6.1, app v9.3.1)
 // ------------------------------------------------------------
 // Va in C:\AGRIDESK\ponte\ insieme a config.json. Serve Node.js (22 o piu' recente). Nessun pacchetto da installare.
 //
@@ -47,7 +47,7 @@ import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const VERSIONE = '1.6.0';
+const VERSIONE = '1.6.1';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -468,7 +468,10 @@ async function easyRichieste(cfg) {
                 body: JSON.stringify(corpo), signal: AbortSignal.timeout(60000),
             });
             const testo = await res.text();
-            if (!res.ok) throw new Error('EASY risponde ' + res.status + ': ' + testo.slice(0, 200));
+            // v1.6.1: nel registro il JSON mandato per la modifica (per controllare idanagrafiche e campi con il programmatore)
+            if (modifica) registra('EASY     ', 'modifica richiesta ' + r.id + ' -> POST ' + cfg.easy.clienti_url + ' JSON ' + JSON.stringify(corpo).slice(0, 600) + ' -> codice ' + res.status);
+            // v1.6.1: per la modifica il programmatore risponde 200; qualsiasi altro codice e' un errore (segnalato su Telegram)
+            if (modifica ? res.status !== 200 : !res.ok) throw new Error('EASY risponde ' + res.status + ': ' + (testo.slice(0, 200) || '(risposta vuota)'));
             let j = {};
             try { j = JSON.parse(testo); } catch { /* risposta non JSON: va bene lo stesso */ }
             await chiama(cfg, { azione: 'easy_richiesta_esito', id: r.id, risposta: { id: j.id, stato: j.stato } });

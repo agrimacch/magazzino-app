@@ -2308,3 +2308,8 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
     font-family: 'Roboto Mono', monospace; max-width: 90vw; text-align: center;
 }
 .agg-fatto.via { opacity: 0; }
+
+/* v9.3.1: i messaggi (showCustomAlert) sempre SOPRA tutte le finestre aperte.
+   Prima erano a 10000 come le finestre normali: sotto a quelle piu' alte (es. Nuovo/Modifica cliente EASY a 10050)
+   il messaggio d'errore restava nascosto e si vedeva solo chiudendo la finestra. */
+#custom-alert-modal { z-index: 100005 !important; }
