@@ -65,6 +65,10 @@ let mzRapCerca = '';
 // dic 2026: cliente EASY, Scontrino/Fattura e pagamento del rapportino (supabase/rapportini-pagamento.sql)
 let mzRapPagPronto = null;           // colonne presenti su Supabase? (null = non ancora controllato)
 let mzRapSoloDaSaldare = false;      // elenco: solo i rapportini con scontrino non saldati
+// dic 2026: scheda EASY (stato, data di consegna, operatore, numero scontrino)
+let mzRapSchedaPronto = false;       // colonne della scheda presenti?
+let mzRapStati = null;               // [{ descrizione, chiusa_consegnata }] (null = non ancora letti)
+const MZ_STATI_PROVVISORI = [{ descrizione: 'APERTA', chiusa_consegnata: false }, { descrizione: 'SCHEDA CHIUSA CONSEGNATO', chiusa_consegnata: true }];
 const mzDriveInCorso = {};
 const mzDriveErrore = {};
 
@@ -210,12 +214,39 @@ async function mzCarica() {
 
 // dic 2026: ci sono le colonne del pagamento? (script supabase/rapportini-pagamento.sql)
 async function mzRapControllaColonne() {
-    if (mzRapportini.length) { mzRapPagPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'pagato'); return; }
-    if (mzRapPagPronto !== null) return;
+    if (mzRapportini.length) {
+        mzRapPagPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'pagato');
+        mzRapSchedaPronto = Object.prototype.hasOwnProperty.call(mzRapportini[0], 'stato_scheda');
+    } else if (mzRapPagPronto === null) {
+        try {
+            const { error } = await supabaseClient.from('mezzi_rapportini').select('id, pagato, easy_anagrafica_id').limit(1);
+            mzRapPagPronto = !error;
+            const { error: e2 } = await supabaseClient.from('mezzi_rapportini').select('id, stato_scheda, data_consegna').limit(1);
+            mzRapSchedaPronto = !e2;
+        } catch (e) { mzRapPagPronto = false; mzRapSchedaPronto = false; }
+    }
+    if (mzRapSchedaPronto && mzRapStati === null) await mzRapCaricaStati();
+}
+
+// Stati della scheda EASY (tabella easy_stati_scheda); senza tabella quelli provvisori
+async function mzRapCaricaStati() {
     try {
-        const { error } = await supabaseClient.from('mezzi_rapportini').select('id, pagato, easy_anagrafica_id').limit(1);
-        mzRapPagPronto = !error;
-    } catch (e) { mzRapPagPronto = false; }
+        const { data, error } = await supabaseClient.from('easy_stati_scheda').select('descrizione, ordine, chiusa_consegnata').order('ordine').order('descrizione');
+        mzRapStati = !error && data && data.length ? data : MZ_STATI_PROVVISORI.slice();
+    } catch (e) { mzRapStati = MZ_STATI_PROVVISORI.slice(); }
+}
+
+function mzRapStatoChiuso(stato) {
+    const st = (mzRapStati || MZ_STATI_PROVVISORI).find(x => x.descrizione === stato);
+    return !!(st && st.chiusa_consegnata);
+}
+
+// Iniziali di chi e' collegato (le stesse degli ordini clienti e di EASY)
+function mzMieIniziali() {
+    const email = mzEmail();
+    if (!email) return '';
+    if (typeof userInitials === 'object' && userInitials && userInitials[email]) return String(userInitials[email]).toUpperCase();
+    return String(email).split('@')[0].toUpperCase();
 }
 
 // Rapportini con la richiesta "nuovo cliente in EASY": quando EASY l'ha creato si collegano da soli
@@ -241,7 +272,9 @@ function mzRapDaSaldareEuro(x) {
     return mzCent((Number(x.totale) || 0) - (Number(x.acconto) || 0));
 }
 function mzRapNonSaldato(x) {
-    return !!(x && x.documento === 'SCONTRINO' && !x.pagato && mzRapDaSaldareEuro(x) > 0);
+    if (!x || x.documento !== 'SCONTRINO' || x.pagato || !(mzRapDaSaldareEuro(x) > 0)) return false;
+    // dic 2026: conta solo quando la scheda e' chiusa consegnata (data di consegna scritta)
+    return mzRapSchedaPronto ? !!x.data_consegna : true;
 }
 
 async function openMagazzinoMezzi() {
@@ -985,6 +1018,7 @@ function mzApriNuovoRapportino() {
         righe: (b.righe || []).map(x => Object.assign({}, x)),
         easy_anagrafica_id: null, easy_richiesta_id: null, documento: null, metodo_pagamento: '',
         acconto: 0, acconto_data: null, pagato: false, pagato_data: null,
+        numero_scontrino: '', operatore: mzMieIniziali(), stato_scheda: null, data_consegna: null, easy_scheda_id: null,
         daBozza: true
     };
     mzRapRigheOrig = [];
@@ -1063,6 +1097,7 @@ function mzRapMostra() {
         '<p class="mz-aiuto" id="mz-r-uscita-nota"></p>' +
         '<label for="mz-r-note">Note</label><textarea id="mz-r-note" rows="2">' + mzEsc(x.note || '') + '</textarea>' +
         '<div id="mz-r-totali" class="mz-totali"></div>' +
+        (mzRapSchedaPronto ? mzRapHtmlScheda(x) : '') +
         (mzRapPagPronto ? mzRapHtmlPagamento(x) : '');
     document.getElementById('mz-rap-elimina').classList.toggle('hidden', nuovo || !mzPuoGestire());
     document.getElementById('mz-rap-pdf').classList.toggle('hidden', nuovo);
@@ -1562,11 +1597,54 @@ function mzHtmlTestaPdf(titolo, sotto) {
 // acconto con la data, pagato con la data. Lo puo' segnare anche il tecnico. I contanti dei rapportini NON
 // entrano nel passaggio dei contanti delle macchine. Nel report del sabato contano solo gli scontrini.
 
+// ---------- Scheda EASY del rapportino (dic 2026) ----------
+// Stato della scheda (elenco di EASY), data di consegna (quando e' "chiusa consegnato"), operatore (iniziali).
+// L'ID scheda lo scrive il ponte quando EASY ha creato la scheda (parte quando la scheda e' chiusa consegnata).
+function mzRapHtmlScheda(x) {
+    const stati = (mzRapStati || MZ_STATI_PROVVISORI).map(st => st.descrizione);
+    const stato = x.stato_scheda || (x.id ? '' : (stati[0] || ''));
+    if (stato && stati.indexOf(stato) === -1) stati.push(stato);
+    const iniziali = typeof userInitials === 'object' && userInitials ? Array.from(new Set(Object.values(userInitials).map(v => String(v).toUpperCase()))).sort() : [];
+    const chiusa = mzRapStatoChiuso(stato);
+    const invio = x.easy_scheda_id ? 'n. <strong>' + mzEsc(x.easy_scheda_id) + '</strong>'
+        : (x.easy_scheda_invio === 'DA_MANDARE' ? '<em>da mandare a EASY</em>' : '<em>si crea in EASY quando la scheda &egrave; chiusa consegnata</em>');
+    return '<div class="mz-sezione-form">&#128203; Scheda EASY</div>' +
+        '<div class="mz-scheda">' +
+            '<p class="mz-aiuto mz-scheda-id">ID scheda EASY: ' + invio + '</p>' +
+            '<div class="mz-due">' +
+                '<div><label for="mz-r-stato">Stato scheda *</label><select id="mz-r-stato" onchange="mzRapStatoCambiato()">' +
+                    (stato ? '' : '<option value="">- scegli -</option>') +
+                    stati.map(n => '<option' + (n === stato ? ' selected' : '') + '>' + mzEsc(n) + '</option>').join('') + '</select></div>' +
+                '<div><label for="mz-r-operatore">Operatore * <small>(iniziali)</small></label>' +
+                    '<input type="text" id="mz-r-operatore" list="mz-r-operatori" autocomplete="off" value="' + mzEsc(x.operatore || '') + '">' +
+                    '<datalist id="mz-r-operatori">' + iniziali.map(n => '<option value="' + mzEsc(n) + '"></option>').join('') + '</datalist></div>' +
+            '</div>' +
+            '<div id="mz-r-consegna-box" class="mz-due' + (chiusa ? '' : ' hidden') + '">' +
+                '<div><label for="mz-r-consegna">Data di consegna</label><input type="date" id="mz-r-consegna" value="' + mzEsc(x.data_consegna || mzOggi()) + '"></div>' +
+                '<div></div>' +
+            '</div>' +
+        '</div>';
+}
+
+function mzRapStatoCambiato() {
+    const stato = (document.getElementById('mz-r-stato') || {}).value || '';
+    const chiusa = mzRapStatoChiuso(stato);
+    const box = document.getElementById('mz-r-consegna-box');
+    if (box) box.classList.toggle('hidden', !chiusa);
+    const d = document.getElementById('mz-r-consegna');
+    if (chiusa && d && !d.value) d.value = mzOggi();
+}
+
 function mzRapHtmlPagamento(x) {
     const doc = (d, nome) => '<label class="mz-doc"><input type="checkbox" data-mz-doc="' + d + '"' + (x.documento === d ? ' checked' : '') + '> ' + nome + '</label>';
     return '<div class="mz-sezione-form">&#128179; Pagamento</div>' +
         '<div class="mz-pag">' +
             '<div class="mz-pag-doc"><span>Documento *</span>' + doc('SCONTRINO', 'Scontrino') + doc('FATTURA', 'Fattura') + '</div>' +
+            (mzRapSchedaPronto
+                ? '<div id="mz-r-scontrino-box"' + (x.documento === 'SCONTRINO' ? '' : ' class="hidden"') + '>' +
+                    '<label for="mz-r-scontrino">Numero scontrino</label>' +
+                    '<input type="text" id="mz-r-scontrino" autocomplete="off" value="' + mzEsc(x.numero_scontrino || '') + '"></div>'
+                : '') +
             '<label for="mz-r-metodo">Metodo di pagamento <small>(elenco di EASY)</small></label>' +
             '<select id="mz-r-metodo"></select>' +
             '<p class="mz-aiuto" id="mz-r-metodo-nota"></p>' +
@@ -1589,6 +1667,9 @@ function mzRapPagamentoAvvia() {
     document.querySelectorAll('#mz-rap-corpo input[data-mz-doc]').forEach(el => {
         el.addEventListener('change', () => {
             if (el.checked) document.querySelectorAll('#mz-rap-corpo input[data-mz-doc]').forEach(o => { if (o !== el) o.checked = false; });
+            const box = document.getElementById('mz-r-scontrino-box');
+            const sc = document.querySelector('#mz-rap-corpo input[data-mz-doc="SCONTRINO"]');
+            if (box) box.classList.toggle('hidden', !(sc && sc.checked));
         });
     });
     // Metodo: elenco dei pagamenti di EASY (funzioni degli ordini clienti); senza elenco quello fisso
@@ -1742,6 +1823,17 @@ function mzRapLeggiPagamento() {
         pagato: pagato,
         pagato_data: pagato ? ((document.getElementById('mz-r-pagato-data') || {}).value || mzOggi()) : null
     };
+    if (mzRapSchedaPronto) {
+        const stato = (document.getElementById('mz-r-stato') || {}).value || null;
+        const chiusa = mzRapStatoChiuso(stato);
+        valori.stato_scheda = stato;
+        valori.data_consegna = chiusa ? ((document.getElementById('mz-r-consegna') || {}).value || mzOggi()) : null;
+        valori.operatore = mzTesto((document.getElementById('mz-r-operatore') || {}).value) || null;
+        valori.numero_scontrino = valori.documento === 'SCONTRINO' ? (mzTesto((document.getElementById('mz-r-scontrino') || {}).value) || null) : null;
+        // La scheda parte verso EASY quando e' chiusa consegnata; dopo, ogni cambio di stato va aggiornato in EASY (lo fara' il ponte)
+        if (chiusa && !x.easy_scheda_id) valori.easy_scheda_invio = 'DA_MANDARE';
+        else if (x.easy_scheda_id && stato !== (x.stato_scheda || null)) valori.easy_scheda_invio = 'DA_AGGIORNARE';
+    }
     if (pagato && !x.pagato) valori.pagato_da = mzEmail();
     if (!pagato) valori.pagato_da = null;
     const errori = [];
@@ -1753,6 +1845,11 @@ function mzRapLeggiPagamento() {
     if ((pagato || acconto > 0) && !valori.metodo_pagamento) errori.push('Scegli il <strong>metodo di pagamento</strong>');
     if (acconto < 0) errori.push('L&#39;acconto non pu&ograve; essere negativo');
     if (valori.pagato_data && valori.pagato_data > mzOggi()) errori.push('La data del pagamento &egrave; nel futuro');
+    if (mzRapSchedaPronto) {
+        if (!valori.stato_scheda) errori.push('Scegli lo <strong>stato della scheda</strong>');
+        if (!valori.operatore) errori.push('Scrivi l&#39;<strong>operatore</strong> (iniziali)');
+        if (valori.data_consegna && valori.data_consegna > mzOggi()) errori.push('La data di consegna &egrave; nel futuro');
+    }
     return { valori, errori };
 }
 
@@ -1762,7 +1859,7 @@ function mzRapPdfPagamento(x) {
     const timbro = typeof ORD_TIMBRO_PAGATO !== 'undefined' ? '<img src="' + ORD_TIMBRO_PAGATO + '" alt="PAGATO" class="mzr-timbro">' : '';
     return '<table class="mzr-dati mzr-pag"><colgroup><col style="width:14%"><col style="width:38%"><col style="width:12%"><col style="width:36%"></colgroup>' +
         '<tr><td class="mzr-et">Pagamento</td><td class="mzr-val">' + mzEsc(x.metodo_pagamento || '') + '</td>' +
-        '<td class="mzr-et">Documento</td><td class="mzr-val">' + doc + '</td></tr>' +
+        '<td class="mzr-et">Documento</td><td class="mzr-val">' + doc + (x.documento === 'SCONTRINO' && x.numero_scontrino ? ' n. ' + mzEsc(x.numero_scontrino) : '') + '</td></tr>' +
         '</table>' +
         (x.pagato ? '<div class="mzr-pagato">' + timbro + '<span>Pagato il ' + mzDataIt(x.pagato_data) + '</span></div>' : '');
 }
@@ -2787,4 +2884,4 @@ window.openMagazzinoMezzi = openMagazzinoMezzi;
 window.mzPuoVedere = mzPuoVedere;
 window.mzRapEasyScollega = mzRapEasyScollega;
 window.mzRapPagRiepilogo = mzRapPagRiepilogo;
-
+window.mzRapStatoCambiato = mzRapStatoCambiato;

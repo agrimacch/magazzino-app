@@ -240,15 +240,15 @@ export function calcolaNonSaldati(ordini: any[], pezzi: any[], oggi: string) {
     };
 }
 
-// dic 2026: rapportini di intervento CON SCONTRINO non saldati (stesso calcolo dell'app: mzRapNonSaldato
-// in mezzi-functions.js). Colonne di supabase/rapportini-pagamento.sql.
+// dic 2026: rapportini di intervento CON SCONTRINO, con la scheda CHIUSA CONSEGNATA (data di consegna scritta)
+// e non saldati (stesso calcolo dell'app: mzRapNonSaldato in mezzi-functions.js). Colonne di supabase/rapportini-pagamento.sql.
 export function calcolaRapportiniNonSaldati(rapportini: any[], oggi: string) {
     const righe = rapportini
-        .filter(x => x.documento === 'SCONTRINO' && !x.pagato)
+        .filter(x => x.documento === 'SCONTRINO' && !x.pagato && soloData(x.data_consegna))
         .map(x => {
             const totale = cent(Number(x.totale) || 0);
             const acconto = cent(Number(x.acconto) || 0);
-            const data = soloData(x.data) || '';
+            const data = soloData(x.data_consegna) || '';
             return {
                 data, dataIt: data ? dataIt(data) : '',
                 numero: String(x.numero || '').padStart(4, '0') + '/' + (x.anno || ''),
@@ -256,6 +256,7 @@ export function calcolaRapportiniNonSaldati(rapportini: any[], oggi: string) {
                 telefono: String(x.telefono || '').trim(),
                 tecnico: String(x.tecnico || '').trim().toUpperCase(),
                 metodo: String(x.metodo_pagamento || '').trim().toUpperCase(),
+                scontrino: String(x.numero_scontrino || '').trim(),
                 totale, acconto, daSaldare: cent(totale - acconto),
             };
         })
@@ -381,8 +382,8 @@ Deno.serve(async (req) => {
             // dic 2026: anche i rapportini (se le colonne del pagamento non ci sono ancora: niente rapportini, nessun errore)
             let rapportini = null;
             try {
-                const rap = await dbTutto('mezzi_rapportini?select=id,anno,numero,data,cliente,telefono,tecnico,totale,acconto,pagato,documento,metodo_pagamento' +
-                    '&documento=eq.SCONTRINO&pagato=not.is.true');
+                const rap = await dbTutto('mezzi_rapportini?select=id,anno,numero,data,cliente,telefono,tecnico,totale,acconto,pagato,documento,metodo_pagamento,numero_scontrino,data_consegna' +
+                    '&documento=eq.SCONTRINO&pagato=not.is.true&data_consegna=not.is.null');
                 rapportini = calcolaRapportiniNonSaldati(rap, oggi);
             } catch (e) {
                 console.log('Rapportini non letti (manca supabase/rapportini-pagamento.sql?):', e instanceof Error ? e.message : e);

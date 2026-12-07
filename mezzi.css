@@ -485,3 +485,5 @@ input.mz-bloccato { background: #f3f4f6; color: #374151; }
 .mzr-pag { margin-top: 10px; }
 .mzr-pagato { display: flex; align-items: center; gap: 12px; margin-top: 8px; font-weight: 700; color: #2f6b22; }
 .mzr-timbro { width: 120px; opacity: 0.9; }
+.mz-scheda { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; background: #f8fafc; margin-bottom: 10px; }
+.mz-scheda-id { margin: 0 0 8px; }

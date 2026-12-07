@@ -192,7 +192,7 @@ function inviaNonSaldati() {
     if (nRap) {
       allegati.push(creaFile(rp.nomeFile, function (ss) { return foglioRapportiniNonSaldati(ss, rp, j.azienda); }, true).pdf);
       corpo += tabellaMail(righeMail(rp.righe, function (x) {
-        return x.cliente + ' <span style="color:' + GRIGIO + '">(rapp. ' + x.numero + ' del ' + x.dataIt + ')</span>';
+        return x.cliente + ' <span style="color:' + GRIGIO + '">(rapp. ' + x.numero + ', consegna ' + x.dataIt + ')</span>';
       }) + rigaMail('<strong>Totale (' + rp.totali.rapportini + (rp.totali.rapportini === 1 ? ' rapportino' : ' rapportini') + ')</strong>', '<strong>' + euro(rp.totali.daSaldare) + '</strong>', true));
     } else {
       corpo += '<p style="color:' + GRIGIO + '">Nessuno.</p>';
@@ -369,11 +369,11 @@ function foglioRapportiniNonSaldati(ss, r, azienda) {
   sh.setName('Rapportini');
   [72, 72, 185, 95, 70, 80, 75, 90].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
   let riga = intestazione(sh, 8, r.titolo, 'rapportini di intervento con scontrino non ancora saldati', azienda);
-  intestazioneTabella(sh, riga, ['Data', 'Rapp.', 'Cliente', 'Telefono', 'Tecnico', 'Totale', 'Acconti', 'Da saldare']);
+  intestazioneTabella(sh, riga, ['Consegna', 'Rapp.', 'Cliente', 'Telefono', 'Tecnico', 'Totale', 'Acconti', 'Da saldare']);
   sh.getRange(riga, 6, 1, 3).setHorizontalAlignment('right');
   riga++;
   const valori = r.righe.map(function (x) {
-    return [x.dataIt, x.numero, x.cliente + (x.metodo ? ' (' + x.metodo + ')' : ''), x.telefono, x.tecnico, x.totale, x.acconto, x.daSaldare];
+    return [x.dataIt, x.numero + (x.scontrino ? '\nscontr. ' + x.scontrino : ''), x.cliente + (x.metodo ? ' (' + x.metodo + ')' : ''), x.telefono, x.tecnico, x.totale, x.acconto, x.daSaldare];
   });
   sh.getRange(riga, 1, valori.length, 8).setValues(valori).setVerticalAlignment('top')
     .setBorder(null, null, true, null, null, true, '#e5e7eb', SpreadsheetApp.BorderStyle.SOLID);
@@ -389,7 +389,7 @@ function foglioRapportiniNonSaldati(ss, r, azienda) {
   sh.getRange(riga, 1, 1, 8).setFontWeight('bold').setBackground(VERDE_CHIARO).setFontColor(VERDE_SCURO)
     .setBorder(true, null, null, null, null, null, VERDE_LINEA, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
   riga += 2;
-  nota(sh, riga, 8, 'Rapportini con documento SCONTRINO non segnati come pagati. Da saldare = totale meno acconto. ' +
+  nota(sh, riga, 8, 'Rapportini con documento SCONTRINO, scheda chiusa consegnata e non segnati come pagati. Consegna = data di consegna della scheda. Da saldare = totale meno acconto. ' +
     'Tra parentesi il metodo di pagamento scelto sul rapportino. Le fatture non sono comprese.');
   return sh;
 }
