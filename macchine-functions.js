@@ -1722,33 +1722,98 @@ function macNomeAttesa(p) {
 //  - prima si toglie una ordinata senza cliente (prestagionale libero, la piu' vecchia)
 //  - poi la ordinata del cliente arrivato per ultimo torna DA ORDINARE
 // L'ordine al fornitore del posto tolto passa alla macchina arrivata (nel libro risulta arrivata).
-function macPianoCarico(articoloId, n) {
-    const attesa = macInAttesa(articoloId);
-    const arrivati = attesa.slice(0, n);
-    const rimasti = attesa.slice(arrivati.length);
-    const ordinateTot = attesa.filter(p => p.stato === 'ORDINATA').length;
-    const restoOrdinate = Math.max(0, ordinateTot - n);
-    let eccesso = rimasti.filter(p => p.stato === 'ORDINATA').length - restoOrdinate;
-    const togliLibere = [];
-    const declassa = [];
-    const libereRimaste = rimasti.filter(p => !p.cliente);
-    while (eccesso > 0 && libereRimaste.length) { togliLibere.push(libereRimaste.shift()); eccesso--; }
-    const clientiOrdinati = rimasti.filter(p => p.cliente && p.stato === 'ORDINATA');
-    while (eccesso > 0 && clientiOrdinati.length) { declassa.push(clientiOrdinati.pop()); eccesso--; }
-    const arrivatiNonOrdinati = arrivati.filter(p => p.stato === 'DA_ORDINARE' && !p.ordine_fornitore_id);
-    const passaggi = [];
-    togliLibere.concat(declassa).forEach((q, i) => {
-        if (arrivatiNonOrdinati[i] && q.ordine_fornitore_id) passaggi.push({ pezzo: arrivatiNonOrdinati[i], of: q.ordine_fornitore_id });
-    });
+// v9.4.0 (dic 2026): il carico NON decide piu' da solo. Chi carica sceglie quali macchine in attesa sono
+// arrivate (finestra macScegliArrivi); AGRIDESK propone soltanto (prima i clienti con la macchina gia' ordinata
+// al fornitore, da chi aspetta da piu' tempo; poi le ordinate senza cliente, dall'ordine piu' vecchio).
+// Niente piu' righe tolte o clienti rimessi "da ordinare" in automatico: le macchine non scelte restano come sono.
+function macCandidatiCarico(articoloId) {
+    const ordCli = macPezzi.filter(p => p.articolo_id === articoloId && p.stato === 'ORDINATA' && p.cliente).sort(macConfrontaAttesa);
+    const ordLib = macPezzi.filter(p => p.articolo_id === articoloId && p.stato === 'ORDINATA' && !p.cliente).sort(macConfrontaOf);
+    const daOrd = macPezzi.filter(p => p.articolo_id === articoloId && p.stato === 'DA_ORDINARE' && p.cliente).sort(macConfrontaAttesa);
+    return ordCli.concat(ordLib, daOrd);
+}
+
+// Proposta: le prime N macchine ORDINATE al fornitore (le "da ordinare" non si propongono mai)
+function macPropostaCarico(articoloId, n) {
+    return macCandidatiCarico(articoloId).filter(p => p.stato === 'ORDINATA').slice(0, n);
+}
+
+// scelti = macchine scelte da chi carica (se mancano: la proposta, solo per l'anteprima)
+function macPianoCarico(articoloId, n, scelti) {
+    const arrivati = (scelti || macPropostaCarico(articoloId, n)).slice(0, n);
     return {
         arrivati: arrivati,
         clienti: arrivati.filter(p => p.cliente),
         libereArrivate: arrivati.filter(p => !p.cliente),
         nuovi: Math.max(0, n - arrivati.length),
-        togliLibere: togliLibere,
-        declassa: declassa,
-        passaggi: passaggi
+        togliLibere: [],
+        declassa: [],
+        passaggi: []
     };
+}
+
+// Finestra "Per chi sono le macchine arrivate?": restituisce le macchine scelte (in ordine) oppure null se annullato.
+// Se non c'e' nessuna macchina in attesa di quel modello non chiede niente.
+// z-index 10040: sopra la finestra del carico (10000) e alle altre finestre delle macchine (max 10035)
+function macScegliArrivi(art, n) {
+    const cand = macCandidatiCarico(art.id);
+    if (!cand.length) return Promise.resolve([]);
+    const proposti = new Set(macPropostaCarico(art.id, n).map(p => p.id));
+    return new Promise(resolve => {
+        const vecchio = document.getElementById('mac-arrivi-modal');
+        if (vecchio) vecchio.remove();
+        const m = document.createElement('div');
+        m.id = 'mac-arrivi-modal';
+        m.className = 'modal';
+        m.style.zIndex = '10040';
+        const riga = p => {
+            const of = p.stato === 'ORDINATA' ? macOfTesto(p) : '';
+            const num = typeof omOrdineClienteTesto === 'function' ? omOrdineClienteTesto(p) : '';
+            const chi = p.cliente ? '<strong>' + macEsc(p.cliente) + '</strong>' + (num ? ' <small>(ordine ' + macEsc(num) + ')</small>' : '') : '<strong>Senza cliente</strong> <small>(magazzino / esposizione)</small>';
+            const dove = p.stato === 'ORDINATA' ? (of ? macEsc(of) : 'Ordinata al fornitore') : '<span class="mac-arrivi-daord">Non ancora ordinata al fornitore</span>';
+            return '<label class="mac-arrivi-riga"><input type="checkbox" data-pezzo="' + p.id + '"' + (proposti.has(p.id) ? ' checked' : '') + '>' +
+                '<span class="mac-quadro mac-quadro-mini ' + MAC_STATI[p.stato].classe + '"></span>' +
+                '<span class="mac-arrivi-testo">' + chi + '<br><small>' + dove + '</small></span>' +
+                (proposti.has(p.id) ? '<span class="mac-arrivi-prop">proposta</span>' : '') + '</label>';
+        };
+        m.innerHTML = '<div class="modal-content mac-modal-content">' +
+            '<div class="modal-header"><h3>Per chi sono le macchine arrivate?</h3></div>' +
+            '<div class="mac-arrivi-corpo">' +
+                '<p>Arrivano <strong>' + n + ' &times; ' + macEsc(macNome(art)) + '</strong>. Scegli tu a quali macchine in attesa corrispondono. ' +
+                'AGRIDESK ha messo la spunta su una <strong>proposta</strong>: controllala e cambiala se serve.</p>' +
+                '<div class="mac-arrivi-lista">' + cand.map(riga).join('') + '</div>' +
+                '<p class="mac-arrivi-conta" id="mac-arrivi-conta"></p>' +
+                '<p class="mac-aiuto">Le macchine che non scegli restano come sono (ordinate o da ordinare). Se ne scegli meno di ' + n +
+                ', le altre entrano come disponibili alla vendita.</p>' +
+            '</div>' +
+            '<div class="modal-buttons">' +
+                '<button type="button" class="btn-secondary" id="mac-arrivi-annulla">Annulla il carico</button>' +
+                '<button type="button" class="btn-primary" id="mac-arrivi-ok">Conferma</button>' +
+            '</div></div>';
+        document.body.appendChild(m);
+        const scelte = () => Array.from(m.querySelectorAll('input[data-pezzo]:checked')).map(c => Number(c.dataset.pezzo));
+        const conta = () => {
+            const k = scelte().length;
+            const liberi = n - k;
+            document.getElementById('mac-arrivi-conta').innerHTML = 'Scelte <strong>' + k + ' di ' + n + '</strong>' +
+                (liberi > 0 ? ' &middot; ' + liberi + ' entr' + (liberi === 1 ? 'a' : 'ano') + ' come disponibil' + (liberi === 1 ? 'e' : 'i') : '');
+        };
+        m.addEventListener('change', e => {
+            if (!e.target.matches('input[data-pezzo]')) return;
+            if (e.target.checked && scelte().length > n) {
+                e.target.checked = false;
+                showCustomAlert('Arrivano solo ' + n + ' macchine: togli prima una spunta.', 'Troppe scelte', '&#9888;&#65039;');
+            }
+            conta();
+        });
+        const fine = v => { m.remove(); resolve(v); };
+        m.querySelector('#mac-arrivi-annulla').addEventListener('click', () => fine(null));
+        m.querySelector('#mac-arrivi-ok').addEventListener('click', () => {
+            const ids = scelte();
+            fine(cand.filter(p => ids.indexOf(p.id) !== -1));
+        });
+        conta();
+    });
 }
 
 // Elenco di cosa caricare: [{ art, n, netto }]
@@ -1995,7 +2060,7 @@ function macCaricoAnteprima() {
         const liberi = x.n - usati.length;
         html += '<li><strong>' + macEsc(macNome(x.art)) + '</strong>: ' + x.n + ' pezz' + (x.n === 1 ? 'o' : 'i');
         if (usati.length) {
-            html += '<br>&#128100; vanno ai clienti che aspettano (chi ha ordinato prima): ' + usati.map(p =>
+            html += '<br>&#128100; proposta (al salvataggio scegli tu per chi sono): ' + usati.map(p =>
                 '<span class="mac-anteprima-cliente"><span class="mac-quadro mac-quadro-mini ' + MAC_STATI[p.stato].classe + '"></span>' + macEsc(p.cliente || '-') + '</span>'
             ).join(' ');
         }
@@ -2025,7 +2090,13 @@ async function macCaricaPezzi(opz) {
     const ddt = opz.ddt && opz.ddt.numero ? { ddt_numero: opz.ddt.numero, ddt_data: opz.ddt.data || null } : null;
     const ddtTesto = ddt ? macDdtTesto(ddt.ddt_numero, ddt.ddt_data).toUpperCase() : '';
     const extra = (opz.setArt ? ' (' + macNome(opz.setArt) + ')' : '') + (opz.dettaglio ? ' - ' + opz.dettaglio : '') + (ddtTesto ? ' - ' + ddtTesto : '');
-    const piano = opz.assegna ? macPianoCarico(opz.art.id, opz.n) : { arrivati: [], clienti: [], nuovi: opz.n, togliLibere: [], declassa: [], passaggi: [] };
+    // v9.4.0: le macchine arrivate le sceglie chi carica (mai in automatico)
+    let scelti = [];
+    if (opz.assegna) {
+        scelti = opz.scelti || await macScegliArrivi(opz.art, opz.n);
+        if (scelti === null) throw new Error('Carico annullato: ' + macNome(opz.art) + ' non caricato');
+    }
+    const piano = opz.assegna ? macPianoCarico(opz.art.id, opz.n, scelti) : { arrivati: [], clienti: [], libereArrivate: [], nuovi: opz.n, togliLibere: [], declassa: [], passaggi: [] };
     const attesa = piano.arrivati;
     const log = [];
     const caricati = [];   // v8.9.0: macchine entrate in casa con questo carico (per EASY)
@@ -3750,7 +3821,9 @@ function macCorrChiediConferma(id) {
         '<div class="mac-corr-conf-nome">' + macNomeHtml(a) + '</div>' +
         '<div class="mac-corr-info">' + (p.matricola ? 'Matricola <strong>' + macEsc(p.matricola) + '</strong> &middot; ' : 'Senza matricola &middot; ') +
             'caricata il ' + macData(p.data_carico || p.created_at) + ' &middot; netto ' + macEuro(p.netto_carico) + '</div>' +
-        '<p class="mac-aiuto">La macchina sparisce dal quaderno, dai movimenti e dal valore del magazzino. Resta solo nel registro Correzioni qui sotto.</p>' +
+        (p.ordine_fornitore_id
+            ? '<p class="mac-aiuto"><strong>Arrivata da un ordine al fornitore:</strong> si annulla solo il carico. La macchina torna ORDINATA nello stesso ordine (l&#39;ordine al fornitore NON si tocca); spariscono matricola, data e netto di carico e il movimento di carico. Resta traccia nel registro Correzioni.</p>'
+            : '<p class="mac-aiuto">La macchina sparisce dal quaderno, dai movimenti e dal valore del magazzino. Resta solo nel registro Correzioni qui sotto.</p>') +
         '<label for="mac-corr-motivo">Motivo <small>(facoltativo)</small></label>' +
         '<input type="text" id="mac-corr-motivo" maxlength="120" placeholder="es. caricata due volte" autocomplete="off">' +
         '<div class="mac-corr-conf-pulsanti">' +
@@ -3787,7 +3860,7 @@ async function macCorrConferma() {
         if (btn) { btn.disabled = false; btn.innerHTML = '&#128465; S&igrave;, togli questa macchina'; }
         const manca = /function|could not find|does not exist/i.test(error.message || '');
         await showCustomAlert(manca
-            ? 'La funzione non &egrave; ancora attiva: esegui una volta lo script <strong>supabase/macchine-correzioni.sql</strong> su Supabase.'
+            ? 'La funzione non &egrave; ancora attiva: esegui una volta lo script <strong>supabase/macchine-correzioni.sql</strong> e poi <strong>supabase/correzione-tieni-ordine.sql</strong> su Supabase.'
             : 'Macchina non tolta:<br>' + macEsc(error.message), 'Errore', '&#10060;');
         return;
     }

@@ -1220,3 +1220,19 @@ Libro degli ordini ai fornitori per **Consumabili e Ricambi** e **Scorte**, sepa
 - **Scrivania dell'ufficio (Da fare):** problemi segnalati, macchine PRONTE da avvisare (una voce per ordine, pulsante Avvisa su WhatsApp), clienti avvisati da 5 giorni o piu' che non hanno ritirato. Si aggiorna tornando alla Dashboard.
 - **Ordini clienti:** telefono obbligatorio negli ordini nuovi (per il WhatsApp); casella facoltativa "Il cliente ha dato il consenso privacy" (con la data, colonne `privacy_consenso` e `privacy_data`).
 - **Testo WhatsApp:** costanti `MAG_WHATSAPP_ORARI` e `MAG_FIRMA` in `magazziniere-functions.js`; giorni per il richiamo `MAG_GIORNI_RICHIAMO` (5).
+
+## Carico macchine: decidi tu per chi sono (v9.4.0, dic 2026)
+
+- Al salvataggio di un carico (singolo, a raffica, da bolla) si apre la finestra **"Per chi sono le macchine arrivate?"**
+  con tutte le macchine in attesa di quel modello: clienti con macchina ordinata, ordinate senza cliente, clienti ancora da ordinare.
+- AGRIDESK mette la spunta su una **proposta** (prima i clienti con la macchina gi&agrave; ordinata, da chi aspetta da pi&ugrave; tempo;
+  poi le ordinate senza cliente dall'ordine pi&ugrave; vecchio). Si controlla e si cambia; "Conferma" salva, "Annulla il carico" non salva quel modello.
+- Le macchine non scelte **restano come sono**: niente pi&ugrave; righe tolte dall'ordine al fornitore, niente clienti rimessi "da ordinare" in automatico.
+- Se se ne scelgono meno di quelle arrivate, le altre entrano come disponibili alla vendita.
+
+## Correzione inventario: l'ordine al fornitore non si tocca (v9.4.0)
+
+- "Togli" su una macchina arrivata **da un ordine al fornitore** annulla solo il carico: la macchina torna ORDINATA nello stesso ordine
+  (via matricola, data, netto di carico e bolla; via il movimento di carico). L'ordine al fornitore resta intatto.
+- Le macchine entrate senza ordine al fornitore si tolgono come prima.
+- Database: eseguire una volta `supabase/correzione-tieni-ordine.sql`.
