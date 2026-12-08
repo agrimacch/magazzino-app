@@ -2123,12 +2123,14 @@ async function macCaricaPezzi(opz) {
     const ddtTesto = ddt ? macDdtTesto(ddt.ddt_numero, ddt.ddt_data).toUpperCase() : '';
     const extra = (opz.setArt ? ' (' + macNome(opz.setArt) + ')' : '') + (opz.dettaglio ? ' - ' + opz.dettaglio : '') + (ddtTesto ? ' - ' + ddtTesto : '');
     // v9.4.0: le macchine arrivate le sceglie chi carica (mai in automatico)
+    // Si chiede SEMPRE se ci sono macchine in attesa (anche senza "assegna automaticamente"), tranne il carico iniziale
     let scelti = [];
-    if (opz.assegna) {
+    const chiedi = opz.dettaglio !== 'CARICO INIZIALE' && (opz.assegna || macCandidatiCarico(opz.art.id).length > 0);
+    if (chiedi) {
         scelti = opz.scelti || await macScegliArrivi(opz.art, opz.n);
         if (scelti === null) throw new Error('Carico annullato: ' + macNome(opz.art) + ' non caricato');
     }
-    const piano = opz.assegna ? macPianoCarico(opz.art.id, opz.n, scelti) : { arrivati: [], clienti: [], libereArrivate: [], nuovi: opz.n, togliLibere: [], declassa: [], passaggi: [] };
+    const piano = chiedi ? macPianoCarico(opz.art.id, opz.n, scelti) : { arrivati: [], clienti: [], libereArrivate: [], nuovi: opz.n, togliLibere: [], declassa: [], passaggi: [] };
     const attesa = piano.arrivati;
     const log = [];
     const caricati = [];   // v8.9.0: macchine entrate in casa con questo carico (per EASY)
