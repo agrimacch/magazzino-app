@@ -2837,3 +2837,6 @@
 #mac-arrivi-modal .mac-arrivi-prop { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #8a5a00; background: #fff3cd; border: 1px solid #f0c36d; border-radius: 10px; padding: 2px 8px; }
 #mac-arrivi-modal .mac-arrivi-daord { color: #b45309; }
 #mac-arrivi-modal .mac-arrivi-conta { font-size: 15px; }
+#mac-arrivi-modal .mac-arrivi-gruppo { border: 1px solid #c9d3df; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #f6f8fb; }
+#mac-arrivi-modal .mac-arrivi-gtesta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; padding: 2px 4px; }
+#mac-arrivi-modal .mac-arrivi-lista { gap: 10px; }

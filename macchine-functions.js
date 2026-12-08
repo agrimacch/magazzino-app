@@ -1766,22 +1766,43 @@ function macScegliArrivi(art, n) {
         m.id = 'mac-arrivi-modal';
         m.className = 'modal';
         m.style.zIndex = '10040';
+        // v9.4.0: righe raggruppate per ordine al fornitore (dal piu' vecchio), poi le "non ancora ordinate"
         const riga = p => {
-            const of = p.stato === 'ORDINATA' ? macOfTesto(p) : '';
             const num = typeof omOrdineClienteTesto === 'function' ? omOrdineClienteTesto(p) : '';
-            const chi = p.cliente ? '<strong>' + macEsc(p.cliente) + '</strong>' + (num ? ' <small>(ordine ' + macEsc(num) + ')</small>' : '') : '<strong>Senza cliente</strong> <small>(magazzino / esposizione)</small>';
-            const dove = p.stato === 'ORDINATA' ? (of ? macEsc(of) : 'Ordinata al fornitore') : '<span class="mac-arrivi-daord">Non ancora ordinata al fornitore</span>';
+            const chi = p.cliente ? '<strong>' + macEsc(p.cliente) + '</strong>' + (num ? ' <small>(ordine cliente ' + macEsc(num) + ')</small>' : '') : '<strong>Senza cliente</strong> <small>(magazzino / esposizione)</small>';
             return '<label class="mac-arrivi-riga"><input type="checkbox" data-pezzo="' + p.id + '"' + (proposti.has(p.id) ? ' checked' : '') + '>' +
                 '<span class="mac-quadro mac-quadro-mini ' + MAC_STATI[p.stato].classe + '"></span>' +
-                '<span class="mac-arrivi-testo">' + chi + '<br><small>' + dove + '</small></span>' +
+                '<span class="mac-arrivi-testo">' + chi + '</span>' +
                 (proposti.has(p.id) ? '<span class="mac-arrivi-prop">proposta</span>' : '') + '</label>';
         };
+        const gruppi = [];
+        cand.forEach(p => {
+            const k = p.stato === 'ORDINATA' ? 'of' + (p.ordine_fornitore_id || 0) : 'da';
+            let g = gruppi.find(x => x.k === k);
+            if (!g) { g = { k: k, of: p.stato === 'ORDINATA' ? macOf(p.ordine_fornitore_id) : null, pezzi: [] }; gruppi.push(g); }
+            g.pezzi.push(p);
+        });
+        gruppi.sort((x, y) => (x.k === 'da') - (y.k === 'da') ||
+            String(x.of ? x.of.data : '0000').localeCompare(String(y.of ? y.of.data : '0000')));
+        const titolo = g => {
+            if (g.k === 'da') return '<span class="mac-arrivi-daord">Clienti con macchina NON ancora ordinata al fornitore</span>';
+            const o = g.of;
+            if (!o) return 'Ordinate al fornitore (ordine non trovato)';
+            const sez = macOfSezione(o.sezione_id);
+            return 'Ordine al fornitore del <strong>' + macDataCorta(o.data) + '</strong>' + (o.marchio ? ' &middot; ' + macEsc(o.marchio) : '') +
+                (sez ? ' &middot; ' + macEsc(sez.nome) : '') + (o.operatore ? ' &middot; ' + macEsc(o.operatore) : '') +
+                (o.consegna ? ' &middot; ' + macEsc(o.consegna) : '');
+        };
+        const gruppoHtml = (g, i) => '<div class="mac-arrivi-gruppo">' +
+            '<div class="mac-arrivi-gtesta"><span>' + titolo(g) + ' <small>(' + g.pezzi.length + ')</small></span>' +
+            '<button type="button" class="btn-secondary mac-btn-piccolo" data-gruppo="' + i + '">Spunta tutto questo ordine</button></div>' +
+            g.pezzi.map(riga).join('') + '</div>';
         m.innerHTML = '<div class="modal-content mac-modal-content">' +
             '<div class="modal-header"><h3>Per chi sono le macchine arrivate?</h3></div>' +
             '<div class="mac-arrivi-corpo">' +
-                '<p>Arrivano <strong>' + n + ' &times; ' + macEsc(macNome(art)) + '</strong>. Scegli tu a quali macchine in attesa corrispondono. ' +
+                '<p>Arrivano <strong>' + n + ' &times; ' + macEsc(macNome(art)) + '</strong>. Scegli tu da quale ordine al fornitore arrivano e per chi sono. ' +
                 'AGRIDESK ha messo la spunta su una <strong>proposta</strong>: controllala e cambiala se serve.</p>' +
-                '<div class="mac-arrivi-lista">' + cand.map(riga).join('') + '</div>' +
+                '<div class="mac-arrivi-lista">' + gruppi.map(gruppoHtml).join('') + '</div>' +
                 '<p class="mac-arrivi-conta" id="mac-arrivi-conta"></p>' +
                 '<p class="mac-aiuto">Le macchine che non scegli restano come sono (ordinate o da ordinare). Se ne scegli meno di ' + n +
                 ', le altre entrano come disponibili alla vendita.</p>' +
@@ -1805,6 +1826,17 @@ function macScegliArrivi(art, n) {
                 showCustomAlert('Arrivano solo ' + n + ' macchine: togli prima una spunta.', 'Troppe scelte', '&#9888;&#65039;');
             }
             conta();
+        });
+        // "Spunta tutto questo ordine": toglie le altre spunte e spunta le righe di quell'ordine (al massimo n)
+        m.addEventListener('click', e => {
+            const bt = e.target.closest('button[data-gruppo]');
+            if (!bt) return;
+            const g = gruppi[Number(bt.dataset.gruppo)];
+            m.querySelectorAll('input[data-pezzo]').forEach(c => { c.checked = false; });
+            g.pezzi.slice(0, n).forEach(p => { const c = m.querySelector('input[data-pezzo="' + p.id + '"]'); if (c) c.checked = true; });
+            conta();
+            if (g.pezzi.length > n) showCustomAlert('In questo ordine ci sono ' + g.pezzi.length + ' macchine ma ne arrivano ' + n +
+                ': ho spuntato le prime ' + n + '. Controlla che siano quelle giuste.', 'Controlla', '&#9888;&#65039;');
         });
         const fine = v => { m.remove(); resolve(v); };
         m.querySelector('#mac-arrivi-annulla').addEventListener('click', () => fine(null));
