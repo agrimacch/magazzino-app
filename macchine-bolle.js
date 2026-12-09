@@ -203,7 +203,9 @@ function bolFormApri() {
         '</div>' +
         '<div class="form-group"><label for="bol-f-foto">Foto o PDF della bolla</label>' +
             (f.foto_path ? '<div class="mac-aiuto">&#128206; gi&agrave; allegata (sceglierne un&#39;altra la sostituisce)</div>' : '') +
-            '<input type="file" id="bol-f-foto" accept="image/*,application/pdf"><div id="bol-f-foto-info" class="mac-aiuto"></div></div>' +
+            '<input type="file" id="bol-f-foto" accept="image/*,application/pdf"><div id="bol-f-foto-info" class="mac-aiuto"></div>' +
+            '<button type="button" class="btn-secondary bol-leggi" id="bol-f-leggi">&#10024; Leggi la bolla con Claude</button>' +
+            '<div id="bol-f-letto"></div></div>' +
         '<div class="form-group"><label for="bol-f-note">Note</label><input type="text" id="bol-f-note" value="' + bolEsc(f.note) + '" autocomplete="off"></div>' +
         '<h4 class="bol-sotto">Cosa c&#39;&egrave; nella bolla</h4>' +
         '<div class="bol-da-ordine"><div class="bol-da-ordine-testa"><strong>Da quali ordini al fornitore arriva?</strong> ' +
@@ -245,6 +247,7 @@ function bolFormApri() {
             showCustomAlert(bolEsc(err.message || err), 'File della bolla', '&#9888;&#65039;');
         }
     });
+    m.querySelector('#bol-f-leggi').addEventListener('click', bolLeggiConClaude);
     m.addEventListener('change', bolFormCambio);
     m.addEventListener('click', bolFormClick);
     bolRenderRighe();
@@ -257,6 +260,118 @@ function bolLeggiTesta() {
     bolForm.numero = String(v('bol-f-num')).trim().toUpperCase();
     bolForm.data = v('bol-f-data');
     bolForm.note = listinoPulisciTesto(v('bol-f-note')) || '';
+}
+
+// ---------- lettura della bolla con Claude Sonnet (Edge Function leggi-bolla) ----------
+// Claude legge numero, data, fornitore e righe; AGRIDESK riconosce i modelli del listino e PROPONE le macchine
+// (prima dell'ordine al fornitore che ha il riferimento scritto sulla bolla, es. "rif coupon n ...").
+// Le spunte sono solo una proposta: decide chi registra.
+function bolNorm(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
+function bolBase64(blob) {
+    return new Promise((ok, ko) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result).split(',')[1] || '');
+        r.onerror = () => ko(new Error('File non leggibile'));
+        r.readAsDataURL(blob);
+    });
+}
+
+// Modello del listino per una riga letta: codice articolo uguale, poi modello uguale, poi modello contenuto nel codice/descrizione
+function bolTrovaArticolo(riga) {
+    const cod = bolNorm(riga.codice);
+    const descr = bolNorm(riga.descrizione);
+    const attivi = listinoArticoli.filter(a => a.attivo && !macIsSet(a.id));
+    let a = cod && attivi.find(x => bolNorm(x.codice_articolo) === cod);
+    if (!a && cod) a = attivi.find(x => bolNorm(x.modello) === cod);
+    if (!a) {
+        const cand = attivi.filter(x => { const mo = bolNorm(x.modello); return mo.length >= 4 && (cod.indexOf(mo) !== -1 || descr.indexOf(mo) !== -1); });
+        cand.sort((x, y) => bolNorm(y.modello).length - bolNorm(x.modello).length);   // il modello piu' lungo (piu' preciso)
+        a = cand[0];
+    }
+    return a || null;
+}
+
+// Ordini al fornitore il cui riferimento (nota) compare sulla bolla: es. "RIF COUPON N 45012963705"
+function bolOrdiniDaRiferimenti(testi) {
+    const numeri = [];
+    testi.forEach(t => (String(t || '').match(/\d{5,}/g) || []).forEach(n => numeri.push(n)));
+    if (!numeri.length) return [];
+    return macOrdiniFornitore.filter(o => o.note && numeri.some(n => String(o.note).indexOf(n) !== -1)).map(o => o.id);
+}
+
+async function bolLeggiConClaude() {
+    bolLeggiTesta();
+    const box = document.getElementById('bol-f-letto');
+    const btn = document.getElementById('bol-f-leggi');
+    let file = bolForm.file;
+    try {
+        if (!file && bolForm.foto_path) file = await bolScaricaFile({ foto_path: bolForm.foto_path });
+        if (!file) { showCustomAlert('Scegli prima la foto o il PDF della bolla.', 'Leggi la bolla', '&#9888;&#65039;'); return; }
+        btn.disabled = true;
+        btn.innerHTML = '&#8987; Claude sta leggendo la bolla...';
+        const pdf = /pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || bolForm.foto_path || '');
+        if (!pdf) file = await bolComprimiFoto(file);
+        const marchi = Array.from(new Set(listinoArticoli.map(a => a.marchio).filter(Boolean)));
+        const { data, error } = await supabaseClient.functions.invoke('leggi-bolla', {
+            body: { file: await bolBase64(file), media_type: pdf ? 'application/pdf' : (file.type || 'image/jpeg'), marchi: marchi }
+        });
+        if (error || !data || !data.ok) {
+            let msg = (data && data.errore) || (error && error.message) || 'errore sconosciuto';
+            try { if (error && error.context && error.context.json) { const j = await error.context.json(); if (j && j.errore) msg = j.errore; } } catch (e) { /* niente */ }
+            throw new Error(msg);
+        }
+        bolApplicaLettura(data.bolla || {});
+    } catch (e) {
+        const manca = /leggi-bolla|not found|404|Failed to send/i.test(String(e.message || e));
+        showCustomAlert(manca ? 'La lettura con Claude non &egrave; ancora attiva: va pubblicata la funzione <strong>leggi-bolla</strong> su Supabase (con la chiave di Anthropic).'
+            : 'Claude non &egrave; riuscito a leggere la bolla:<br>' + bolEsc(e.message || e), 'Leggi la bolla', '&#9888;&#65039;');
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '&#10024; Leggi la bolla con Claude'; }
+    }
+    void box;
+}
+
+function bolApplicaLettura(l) {
+    const set = (id, v) => { const el = document.getElementById(id); if (el && v && !el.value) el.value = v; };
+    set('bol-f-num', String(l.numero || '').trim().toUpperCase());
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(l.data || ''))) set('bol-f-data', l.data);
+    set('bol-f-forn', listinoPulisciTesto(l.fornitore || '') || '');
+    bolLeggiTesta();
+    const righe = Array.isArray(l.righe) ? l.righe : [];
+    const ofRif = bolOrdiniDaRiferimenti([].concat(l.riferimenti || [], righe.map(r => r.riferimento)));
+    const occ = bolPezziOccupati(bolForm.id);
+    const nonTrovate = [];
+    let aggiunte = 0;
+    righe.forEach(r => {
+        const q = Math.max(1, parseInt(r.quantita, 10) || 1);
+        const a = bolTrovaArticolo(r);
+        if (!a) { nonTrovate.push(r); return; }
+        let riga = bolForm.righe.find(x => x.art.id === a.id);
+        if (!riga) { riga = { art: a, qta: 0, pezzi: [], proposti: [] }; bolForm.righe.push(riga); }
+        riga.qta += q;
+        // proposta: prima le macchine dell'ordine col riferimento della riga (o della bolla), poi le altre in attesa
+        const ofRiga = bolOrdiniDaRiferimenti([r.riferimento]);
+        const prefer = ofRiga.length ? ofRiga : ofRif;
+        const gia = [];
+        bolForm.righe.forEach(x => gia.push.apply(gia, x.pezzi));
+        const liberi = bolCandidati(a.id).filter(p => p.stato === 'ORDINATA' && !occ[p.id] && gia.indexOf(p.id) === -1);
+        liberi.sort((x, y) => (prefer.indexOf(x.ordine_fornitore_id) === -1 ? 1 : 0) - (prefer.indexOf(y.ordine_fornitore_id) === -1 ? 1 : 0));
+        liberi.slice(0, riga.qta - riga.pezzi.length).forEach(p => { riga.pezzi.push(p.id); riga.proposti.push(p.id); });
+        aggiunte++;
+    });
+    bolOfTendina();
+    bolRenderRighe();
+    const box = document.getElementById('bol-f-letto');
+    if (box) {
+        box.innerHTML = '<div class="bol-letto ' + (nonTrovate.length ? 'bol-letto-avviso' : 'bol-letto-ok') + '">' +
+            '&#10024; Claude ha letto: <strong>' + bolEsc(l.numero || '?') + '</strong>' + (l.data ? ' del ' + bolEsc(macDataCorta(l.data)) : '') +
+            ' &middot; ' + righe.length + ' righe, ' + aggiunte + ' riconosciute nel listino' +
+            (ofRif.length ? ' &middot; riferimento trovato in ' + ofRif.length + ' ordin' + (ofRif.length === 1 ? 'e' : 'i') : '') +
+            (nonTrovate.length ? '<br><strong>Non riconosciute (aggiungile a mano se servono):</strong><ul>' +
+                nonTrovate.map(r => '<li>' + bolEsc((r.codice ? r.codice + ' - ' : '') + (r.descrizione || '') + ' (q.t&agrave; ' + (r.quantita || 1) + ')') + '</li>').join('') + '</ul>' : '') +
+            '<br><em>Controlla numero, data e spunte: &egrave; una proposta.</em></div>';
+    }
 }
 
 // Copia in memoria il file scelto, subito: su iPad un file preso da "File"/iCloud letto piu' tardi puo' risultare vuoto (0 byte)

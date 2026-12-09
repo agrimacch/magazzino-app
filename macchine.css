@@ -2962,3 +2962,8 @@
     #bol-print .bol-riep .fil { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-35deg); font-size: 28pt; font-weight: 900; color: rgba(0,0,0,0.13); white-space: nowrap; }
     #bol-print .bol-riep .piede { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 8pt; }
 }
+.bol-leggi { margin-top: 8px; }
+.bol-letto { margin-top: 8px; padding: 10px; border-radius: 10px; font-size: 14px; }
+.bol-letto ul { margin: 4px 0 0; padding-left: 18px; }
+.bol-letto-ok { background: #e6f4ea; border: 1px solid #9fd3ad; }
+.bol-letto-avviso { background: #fff3cd; border: 1px solid #f0c36d; }

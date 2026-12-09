@@ -1266,3 +1266,16 @@ Inventario Macchine, scheda **Bolle**. Database: eseguire una volta `supabase/bo
   (non copre il testo) e in basso chi l'ha controllata e quando. Senza foto/PDF si stampa il riepilogo.
 - **Pulizia annuale**: le foto/PDF delle bolle caricate o annullate da pi&ugrave; di un anno si cancellano da sole (le fa l'admin aprendo la scheda Bolle);
   la bolla resta nell'elenco e nei report, senza il file.
+
+## App magazziniere: "Da caricare" (v9.6.0, dic 2026)
+Database: eseguire una volta `supabase/magazziniere-bolle.sql`. Nell'app magazziniere la scheda **Da caricare** elenca le bolle
+**controllate** dall'ufficio: per ogni macchina (per chi &egrave;) si legge la matricola (lettore o fotocamera) e si spunta **C'&egrave;**;
+**Caricata** le fa entrare in magazzino (netto dell'ordine messo dal database, il magazziniere non vede i prezzi). Le macchine "non c'&egrave;"
+restano in arrivo e diventano un problema per l'ufficio; sulla bolla resta scritto cosa non &egrave; arrivato.
+
+## Lettura della bolla con Claude (v9.6.0)
+Nella registrazione della bolla, dopo aver scelto la foto o il PDF: **&#10024; Leggi la bolla con Claude**. Claude Sonnet legge numero, data,
+fornitore e righe; AGRIDESK riconosce i modelli del listino (codice articolo o modello) e propone le macchine, prima quelle dell'ordine
+al fornitore il cui riferimento &egrave; scritto sulla bolla (es. "RIF COUPON N ..." nella nota dell'ordine). Le righe non riconosciute sono elencate.
+Si controlla e si salva come sempre.
+Attivazione: Edge Function `leggi-bolla` (file `supabase/leggi-bolla.ts`, Verify JWT acceso) e secret `ANTHROPIC_API_KEY`.
