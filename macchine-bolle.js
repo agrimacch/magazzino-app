@@ -205,8 +205,10 @@ function bolFormApri() {
             '<input type="file" id="bol-f-foto" accept="image/*,application/pdf"></div>' +
         '<div class="form-group"><label for="bol-f-note">Note</label><input type="text" id="bol-f-note" value="' + bolEsc(f.note) + '" autocomplete="off"></div>' +
         '<h4 class="bol-sotto">Cosa c&#39;&egrave; nella bolla</h4>' +
-        '<div class="bol-da-ordine"><label for="bol-f-of"><strong>Prendi le righe da un ordine al fornitore</strong> (poi togli quello che non &egrave; arrivato)</label>' +
-            '<select id="bol-f-of"></select></div>' +
+        '<div class="bol-da-ordine"><div class="bol-da-ordine-testa"><strong>Da quali ordini al fornitore arriva?</strong> ' +
+            '<span class="mac-aiuto">Spunta uno o pi&ugrave; ordini (o tutta la sezione): le loro macchine entrano nella bolla, poi togli quelle non arrivate.</span></div>' +
+            '<input type="text" id="bol-f-of-cerca" placeholder="&#128269; Cerca ordine (marchio, sezione, data, modello...)" autocomplete="off">' +
+            '<div id="bol-f-of"></div></div>' +
         '<div class="mac-aiuto bol-oppure">oppure aggiungi un modello a mano:</div>' +
         '<div class="mac-picker bol-picker"><input type="text" id="bol-f-art" placeholder="&#128269; Aggiungi un modello (scrivi marchio o modello)..." autocomplete="off">' +
             '<div id="bol-f-art-res" class="mac-picker-lista hidden"></div></div>' +
@@ -217,7 +219,17 @@ function bolFormApri() {
     m.querySelector('#bol-f-salva').addEventListener('click', bolSalva);
     macPickerImposta('bol-f-art', 'bol-f-art-res', a => a.attivo && !macIsSet(a.id), bolAggiungiModello);
     bolOfTendina();
-    m.querySelector('#bol-f-of').addEventListener('change', e => { const v = Number(e.target.value); e.target.value = ''; if (v) bolPrendiOrdine(v); });
+    m.querySelector('#bol-f-of').addEventListener('change', e => {
+        const c = e.target;
+        e.stopPropagation();
+        if (c.matches('[data-bol-of]')) { bolOrdineScelto(Number(c.dataset.bolOf), c.checked); return; }
+        if (c.matches('[data-bol-sez]')) {
+            const ids = String(c.dataset.bolSez).split(',').map(Number);
+            ids.forEach(id => bolOrdineScelto(id, c.checked, true));
+            bolOfTendina(); bolRenderRighe();
+        }
+    });
+    m.querySelector('#bol-f-of-cerca').addEventListener('input', bolOfTendina);
     m.querySelector('#bol-f-forn').addEventListener('change', bolOfTendina);
     m.addEventListener('change', bolFormCambio);
     m.addEventListener('click', bolFormClick);
@@ -269,29 +281,78 @@ function bolOfAperti() {
     });
 }
 
-function bolOfTesto(r) {
-    const o = r.of;
-    return (o ? (o.marchio ? o.marchio + ' - ' : '') + 'ordine del ' + macDataCorta(o.data) + (o.operatore ? ' ' + o.operatore : '') + (o.consegna ? ' - ' + o.consegna : '') : 'Ordine ' + r.id) +
-        ' - ' + r.n + ' in arrivo' + (r.qui ? ' (' + r.qui + ' gi\u00e0 in questa bolla)' : '');
+// Elenco degli ordini al fornitore aperti, raggruppati per sezione (COUPON, PRESTAGIONALE, ORDINI NORMALE...),
+// con il dettaglio dei modelli. Spuntato = le sue macchine sono nella bolla.
+function bolOfTendina() {
+    const box = document.getElementById('bol-f-of');
+    if (!box) return;
+    const ric = listinoPulisciTesto((document.getElementById('bol-f-of-cerca') || {}).value || '') || '';
+    const occ = bolPezziOccupati(bolForm ? bolForm.id : null);
+    let lista = bolOfAperti().map(r => {
+        const pezzi = macPezzi.filter(p => p.stato === 'ORDINATA' && p.ordine_fornitore_id === r.id && !occ[p.id]);
+        const perArt = {};
+        pezzi.forEach(p => { perArt[p.articolo_id] = (perArt[p.articolo_id] || 0) + 1; });
+        r.modelli = Object.keys(perArt).map(id => { const a = macArticolo(Number(id)); return perArt[id] + ' &times; ' + bolEsc(a ? macNome(a) : '?'); });
+        r.sezione = macOfNomeSezione(r.of);
+        r.clienti = pezzi.filter(p => p.cliente).length;
+        return r;
+    });
+    if (ric) {
+        lista = lista.filter(r => {
+            const o = r.of || {};
+            const tt = [o.marchio, r.sezione, o.operatore, o.consegna, macDataCorta(o.data), r.modelli.join(' ')].join(' ').toUpperCase().replace(/&TIMES;/g, '');
+            return ric.split(' ').every(x => tt.indexOf(x) !== -1);
+        });
+    }
+    if (!lista.length) { box.innerHTML = '<p class="mac-aiuto">' + (ric ? 'Nessun ordine trovato.' : 'Nessun ordine al fornitore con macchine in arrivo.') + '</p>'; return; }
+    const sezioni = [];
+    lista.forEach(r => {
+        const k = (r.of && r.of.marchio ? r.of.marchio : '') + ' | ' + r.sezione;
+        let g = sezioni.find(x => x.k === k);
+        if (!g) { g = { k: k, marchio: r.of ? r.of.marchio : '', nome: r.sezione, ordini: [] }; sezioni.push(g); }
+        g.ordini.push(r);
+    });
+    box.innerHTML = sezioni.map(g => {
+        const tutti = g.ordini.every(r => r.qui > 0 && r.qui === r.n);
+        return '<div class="bol-sez"><label class="bol-sez-testa"><input type="checkbox" data-bol-sez="' + g.ordini.map(r => r.id).join(',') + '"' + (tutti ? ' checked' : '') + '>' +
+            '<span><strong>' + bolEsc((g.marchio ? g.marchio + ' - ' : '') + g.nome) + '</strong> <small>(' + g.ordini.length + ' ordin' + (g.ordini.length === 1 ? 'e' : 'i') + ') &middot; tutta la sezione</small></span></label>' +
+            g.ordini.map(r => {
+                const o = r.of || {};
+                return '<label class="bol-of' + (r.qui ? ' bol-of-scelto' : '') + '"><input type="checkbox" data-bol-of="' + r.id + '"' + (r.qui ? ' checked' : '') + '>' +
+                    '<span class="bol-of-testo"><strong>Ordine del ' + macDataCorta(o.data) + '</strong>' + (o.operatore ? ' ' + bolEsc(o.operatore) : '') +
+                    (o.consegna ? ' &middot; ' + bolEsc(o.consegna) : '') + ' &middot; <strong>' + r.n + '</strong> in arrivo' + (r.clienti ? ' (' + r.clienti + ' per clienti)' : '') +
+                    (r.qui ? ' &middot; <span class="bol-ok">' + r.qui + ' in questa bolla</span>' : '') +
+                    '<br><small>' + r.modelli.join(' &middot; ') + '</small></span></label>';
+            }).join('') + '</div>';
+    }).join('');
 }
 
-function bolOfTendina() {
-    const sel = document.getElementById('bol-f-of');
-    if (!sel) return;
-    const lista = bolOfAperti();
-    sel.innerHTML = '<option value="">' + (lista.length ? '-- Scegli l\'ordine al fornitore --' : 'Nessun ordine al fornitore con macchine in arrivo') + '</option>' +
-        lista.map(r => '<option value="' + r.id + '">' + bolEsc(bolOfTesto(r)) + '</option>').join('');
+// Spunta / togli spunta a un ordine: entrano o escono dalla bolla tutte le sue macchine in arrivo
+function bolOrdineScelto(ofId, si, senzaRender) {
+    if (si) bolPrendiOrdine(ofId, true);
+    else {
+        bolLeggiTesta();
+        const delOrdine = macPezzi.filter(p => p.ordine_fornitore_id === ofId).map(p => p.id);
+        bolForm.righe.forEach(r => {
+            const prima = r.pezzi.length;
+            r.pezzi = r.pezzi.filter(id => delOrdine.indexOf(id) === -1);
+            r.proposti = r.proposti.filter(id => delOrdine.indexOf(id) === -1);
+            if (r.daOrdine) r.qta = Math.max(0, r.qta - (prima - r.pezzi.length));
+        });
+        bolForm.righe = bolForm.righe.filter(r => r.qta > 0);
+    }
+    if (!senzaRender) { bolOfTendina(); bolRenderRighe(); }
 }
 
 // Mette nella bolla TUTTE le macchine in arrivo di quell'ordine (spuntate): poi si toglie quello che manca
-function bolPrendiOrdine(ofId) {
+function bolPrendiOrdine(ofId, senzaRender) {
     bolLeggiTesta();
     const occ = bolPezziOccupati(bolForm.id);
     const giaQui = [];
     bolForm.righe.forEach(r => giaQui.push.apply(giaQui, r.pezzi));
     const pezzi = macPezzi.filter(p => p.stato === 'ORDINATA' && p.ordine_fornitore_id === ofId && !occ[p.id] && giaQui.indexOf(p.id) === -1)
         .sort((x, y) => (x.cliente ? 0 : 1) - (y.cliente ? 0 : 1) || macConfrontaAttesa(x, y));
-    if (!pezzi.length) { showCustomAlert('Le macchine di questo ordine sono gi&agrave; tutte nella bolla.', 'Ordine', '&#8505;&#65039;'); return; }
+    if (!pezzi.length) return;
     pezzi.forEach(p => {
         const a = macArticolo(p.articolo_id);
         if (!a) return;
@@ -308,6 +369,7 @@ function bolPrendiOrdine(ofId) {
         const fe = document.getElementById('bol-f-forn');
         if (fe && !fe.value) fe.value = o.marchio;
     }
+    if (senzaRender) return;
     bolOfTendina();
     bolRenderRighe();
 }
