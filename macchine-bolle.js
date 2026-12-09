@@ -341,6 +341,18 @@ function bolApplicaLettura(l) {
     const righe = Array.isArray(l.righe) ? l.righe : [];
     const ofRif = bolOrdiniDaRiferimenti([].concat(l.riferimenti || [], righe.map(r => r.riferimento)));
     const occ = bolPezziOccupati(bolForm.id);
+    // Senza riferimenti: l'ordine (o gli ordini) che contiene PIU' merce di questa bolla (stessi modelli, quantita')
+    // e' quello giusto con piu' probabilita'. Punteggio per ordine = macchine della bolla che puo' coprire.
+    const richiesta = {};
+    righe.forEach(r => { const a = bolTrovaArticolo(r); if (a) richiesta[a.id] = (richiesta[a.id] || 0) + Math.max(1, parseInt(r.quantita, 10) || 1); });
+    const punti = {};
+    macPezzi.filter(p => p.stato === 'ORDINATA' && p.ordine_fornitore_id && !occ[p.id] && richiesta[p.articolo_id]).forEach(p => {
+        const k = p.ordine_fornitore_id + ':' + p.articolo_id;
+        punti[k] = (punti[k] || 0) + 1;
+    });
+    const copertura = {};
+    Object.keys(punti).forEach(k => { const [of, art] = k.split(':').map(Number); copertura[of] = (copertura[of] || 0) + Math.min(punti[k], richiesta[art]); });
+    const ofMigliori = Object.keys(copertura).map(Number).sort((x, y) => copertura[y] - copertura[x]);
     const nonTrovate = [];
     let aggiunte = 0;
     righe.forEach(r => {
@@ -352,11 +364,13 @@ function bolApplicaLettura(l) {
         riga.qta += q;
         // proposta: prima le macchine dell'ordine col riferimento della riga (o della bolla), poi le altre in attesa
         const ofRiga = bolOrdiniDaRiferimenti([r.riferimento]);
-        const prefer = ofRiga.length ? ofRiga : ofRif;
+        const prefer = ofRiga.length ? ofRiga : (ofRif.length ? ofRif : ofMigliori);
         const gia = [];
         bolForm.righe.forEach(x => gia.push.apply(gia, x.pezzi));
         const liberi = bolCandidati(a.id).filter(p => p.stato === 'ORDINATA' && !occ[p.id] && gia.indexOf(p.id) === -1);
-        liberi.sort((x, y) => (prefer.indexOf(x.ordine_fornitore_id) === -1 ? 1 : 0) - (prefer.indexOf(y.ordine_fornitore_id) === -1 ? 1 : 0));
+        // prima gli ordini preferiti (nell'ordine di preferenza), a parita' l'ordine solito (clienti che aspettano da piu' tempo)
+        const pos = p => { const i = prefer.indexOf(p.ordine_fornitore_id); return i === -1 ? 9999 : i; };
+        liberi.sort((x, y) => pos(x) - pos(y));
         liberi.slice(0, riga.qta - riga.pezzi.length).forEach(p => { riga.pezzi.push(p.id); riga.proposti.push(p.id); });
         aggiunte++;
     });
@@ -367,7 +381,8 @@ function bolApplicaLettura(l) {
         box.innerHTML = '<div class="bol-letto ' + (nonTrovate.length ? 'bol-letto-avviso' : 'bol-letto-ok') + '">' +
             '&#10024; Claude ha letto: <strong>' + bolEsc(l.numero || '?') + '</strong>' + (l.data ? ' del ' + bolEsc(macDataCorta(l.data)) : '') +
             ' &middot; ' + righe.length + ' righe, ' + aggiunte + ' riconosciute nel listino' +
-            (ofRif.length ? ' &middot; riferimento trovato in ' + ofRif.length + ' ordin' + (ofRif.length === 1 ? 'e' : 'i') : '') +
+            (ofRif.length ? ' &middot; riferimento trovato in ' + ofRif.length + ' ordin' + (ofRif.length === 1 ? 'e' : 'i')
+                : (ofMigliori.length ? ' &middot; nessun riferimento: proposto l&#39;ordine con pi&ugrave; merce uguale' : '')) +
             (nonTrovate.length ? '<br><strong>Non riconosciute (aggiungile a mano se servono):</strong><ul>' +
                 nonTrovate.map(r => '<li>' + bolEsc((r.codice ? r.codice + ' - ' : '') + (r.descrizione || '') + ' (q.t&agrave; ' + (r.quantita || 1) + ')') + '</li>').join('') + '</ul>' : '') +
             '<br><em>Controlla numero, data e spunte: &egrave; una proposta.</em></div>';
