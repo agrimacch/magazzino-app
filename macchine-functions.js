@@ -766,7 +766,7 @@ async function openInventarioMacchine() {
 }
 
 function macSwitchTab(tab, senzaRender) {
-    if (['inventario', 'situazione', 'quaderno', 'esposizione', 'excel', 'set', 'movimenti', 'report', 'valore', 'correzioni'].indexOf(tab) === -1) tab = 'inventario';
+    if (['inventario', 'situazione', 'quaderno', 'esposizione', 'excel', 'set', 'movimenti', 'carichi', 'report', 'valore', 'correzioni'].indexOf(tab) === -1) tab = 'inventario';
     if (tab === 'correzioni' && !macCorrPuo()) tab = 'inventario';
     macSessione('macchineTab', tab);
     document.querySelectorAll('#tabs-macchine .tab-btn').forEach(b => {
@@ -788,6 +788,7 @@ function macRenderTutto() {
     else if (tab === 'quaderno') macRenderQuaderno();
     else if (tab === 'set') macRenderSet();
     else if (tab === 'excel') macExcelPopolaMarchi();
+    else if (tab === 'carichi' && typeof carApri === 'function') carApri();
     else if (tab === 'report' && typeof repApri === 'function') repApri();
     else if (tab === 'valore' && typeof valApri === 'function') valApri();
     else if (tab === 'situazione' && typeof sitApri === 'function') sitApri();

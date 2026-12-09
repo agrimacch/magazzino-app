@@ -2840,3 +2840,27 @@
 #mac-arrivi-modal .mac-arrivi-gruppo { border: 1px solid #c9d3df; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #f6f8fb; }
 #mac-arrivi-modal .mac-arrivi-gtesta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; padding: 2px 4px; }
 #mac-arrivi-modal .mac-arrivi-lista { gap: 10px; }
+
+/* v9.4.0: report Carichi (macchine-carichi.js) */
+.car-kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0 0 14px; }
+.car-kpi > div { background: #fff; border: 1px solid #d9dee5; border-radius: 10px; padding: 10px; text-align: center; }
+.car-kpi strong { display: block; font-size: 24px; }
+.car-kpi span { font-size: 13px; color: #555; }
+.car-kpi .car-kpi-rosso { border-color: #c62828; background: #fdecea; }
+.car-giorno-testa { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.car-giorno-testa h3 { margin: 0; }
+.car-bolla { border: 1px solid #d9dee5; border-radius: 8px; margin: 10px 0; overflow: hidden; }
+.car-bolla-testa { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #f1f4f8; padding: 8px 10px; font-size: 14px; }
+.car-tabella-wrap { overflow-x: auto; }
+.car-tabella { width: 100%; border-collapse: collapse; font-size: 13px; }
+.car-tabella th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #d9dee5; white-space: nowrap; color: #555; font-weight: 600; }
+.car-tabella td { padding: 6px 8px; border-bottom: 1px solid #eef0f3; vertical-align: top; }
+.car-tabella tr.car-avvisi-riga td { border-bottom: 1px solid #d9dee5; padding-top: 0; }
+.car-tabella tr.car-tolta td { text-decoration: line-through; color: #888; }
+.car-avviso { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 10px; padding: 2px 8px; margin: 2px 4px 2px 0; }
+.car-rosso { background: #fdecea; color: #b71c1c; border: 1px solid #ef9a9a; }
+.car-arancio { background: #fff3cd; color: #8a5a00; border: 1px solid #f0c36d; }
+.car-grigio { background: #eef0f3; color: #555; border: 1px solid #d0d4da; }
+.car-blu { background: #e8f0fe; color: #1a4fa0; border: 1px solid #a8c4f0; }
+.car-rosso-t { color: #b71c1c; font-weight: 700; }
+@media (max-width: 700px) { .car-kpi { grid-template-columns: repeat(2, 1fr); } }

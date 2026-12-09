@@ -1007,6 +1007,7 @@
                 <button class="tab-btn" data-mac-tab="excel"><span class="agd-i" data-emoji="&#128193;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span> Carico Excel</button>
                 <button class="tab-btn" data-mac-tab="set"><span class="agd-i" data-emoji="&#129513;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span> Set</button>
                 <button class="tab-btn" data-mac-tab="movimenti"><span class="agd-i" data-emoji="&#128337;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span> Movimenti</button>
+                <button class="tab-btn" data-mac-tab="carichi"><span class="agd-i" data-emoji="&#128666;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span> Carichi</button>
                 <button class="tab-btn" data-mac-tab="report"><span class="agd-i" data-emoji="&#128202;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span> Report</button>
                 <button class="tab-btn" data-mac-tab="valore"><span class="agd-i" data-emoji="&#128176;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></span> Valore</button>
                 <button class="tab-btn hidden" data-mac-tab="correzioni"><span class="agd-i" data-emoji="&#129529;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16 3l5 5-11 11H5v-5z"/><path d="M5 19h14"/></svg></span> Correzioni</button>
@@ -1294,6 +1295,42 @@
                         <button type="button" id="mac-mov-aggiorna" class="btn-back mac-btn-piccolo"><span class="agd-i" data-emoji="&#128260;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg></span> Aggiorna</button>
                     </div>
                     <div id="mac-mov-container"></div>
+                </div>
+            </div>
+
+            <!-- TAB: REPORT CARICHI (v9.4.0, macchine-carichi.js) -->
+            <div id="tab-mac-carichi" class="tab-content">
+                <div class="container">
+                    <div class="card rep-filtri-card">
+                        <h2>Carichi di magazzino</h2>
+                        <p class="mac-aiuto">Tutti i carichi divisi per giorno e per bolla, con chi li ha fatti e a quale ordine al fornitore &egrave; attaccata oggi ogni macchina.
+                            Le righe <span class="car-avviso car-rosso">rosse</span> e <span class="car-avviso car-arancio">arancioni</span> sono da controllare.</p>
+                        <div class="rep-filtri">
+                            <div class="form-group">
+                                <label for="car-periodo">Periodo</label>
+                                <select id="car-periodo">
+                                    <option value="oggi">Oggi</option>
+                                    <option value="ieri">Ieri</option>
+                                    <option value="7" selected>Ultimi 7 giorni</option>
+                                    <option value="30">Ultimi 30 giorni</option>
+                                    <option value="mese">Questo mese</option>
+                                    <option value="libero">Scegli le date</option>
+                                </select>
+                            </div>
+                            <div class="form-group"><label for="car-da">Dal</label><input type="date" id="car-da"></div>
+                            <div class="form-group"><label for="car-a">Al</label><input type="date" id="car-a"></div>
+                            <div class="form-group"><label for="car-chi">Chi ha caricato</label><select id="car-chi"><option value="">Tutti</option></select></div>
+                        </div>
+                        <input type="text" id="car-search" placeholder="&#128269; Cerca modello, matricola, bolla, cliente, collaboratore...">
+                        <div class="rep-azioni">
+                            <label class="mac-check"><input type="checkbox" id="car-solo-avvisi"> Solo le righe da controllare</label>
+                            <div class="rep-pulsanti">
+                                <button type="button" id="car-aggiorna" class="btn-back mac-btn-piccolo">&#128260; Aggiorna</button>
+                                <button type="button" id="car-excel" class="btn-back mac-btn-piccolo">&#128229; Scarica Excel</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="car-risultato"></div>
                 </div>
             </div>
 
@@ -4922,6 +4959,7 @@
     <script src="macchine-functions.js?v=9.3.0"></script>
     <script src="macchine-esposizione.js?v=9.3.0"></script>
     <script src="macchine-report.js?v=9.3.0"></script>
+    <script src="macchine-carichi.js?v=9.3.0"></script>
     <script src="macchine-raffica.js?v=9.3.0"></script>
     <script src="listini-fornitori-functions.js?v=9.3.0"></script>
     <script src="anagrafiche-functions.js?v=9.3.0"></script>

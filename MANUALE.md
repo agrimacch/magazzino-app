@@ -1236,3 +1236,14 @@ Libro degli ordini ai fornitori per **Consumabili e Ricambi** e **Scorte**, sepa
   (via matricola, data, netto di carico e bolla; via il movimento di carico). L'ordine al fornitore resta intatto.
 - Le macchine entrate senza ordine al fornitore si tolgono come prima.
 - Database: eseguire una volta `supabase/correzione-tieni-ordine.sql`.
+
+## Report Carichi (v9.4.0, dic 2026)
+
+Inventario Macchine, scheda **Carichi**: tutti i carichi di magazzino divisi per **giorno** (il pi&ugrave; recente in cima) e per **bolla**
+(DDT; poi "Senza bolla" e "Sistemazioni"). Per ogni macchina: ora, chi, modello, matricola, cliente o collaboratore in esposizione,
+ordine al fornitore a cui &egrave; attaccata oggi (con la consegna), netto e stato di oggi.
+- Avvisi: **rossi** (riga d'ordine tolta o cliente rimesso da ordinare dal vecchio carico automatico, riga eliminata, carico poi tolto con la correzione,
+  macchina non pi&ugrave; nel quaderno), **arancioni** (macchina dentro un ordine con consegna futura: controlla che sia arrivata da l&igrave;),
+  grigi (senza bolla), blu (sistemazioni fatte a mano).
+- Filtri: periodo, chi ha caricato, ricerca, "solo le righe da controllare". Pulsante **Scarica Excel**.
+- I carichi tolti con la Correzione inventario compaiono barrati (solo per l'admin, dal registro Correzioni).
