@@ -503,6 +503,15 @@ async function bolCaricaFile(file) {
     const path = new Date().toISOString().slice(0, 10) + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.' + est;
     const { error } = await supabaseClient.storage.from('bolle').upload(path, file, { contentType: file.type || undefined, upsert: false });
     if (error) throw error;
+    // controllo: il file salvato non deve essere vuoto
+    const cartella = path.split('/')[0], nome = path.split('/')[1];
+    const chk = await supabaseClient.storage.from('bolle').list(cartella, { search: nome, limit: 5 });
+    const trovato = chk.data && chk.data.find(x => x.name === nome);
+    const dim = trovato && trovato.metadata ? Number(trovato.metadata.size || 0) : -1;
+    if (dim === 0) {
+        supabaseClient.storage.from('bolle').remove([path]).catch(() => {});
+        throw new Error('Il file &egrave; arrivato vuoto (0 byte). Se &egrave; su iCloud/File aprilo prima sull&#39;iPad, oppure fai una foto della bolla.');
+    }
     return path;
 }
 
@@ -670,7 +679,6 @@ async function bolControlla(id) {
         return;
     }
     if (!window.confirm('Confermi di aver controllato la bolla ' + bolTitolo(b) + '?\n\nNel quaderno le macchine scelte prendono l\'angolino "bolla ricevuta" e la bolla si stampa per l\'archivio.')) return;
-    const win = window.open('', '_blank');   // aperta adesso, durante il clic: poi ci va la stampa
     const adesso = new Date().toISOString();
     try {
         if (ids.length) {
@@ -686,7 +694,6 @@ async function bolControlla(id) {
                 dettaglio: 'BOLLA RICEVUTA (CONTROLLATA DA ' + bolChiSono().toUpperCase() + ') - ' + ddt };
         }));
     } catch (error) {
-        if (win) win.close();
         showCustomAlert('Non salvato:<br>' + bolEsc(error.message || error), 'Errore', '&#10060;');
         return;
     }
@@ -695,7 +702,7 @@ async function bolControlla(id) {
     bolRender();
     bolContaScrivania();
     bolDettaglio(id);
-    bolStampa(id, win);
+    bolStampa(id);
 }
 
 // ---------- stampa: la BOLLA ORIGINALE (foto o PDF) con la filigrana "PROCESSATA CON AGRIDESK" ----------
@@ -804,54 +811,37 @@ function bolPiedeStampa(b) {
         ' &middot; ' + bolEsc(bolTitolo(b));
 }
 
-// win: finestra gia' aperta durante il clic (su iPad/Safari la stampa da una finestra nascosta stamperebbe la pagina di AGRIDESK)
-async function bolStampa(id, win) {
+// Stampa nella pagina stessa: un riquadro #bol-print con le pagine, e in stampa si nasconde tutto il resto
+// (CSS @media print in macchine.css, classe body.bol-stampa). Niente finestre nuove: va bene su iPad e sul computer.
+async function bolStampa(id) {
     const b = bolElenco.find(x => x.id === id);
-    if (!b) { if (win) win.close(); return; }
-    if (!win) win = window.open('', '_blank');
-    if (win) { try { win.document.write('<p style="font-family:Arial;padding:20px">Preparo la stampa della bolla...</p>'); } catch (e) { /* niente */ } }
+    if (!b) return;
     let pagine = [];
     if (b.foto_path) {
         try { pagine = await bolPagineOriginale(b); }
         catch (e) {
             console.warn('Bolla originale non disponibile:', e);
             await showCustomAlert('Non riesco a leggere la foto/PDF della bolla:<br>' + bolEsc(e.message || e) +
-                '<br><br>Stampo il riepilogo. Prova a ricaricare la foto con <strong>Modifica</strong> (se &egrave; ancora da controllare).', 'Stampa bolla', '&#9888;&#65039;');
+                '<br><br>Premi <strong>Sostituisci foto / PDF</strong> nella bolla e scegli di nuovo il file. Intanto stampo il riepilogo.', 'Stampa bolla', '&#9888;&#65039;');
         }
     }
-    const corpo = pagine.length
-        ? pagine.map(src => '<div class="pag"><img src="' + src + '"></div>').join('')
-        : bolRiepilogoHtml(b);
-    const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + bolEsc(bolTitolo(b)) + '</title><style>' +
-        '@page{size:A4;margin:6mm}html,body{margin:0;padding:0;font-family:Arial,sans-serif;color:#000}' +
-        '.pag{position:relative;width:100%;height:270mm;page-break-after:always;break-after:page;display:flex;align-items:center;justify-content:center;overflow:hidden}' +
-        '.pag:last-child{page-break-after:auto;break-after:auto}' +
-        '.pag img{max-width:100%;max-height:270mm;object-fit:contain}' +
-        '.fil{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font-size:28pt;font-weight:900;letter-spacing:2px;' +
-            'color:rgba(0,0,0,0.13);white-space:nowrap;pointer-events:none}' +
-        '.piede{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:8pt;color:#000}' +
-        '.riep{flex-direction:column;justify-content:flex-start;font-size:12px}.riep h1{font-size:18px}' +
-        'table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:5px;text-align:left;vertical-align:top}' +
-        '</style></head><body>' + corpo + '</body></html>';
-    if (win && !win.closed) {
-        win.document.open(); win.document.write(html); win.document.close();
-        const imgs = Array.from(win.document.querySelectorAll('img'));
-        await Promise.all(imgs.map(im => im.complete ? null : new Promise(ok => { im.onload = ok; im.onerror = ok; })));
-        setTimeout(() => { try { win.focus(); win.print(); } catch (e) { console.warn('Stampa:', e); } }, 300);
-        return;
-    }
-    // finestra bloccata dal browser: stampa da un iframe (va bene sul computer)
-    let fr = document.getElementById('bol-stampa-frame');
-    if (fr) fr.remove();
-    fr = document.createElement('iframe');
-    fr.id = 'bol-stampa-frame';
-    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-    document.body.appendChild(fr);
-    const doc = fr.contentWindow.document;
-    doc.open(); doc.write(html); doc.close();
-    const imgs = Array.from(doc.querySelectorAll('img'));
+    const vecchio = document.getElementById('bol-print');
+    if (vecchio) vecchio.remove();
+    const area = document.createElement('div');
+    area.id = 'bol-print';
+    area.innerHTML = pagine.length
+        ? pagine.map(src => '<div class="bol-pag"><img src="' + src + '"></div>').join('')
+        : bolRiepilogoHtml(b).replace('class="pag riep"', 'class="bol-pag bol-riep"');
+    document.body.appendChild(area);
+    const imgs = Array.from(area.querySelectorAll('img'));
     await Promise.all(imgs.map(im => im.complete ? null : new Promise(ok => { im.onload = ok; im.onerror = ok; })));
-    setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { console.warn('Stampa:', e); } }, 200);
+    document.body.classList.add('bol-stampa');
+    const fine = () => { document.body.classList.remove('bol-stampa'); area.remove(); window.removeEventListener('afterprint', fine); };
+    window.addEventListener('afterprint', fine);
+    setTimeout(() => {
+        window.print();
+        setTimeout(() => { if (document.body.classList.contains('bol-stampa')) fine(); }, 60000);   // se afterprint non arriva
+    }, 150);
 }
 
 // ---------- pulizia annuale: le foto/PDF delle bolle caricate o annullate da piu' di un anno si cancellano ----------

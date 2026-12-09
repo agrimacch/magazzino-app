@@ -2945,3 +2945,18 @@
 .bol-oppure { margin: 6px 0; }
 .bol-of-note { font-weight: 600; color: #1a4fa0; }
 .bol-d-file { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; } .bol-d-sost { cursor: pointer; }
+/* v9.5.0: stampa della bolla nella pagina stessa (macchine-bolle.js bolStampa) */
+#bol-print { display: none; }
+@media print {
+    body.bol-stampa > *:not(#bol-print) { display: none !important; }
+    body.bol-stampa #bol-print { display: block !important; }
+    body.bol-stampa { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+    #bol-print .bol-pag { page-break-after: always; break-after: page; text-align: center; }
+    #bol-print .bol-pag:last-child { page-break-after: auto; break-after: auto; }
+    #bol-print .bol-pag img { max-width: 100%; max-height: 270mm; object-fit: contain; }
+    #bol-print .bol-riep { position: relative; font-family: Arial, sans-serif; font-size: 12px; color: #000; min-height: 260mm; text-align: left; }
+    #bol-print .bol-riep table { width: 100%; border-collapse: collapse; }
+    #bol-print .bol-riep td, #bol-print .bol-riep th { border: 1px solid #999; padding: 5px; text-align: left; }
+    #bol-print .bol-riep .fil { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-35deg); font-size: 28pt; font-weight: 900; color: rgba(0,0,0,0.13); white-space: nowrap; }
+    #bol-print .bol-riep .piede { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 8pt; }
+}
