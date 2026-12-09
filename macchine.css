@@ -2877,3 +2877,58 @@
 .car-visto-btn.car-visto-togli { border-color: #999; color: #666; }
 .car-visto-ok { font-size: 12px; color: #2e7d32; font-weight: 600; }
 .car-avvisi-riga.car-vista .car-avviso { opacity: 0.45; }
+
+/* ========== v9.5.0: BOLLE (macchine-bolle.js) ========== */
+/* quaderno: bolla ricevuta = angolino verde anche in basso a sinistra (lato opposto) */
+.mac-quadro.mac-q-bolla { background: linear-gradient(to top right, var(--mac-verde-scuro) 0, var(--mac-verde-scuro) 34%, transparent 34%),
+                                      linear-gradient(to bottom left, var(--mac-verde-scuro) 0, var(--mac-verde-scuro) 34%, white 34%); }
+.mac-quadro.st-daordinare.mac-q-bolla { background: linear-gradient(to top right, var(--mac-verde-scuro) 0, var(--mac-verde-scuro) 34%, white 34%); }
+.bol-modal { z-index: 10025; }
+.bol-modal-content { max-width: 900px; width: 96%; max-height: 92vh; display: flex; flex-direction: column; }
+.bol-corpo { padding: 12px 16px; overflow-y: auto; flex: 1; }
+.bol-piede { flex-wrap: wrap; gap: 8px; }
+.bol-barra { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bol-barra h2 { margin: 0; }
+.bol-filtri { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
+.bol-filtri .active { background: var(--mac-verde-scuro, #2e7d32); color: #fff; border-color: transparent; }
+#bol-search { width: 100%; box-sizing: border-box; }
+.bol-griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.bol-card { text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 8px; width: 100%; font: inherit; color: inherit; border: 1px solid #d9dee5; }
+.bol-card:hover { border-color: #2e7d32; }
+.bol-card-annullata { opacity: 0.55; text-decoration: line-through; }
+.bol-card-testa { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.bol-card-modelli { font-size: 13px; }
+.bol-card-piede { font-size: 12px; color: #555; }
+.bol-stato { font-size: 11px; font-weight: 700; border-radius: 10px; padding: 2px 8px; white-space: nowrap; }
+.bol-st-dacontr { background: #fff3cd; color: #8a5a00; border: 1px solid #f0c36d; }
+.bol-st-contr { background: #e8f0fe; color: #1a4fa0; border: 1px solid #a8c4f0; }
+.bol-st-caricata { background: #e6f4ea; color: #1e6b34; border: 1px solid #9fd3ad; }
+.bol-st-annullata { background: #eef0f3; color: #666; border: 1px solid #d0d4da; }
+.bol-form-testa { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; }
+@media (max-width: 700px) { .bol-form-testa { grid-template-columns: 1fr; } }
+.bol-form-testa input { width: 100%; box-sizing: border-box; min-width: 0; height: 44px; }
+.bol-sotto { margin: 14px 0 6px; }
+.bol-picker { position: relative; margin-bottom: 10px; }
+.bol-picker input { width: 100%; box-sizing: border-box; }
+.bol-picker .mac-picker-lista { z-index: 5; }
+.bol-riga { margin: 10px 0; padding: 10px; }
+.bol-riga .mac-arrivi-gruppo { margin-top: 8px; }
+.bol-riga .mac-arrivi-riga { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid #d9dee5; border-radius: 8px; background: #fff; cursor: pointer; }
+.bol-riga .mac-arrivi-riga input { width: 20px; height: 20px; flex-shrink: 0; margin: 0; }
+.bol-riga .mac-arrivi-testo { flex: 1; }
+.bol-riga .mac-arrivi-gruppo { border: 1px solid #c9d3df; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: #f6f8fb; }
+.bol-riga .mac-arrivi-gtesta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.bol-riga .mac-arrivi-prop { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #8a5a00; background: #fff3cd; border: 1px solid #f0c36d; border-radius: 10px; padding: 2px 8px; }
+.bol-occupata { opacity: 0.5; cursor: not-allowed; }
+.bol-riga-testa { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bol-riga-qta { display: flex; align-items: center; gap: 8px; }
+.bol-riga-qta input { width: 80px; margin: 0 0 0 6px; }
+.bol-det-testa { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.bol-det-testa .bol-stato { align-self: flex-start; }
+.bol-pezzi { margin: 6px 0 0; padding-left: 18px; }
+.bol-pezzi li { margin: 3px 0; }
+.bol-ordini ul { margin: 6px 0 0; padding-left: 18px; }
+.bol-ok { color: #1e6b34; font-weight: 700; }
+.bol-netto input { width: 110px; margin: 0 0 0 6px; }
+.bol-matr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; align-items: center; margin-top: 6px; }
+.bol-matr input { width: 100%; box-sizing: border-box; margin: 0; }

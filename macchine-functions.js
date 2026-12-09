@@ -766,7 +766,7 @@ async function openInventarioMacchine() {
 }
 
 function macSwitchTab(tab, senzaRender) {
-    if (['inventario', 'situazione', 'quaderno', 'esposizione', 'excel', 'set', 'movimenti', 'carichi', 'report', 'valore', 'correzioni'].indexOf(tab) === -1) tab = 'inventario';
+    if (['inventario', 'situazione', 'quaderno', 'esposizione', 'excel', 'set', 'movimenti', 'bolle', 'carichi', 'report', 'valore', 'correzioni'].indexOf(tab) === -1) tab = 'inventario';
     if (tab === 'correzioni' && !macCorrPuo()) tab = 'inventario';
     macSessione('macchineTab', tab);
     document.querySelectorAll('#tabs-macchine .tab-btn').forEach(b => {
@@ -788,6 +788,7 @@ function macRenderTutto() {
     else if (tab === 'quaderno') macRenderQuaderno();
     else if (tab === 'set') macRenderSet();
     else if (tab === 'excel') macExcelPopolaMarchi();
+    else if (tab === 'bolle' && typeof bolApri === 'function') bolApri();
     else if (tab === 'carichi' && typeof carApri === 'function') carApri();
     else if (tab === 'report' && typeof repApri === 'function') repApri();
     else if (tab === 'valore' && typeof valApri === 'function') valApri();
@@ -1187,10 +1188,12 @@ function macSlotHtml(p) {
         p.set_id ? 'Venduta nel ' + macNome(macArticolo(p.set_id)) : '',
         (p.ordine_id && typeof ordNumeroDiPezzo === 'function' && ordNumeroDiPezzo(p)) ? 'Ordine N. ' + ordNumeroDiPezzo(p) : '',
         p.note ? 'Note: ' + p.note : '',
-        p.sconto_merce ? 'IN SCONTO MERCE (arrivata gratis, netto 0)' : ''
+        p.sconto_merce ? 'IN SCONTO MERCE (arrivata gratis, netto 0)' : '',
+        (p.bolla_id && (p.stato === 'ORDINATA' || p.stato === 'DA_ORDINARE')) ? 'BOLLA RICEVUTA (controllata): da caricare' : ''
     ].filter(Boolean).join('\n');
+    const bollaRic = p.bolla_id && (p.stato === 'ORDINATA' || p.stato === 'DA_ORDINARE');   // v9.5.0: angolino dal lato opposto
     return '<button type="button" class="mac-slot" data-pezzo="' + p.id + '" title="' + macEsc(titolo) + '">' +
-        '<span class="mac-quadro ' + (espo ? 'st-esposizione' : st.classe) + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
+        '<span class="mac-quadro ' + (espo ? 'st-esposizione' : st.classe) + (bollaRic ? ' mac-q-bolla' : '') + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
         '<span class="mac-nome' + (disponibile || inArrivoLibera || daOrdinareMagazzino ? ' mac-nome-libera' : '') + (espo ? ' mac-nome-espo' : '') + '">' +
             (espo ? macEsc(macEspNomeBreve(p)) : disponibile ? 'disponibile' : inArrivoLibera ? 'in arrivo' : daOrdinareMagazzino ? 'da ordinare' : macEsc(p.cliente || '')) +
             (p.set_id ? '<span class="mac-tag-set">SET</span>' : '') +

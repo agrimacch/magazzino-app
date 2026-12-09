@@ -1,0 +1,667 @@
+// ========================================
+// AGRIDESK v9.5.0 - FASE 2: BOLLE (DDT) DELLE MACCHINE  (scheda "Bolle" dell'Inventario Macchine)
+// ----------------------------------------
+// 1. REGISTRA: fornitore, numero, data, foto/PDF; per ogni modello si scelgono le macchine in attesa arrivate
+//    (AGRIDESK propone, decide chi registra: mai in automatico)                       -> DA_CONTROLLARE
+// 2. CONTROLLA: "Confermo: controllata" -> nel quaderno l'angolino "bolla ricevuta", resta "Controllata da ...",
+//    si stampa per l'archivio                                                          -> CONTROLLATA
+// 3. CARICA: si leggono le matricole e le macchine entrano in casa (macCaricaPezzi con le macchine scelte)
+//    e AGRIDESK dice se gli ordini al fornitore sono arrivati tutti                   -> CARICATA
+// Le bolle da controllare compaiono nella Scrivania di tutti (bolContaScrivania).
+// Database: supabase/bolle-setup.sql (macchine_bolle, macchine_bolle_righe, macchine_pezzi.bolla_id, cartella "bolle").
+// Livelli (z-index): finestre bolle 10025 (sopra le finestre macchine 10000-10020, sotto la scelta arrivi 10040).
+// ========================================
+const BOL_STATI = {
+    DA_CONTROLLARE: { t: 'Da controllare', c: 'bol-st-dacontr' },
+    CONTROLLATA:    { t: 'Controllata, da caricare', c: 'bol-st-contr' },
+    CARICATA:       { t: 'Caricata', c: 'bol-st-caricata' },
+    ANNULLATA:      { t: 'Annullata', c: 'bol-st-annullata' }
+};
+let bolElenco = [];
+let bolRighe = {};          // bolla_id -> [righe]
+let bolFiltro = 'DA_FARE';
+let bolOk = true;           // false se lo script bolle-setup.sql non e' ancora stato eseguito
+let bolForm = null;         // bolla in registrazione/modifica: { id, fornitore, numero, data, note, foto_path, file, righe: [{ art, qta, pezzi: [ids], proposti }] }
+
+function bolEsc(v) { return macEsc(v); }
+function bolChiSono() {
+    let n = '';
+    try { if (typeof currentUserNome !== 'undefined' && currentUserNome) n = currentUserNome; } catch (e) { /* niente */ }
+    return n || macUtente() || '';
+}
+function bolDataIt(d) { return d ? macDataCorta(d) : ''; }
+function bolDataOra(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return macData(ts) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function bolTitolo(b) {
+    return (b.fornitore ? b.fornitore + ' - ' : '') + 'DDT ' + b.numero + (b.data ? ' del ' + bolDataIt(b.data) : '');
+}
+
+// ---------- lettura ----------
+async function bolCarica() {
+    const { data, error } = await supabaseClient.from('macchine_bolle').select('*').order('created_at', { ascending: false }).limit(400);
+    if (error) { bolOk = false; bolElenco = []; bolRighe = {}; return error; }
+    bolOk = true;
+    bolElenco = data || [];
+    bolRighe = {};
+    const ids = bolElenco.map(b => b.id);
+    for (let i = 0; i < ids.length; i += 200) {
+        const r = await supabaseClient.from('macchine_bolle_righe').select('*').in('bolla_id', ids.slice(i, i + 200)).order('id');
+        if (r.error) return r.error;
+        (r.data || []).forEach(x => { (bolRighe[x.bolla_id] = bolRighe[x.bolla_id] || []).push(x); });
+    }
+    return null;
+}
+
+async function bolApri() {
+    const box = document.getElementById('bol-lista');
+    if (!box) return;
+    box.innerHTML = '<div class="card"><p style="text-align:center">&#8987; Carico le bolle...</p></div>';
+    const err = await bolCarica();
+    if (err) {
+        box.innerHTML = '<div class="card"><p style="text-align:center">&#9888;&#65039; Le bolle non sono ancora attive: esegui una volta lo script <strong>supabase/bolle-setup.sql</strong> su Supabase.</p>' +
+            '<p class="mac-aiuto" style="text-align:center">' + bolEsc(err.message || '') + '</p></div>';
+        return;
+    }
+    bolRender();
+    if (window.bolDaAprire) { const id = window.bolDaAprire; window.bolDaAprire = null; bolDettaglio(id); }
+}
+
+// ---------- elenco ----------
+function bolNMacchine(b) { return (bolRighe[b.id] || []).reduce((s, r) => s + r.qta, 0); }
+
+function bolRender() {
+    const box = document.getElementById('bol-lista');
+    if (!box) return;
+    document.querySelectorAll('#bol-filtri [data-bol-filtro]').forEach(x => x.classList.toggle('active', x.dataset.bolFiltro === bolFiltro));
+    const ric = listinoPulisciTesto((document.getElementById('bol-search') || {}).value || '') || '';
+    const conta = { DA_CONTROLLARE: 0, CONTROLLATA: 0 };
+    bolElenco.forEach(b => { if (conta[b.stato] !== undefined) conta[b.stato]++; });
+    const lbl = document.getElementById('bol-conta');
+    if (lbl) lbl.innerHTML = conta.DA_CONTROLLARE + ' da controllare &middot; ' + conta.CONTROLLATA + ' da caricare';
+    const lista = bolElenco.filter(b => {
+        if (bolFiltro === 'DA_FARE' && b.stato !== 'DA_CONTROLLARE' && b.stato !== 'CONTROLLATA') return false;
+        if (bolFiltro !== 'DA_FARE' && bolFiltro !== 'TUTTE' && b.stato !== bolFiltro) return false;
+        if (ric) {
+            const t = [b.fornitore, b.numero, b.note, b.created_by, b.controllata_by].concat((bolRighe[b.id] || []).map(r => {
+                const a = macArticolo(r.articolo_id); return a ? macNome(a) : '';
+            })).join(' ').toUpperCase();
+            if (!ric.split(' ').every(x => t.indexOf(x) !== -1)) return false;
+        }
+        return true;
+    });
+    if (!lista.length) { box.innerHTML = '<div class="card"><p class="mac-aiuto" style="text-align:center">Nessuna bolla.</p></div>'; return; }
+    box.innerHTML = '<div class="bol-griglia">' + lista.map(b => {
+        const st = BOL_STATI[b.stato] || BOL_STATI.DA_CONTROLLARE;
+        const modelli = (bolRighe[b.id] || []).map(r => { const a = macArticolo(r.articolo_id); return r.qta + ' &times; ' + bolEsc(a ? macNome(a) : '?'); });
+        return '<button type="button" class="card bol-card' + (b.stato === 'ANNULLATA' ? ' bol-card-annullata' : '') + '" data-bol="' + b.id + '">' +
+            '<div class="bol-card-testa"><strong>' + bolEsc(bolTitolo(b)) + '</strong><span class="bol-stato ' + st.c + '">' + st.t + '</span></div>' +
+            '<div class="bol-card-modelli">' + (modelli.slice(0, 4).join('<br>') || '<em>nessun modello</em>') + (modelli.length > 4 ? '<br>... altri ' + (modelli.length - 4) : '') + '</div>' +
+            '<div class="bol-card-piede">' + bolNMacchine(b) + ' macchine &middot; registrata da ' + bolEsc(macChi(b.created_by)) + ' il ' + macData(b.created_at) +
+            (b.controllata_by ? '<br>&#10004; Controllata da <strong>' + bolEsc(b.controllata_by) + '</strong> il ' + bolDataOra(b.controllata_at) : '') +
+            (b.foto_path ? ' &middot; &#128206; foto' : '') + '</div></button>';
+    }).join('') + '</div>';
+}
+
+// ---------- macchine in attesa (candidati) ----------
+// Macchine gia' prese da un'altra bolla non ancora caricata o annullata
+function bolPezziOccupati(tranneBolla) {
+    const occ = {};
+    bolElenco.forEach(b => {
+        if (b.id === tranneBolla || b.stato === 'CARICATA' || b.stato === 'ANNULLATA') return;
+        (bolRighe[b.id] || []).forEach(r => (r.pezzi || []).forEach(id => { occ[id] = b; }));
+    });
+    return occ;
+}
+
+function bolCandidati(artId) {
+    return typeof macCandidatiCarico === 'function' ? macCandidatiCarico(artId) : [];
+}
+
+// Proposta: le prime N ordinate al fornitore libere da altre bolle (prima i clienti che aspettano da piu' tempo)
+function bolProposta(artId, n, occ, giaScelte) {
+    return bolCandidati(artId).filter(p => p.stato === 'ORDINATA' && !occ[p.id] && giaScelte.indexOf(p.id) === -1).slice(0, n).map(p => p.id);
+}
+
+function bolCandidatiHtml(i, riga, occ) {
+    const cand = bolCandidati(riga.art.id);
+    if (!cand.length) return '<p class="mac-aiuto">Nessuna macchina in attesa di questo modello: entrano tutte come disponibili.</p>';
+    const gruppi = [];
+    cand.forEach(p => {
+        const k = p.stato === 'ORDINATA' ? 'of' + (p.ordine_fornitore_id || 0) : 'da';
+        let g = gruppi.find(x => x.k === k);
+        if (!g) { g = { k: k, of: p.stato === 'ORDINATA' ? macOf(p.ordine_fornitore_id) : null, pezzi: [] }; gruppi.push(g); }
+        g.pezzi.push(p);
+    });
+    gruppi.sort((x, y) => (x.k === 'da') - (y.k === 'da') || String(x.of ? x.of.data : '0000').localeCompare(String(y.of ? y.of.data : '0000')));
+    return gruppi.map(g => {
+        const o = g.of;
+        const tit = g.k === 'da' ? '<span class="mac-arrivi-daord">Clienti con macchina NON ancora ordinata al fornitore</span>'
+            : o ? 'Ordine al fornitore del <strong>' + macDataCorta(o.data) + '</strong>' + (o.operatore ? ' &middot; ' + bolEsc(o.operatore) : '') + (o.consegna ? ' &middot; ' + bolEsc(o.consegna) : '')
+            : 'Ordinate al fornitore';
+        return '<div class="mac-arrivi-gruppo"><div class="mac-arrivi-gtesta"><span>' + tit + ' <small>(' + g.pezzi.length + ')</small></span>' +
+            '<button type="button" class="btn-secondary mac-btn-piccolo" data-bol-gruppo="' + i + '">Spunta tutto questo ordine</button></div>' +
+            g.pezzi.map(p => {
+                const altra = occ[p.id];
+                const num = typeof omOrdineClienteTesto === 'function' ? omOrdineClienteTesto(p) : '';
+                const scelta = riga.pezzi.indexOf(p.id) !== -1;
+                return '<label class="mac-arrivi-riga' + (altra ? ' bol-occupata' : '') + '">' +
+                    '<input type="checkbox" data-bol-riga="' + i + '" data-bol-pezzo="' + p.id + '"' + (scelta ? ' checked' : '') + (altra ? ' disabled' : '') + '>' +
+                    '<span class="mac-quadro mac-quadro-mini ' + MAC_STATI[p.stato].classe + '"></span>' +
+                    '<span class="mac-arrivi-testo">' + (p.cliente ? '<strong>' + bolEsc(p.cliente) + '</strong>' + (num ? ' <small>(ordine cliente ' + bolEsc(num) + ')</small>' : '') : '<strong>Senza cliente</strong>') +
+                    (altra ? '<br><small>gi&agrave; nella bolla ' + bolEsc(bolTitolo(altra)) + '</small>' : '') + '</span>' +
+                    (riga.proposti && riga.proposti.indexOf(p.id) !== -1 ? '<span class="mac-arrivi-prop">proposta</span>' : '') + '</label>';
+            }).join('') + '</div>';
+    }).join('');
+}
+
+// ---------- registrazione / modifica ----------
+function bolNuova() {
+    if (!bolOk) { showCustomAlert('Esegui prima lo script <strong>supabase/bolle-setup.sql</strong> su Supabase.', 'Bolle', '&#9888;&#65039;'); return; }
+    bolForm = { id: null, fornitore: '', numero: '', data: '', note: '', foto_path: null, file: null, righe: [] };
+    bolFormApri();
+}
+
+function bolModifica(id) {
+    const b = bolElenco.find(x => x.id === id);
+    if (!b) return;
+    bolForm = {
+        id: b.id, fornitore: b.fornitore || '', numero: b.numero || '', data: b.data || '', note: b.note || '', foto_path: b.foto_path, file: null,
+        righe: (bolRighe[b.id] || []).map(r => ({ art: macArticolo(r.articolo_id), qta: r.qta, pezzi: (r.pezzi || []).slice(), proposti: [] })).filter(r => r.art)
+    };
+    bolChiudi('bol-det-modal');
+    bolFormApri();
+}
+
+function bolChiudi(id) { const m = document.getElementById(id); if (m) m.remove(); }
+
+function bolModal(id, titolo, corpo, piede) {
+    bolChiudi(id);
+    const m = document.createElement('div');
+    m.id = id;
+    m.className = 'modal bol-modal';
+    m.innerHTML = '<div class="modal-content mac-modal-content bol-modal-content"><div class="modal-header"><h3>' + titolo + '</h3>' +
+        '<button type="button" class="modal-close" data-bol-chiudi="1">&times;</button></div>' +
+        '<div class="bol-corpo">' + corpo + '</div>' + (piede ? '<div class="modal-buttons bol-piede">' + piede + '</div>' : '') + '</div>';
+    document.body.appendChild(m);
+    m.querySelector('[data-bol-chiudi]').addEventListener('click', () => m.remove());
+    return m;
+}
+
+function bolFormApri() {
+    const f = bolForm;
+    const marchi = Array.from(new Set(listinoArticoli.map(a => a.marchio).filter(Boolean))).sort();
+    const corpo =
+        '<div class="bol-form-testa">' +
+            '<div class="form-group"><label for="bol-f-forn">Fornitore / marchio</label><input type="text" id="bol-f-forn" list="bol-f-marchi" value="' + bolEsc(f.fornitore) + '" autocomplete="off">' +
+                '<datalist id="bol-f-marchi">' + marchi.map(x => '<option value="' + bolEsc(x) + '">').join('') + '</datalist></div>' +
+            '<div class="form-group"><label for="bol-f-num">Numero bolla (DDT) *</label><input type="text" id="bol-f-num" value="' + bolEsc(f.numero) + '" autocomplete="off"></div>' +
+            '<div class="form-group"><label for="bol-f-data">Data bolla</label><input type="date" id="bol-f-data" value="' + bolEsc(f.data || '') + '"></div>' +
+        '</div>' +
+        '<div class="form-group"><label for="bol-f-foto">Foto o PDF della bolla</label>' +
+            (f.foto_path ? '<div class="mac-aiuto">&#128206; gi&agrave; allegata (sceglierne un&#39;altra la sostituisce)</div>' : '') +
+            '<input type="file" id="bol-f-foto" accept="image/*,application/pdf"></div>' +
+        '<div class="form-group"><label for="bol-f-note">Note</label><input type="text" id="bol-f-note" value="' + bolEsc(f.note) + '" autocomplete="off"></div>' +
+        '<h4 class="bol-sotto">Cosa c&#39;&egrave; nella bolla</h4>' +
+        '<div class="mac-picker bol-picker"><input type="text" id="bol-f-art" placeholder="&#128269; Aggiungi un modello (scrivi marchio o modello)..." autocomplete="off">' +
+            '<div id="bol-f-art-res" class="mac-picker-lista hidden"></div></div>' +
+        '<div id="bol-f-righe"></div>';
+    const m = bolModal('bol-form-modal', f.id ? 'Modifica bolla' : 'Registra una bolla', corpo,
+        '<button type="button" class="btn-secondary" data-bol-chiudi2="1">Annulla</button><button type="button" class="btn-primary" id="bol-f-salva">Salva bolla</button>');
+    m.querySelector('[data-bol-chiudi2]').addEventListener('click', () => m.remove());
+    m.querySelector('#bol-f-salva').addEventListener('click', bolSalva);
+    macPickerImposta('bol-f-art', 'bol-f-art-res', a => a.attivo && !macIsSet(a.id), bolAggiungiModello);
+    m.addEventListener('change', bolFormCambio);
+    m.addEventListener('click', bolFormClick);
+    bolRenderRighe();
+    setTimeout(() => { const x = document.getElementById(f.id ? 'bol-f-art' : 'bol-f-num'); if (x) x.focus(); }, 50);
+}
+
+function bolLeggiTesta() {
+    const v = id => (document.getElementById(id) || {}).value || '';
+    bolForm.fornitore = listinoPulisciTesto(v('bol-f-forn')) || '';
+    bolForm.numero = String(v('bol-f-num')).trim().toUpperCase();
+    bolForm.data = v('bol-f-data');
+    bolForm.note = listinoPulisciTesto(v('bol-f-note')) || '';
+    const fi = document.getElementById('bol-f-foto');
+    bolForm.file = fi && fi.files && fi.files[0] ? fi.files[0] : bolForm.file;
+}
+
+function bolAggiungiModello(a) {
+    document.getElementById('bol-f-art').value = '';
+    bolLeggiTesta();
+    const esiste = bolForm.righe.find(r => r.art.id === a.id);
+    if (esiste) { esiste.qta++; bolRiproponi(esiste); }
+    else {
+        const r = { art: a, qta: 1, pezzi: [], proposti: [] };
+        bolForm.righe.push(r);
+        bolRiproponi(r);
+        if (!bolForm.fornitore && a.marchio) { bolForm.fornitore = a.marchio; const fe = document.getElementById('bol-f-forn'); if (fe && !fe.value) fe.value = a.marchio; }
+    }
+    bolRenderRighe();
+}
+
+// Rifa' la proposta di una riga (quando cambia la quantita' o si aggiunge)
+function bolRiproponi(r) {
+    const occ = bolPezziOccupati(bolForm.id);
+    const altreRighe = [];
+    bolForm.righe.forEach(x => { if (x !== r) altreRighe.push.apply(altreRighe, x.pezzi); });
+    const prop = bolProposta(r.art.id, r.qta, occ, altreRighe);
+    r.pezzi = prop.slice();
+    r.proposti = prop.slice();
+}
+
+function bolRenderRighe() {
+    const box = document.getElementById('bol-f-righe');
+    if (!box) return;
+    if (!bolForm.righe.length) { box.innerHTML = '<p class="mac-aiuto">Aggiungi i modelli che sono sulla bolla, con la quantit&agrave;.</p>'; return; }
+    const occ = bolPezziOccupati(bolForm.id);
+    box.innerHTML = bolForm.righe.map((r, i) => {
+        const k = r.pezzi.length;
+        const lib = r.qta - k;
+        return '<div class="card bol-riga">' +
+            '<div class="bol-riga-testa"><div>' + macNomeHtml(r.art) + '</div>' +
+                '<div class="bol-riga-qta"><label>Quantit&agrave; <input type="number" min="1" max="200" value="' + r.qta + '" data-bol-qta="' + i + '"></label>' +
+                '<button type="button" class="btn-danger mac-btn-piccolo" data-bol-togli="' + i + '">Togli</button></div></div>' +
+            '<p class="mac-aiuto">Per chi sono? Scelte <strong>' + k + ' di ' + r.qta + '</strong>' + (lib > 0 ? ' &middot; ' + lib + ' entr' + (lib === 1 ? 'a' : 'ano') + ' come disponibil' + (lib === 1 ? 'e' : 'i') : '') +
+                '. AGRIDESK ha messo la spunta su una <strong>proposta</strong>: controllala.</p>' +
+            bolCandidatiHtml(i, r, occ) + '</div>';
+    }).join('');
+}
+
+function bolFormCambio(e) {
+    const t = e.target;
+    if (t.matches('[data-bol-qta]')) {
+        const r = bolForm.righe[Number(t.dataset.bolQta)];
+        const n = Math.max(1, Math.min(200, parseInt(t.value, 10) || 1));
+        if (r && n !== r.qta) { r.qta = n; bolRiproponi(r); bolRenderRighe(); }
+        return;
+    }
+    if (t.matches('[data-bol-pezzo]')) {
+        const r = bolForm.righe[Number(t.dataset.bolRiga)];
+        const id = Number(t.dataset.bolPezzo);
+        if (!r) return;
+        if (t.checked) {
+            if (r.pezzi.length >= r.qta) {
+                t.checked = false;
+                showCustomAlert('Nella bolla ce ne sono ' + r.qta + ': togli prima una spunta (o aumenta la quantit&agrave;).', 'Troppe scelte', '&#9888;&#65039;');
+                return;
+            }
+            bolForm.righe.forEach(x => { x.pezzi = x.pezzi.filter(p => p !== id); });
+            r.pezzi.push(id);
+        } else r.pezzi = r.pezzi.filter(p => p !== id);
+        bolRenderRighe();
+    }
+}
+
+function bolFormClick(e) {
+    const tg = e.target.closest('[data-bol-togli]');
+    if (tg) { bolForm.righe.splice(Number(tg.dataset.bolTogli), 1); bolRenderRighe(); return; }
+    const gr = e.target.closest('[data-bol-gruppo]');
+    if (gr) {
+        const r = bolForm.righe[Number(gr.dataset.bolGruppo)];
+        const box = gr.closest('.mac-arrivi-gruppo');
+        const ids = Array.from(box.querySelectorAll('input[data-bol-pezzo]:not([disabled])')).map(c => Number(c.dataset.bolPezzo));
+        bolForm.righe.forEach(x => { if (x !== r) x.pezzi = x.pezzi.filter(p => ids.indexOf(p) === -1); });
+        r.pezzi = ids.slice(0, r.qta);
+        if (ids.length > r.qta) showCustomAlert('In questo ordine ce ne sono ' + ids.length + ' ma nella bolla ' + r.qta + ': ho spuntato le prime ' + r.qta + '.', 'Controlla', '&#9888;&#65039;');
+        bolRenderRighe();
+    }
+}
+
+async function bolCaricaFile(file) {
+    const est = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    const path = new Date().toISOString().slice(0, 10) + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.' + est;
+    const { error } = await supabaseClient.storage.from('bolle').upload(path, file, { contentType: file.type || undefined, upsert: false });
+    if (error) throw error;
+    return path;
+}
+
+async function bolSalva() {
+    bolLeggiTesta();
+    const f = bolForm;
+    if (!f.numero) { showCustomAlert('Scrivi il numero della bolla.', 'Manca il numero', '&#9888;&#65039;'); return; }
+    if (!f.righe.length) { showCustomAlert('Aggiungi almeno un modello.', 'Bolla vuota', '&#9888;&#65039;'); return; }
+    const btn = document.getElementById('bol-f-salva');
+    btn.disabled = true;
+    try {
+        let foto = f.foto_path;
+        if (f.file) foto = await bolCaricaFile(f.file);
+        const testa = { fornitore: f.fornitore || null, numero: f.numero, data: f.data || null, note: f.note || null, foto_path: foto,
+            updated_at: new Date().toISOString(), updated_by: macUtente() };
+        let id = f.id;
+        if (id) {
+            const { error } = await supabaseClient.from('macchine_bolle').update(testa).eq('id', id);
+            if (error) throw error;
+            const d = await supabaseClient.from('macchine_bolle_righe').delete().eq('bolla_id', id);
+            if (d.error) throw d.error;
+        } else {
+            const { data, error } = await supabaseClient.from('macchine_bolle').insert(Object.assign({ stato: 'DA_CONTROLLARE', created_by: macUtente() }, testa)).select().single();
+            if (error) throw error;
+            id = data.id;
+        }
+        const righe = f.righe.map(r => ({ bolla_id: id, articolo_id: r.art.id, qta: r.qta, pezzi: r.pezzi }));
+        const ins = await supabaseClient.from('macchine_bolle_righe').insert(righe);
+        if (ins.error) throw ins.error;
+        bolChiudi('bol-form-modal');
+        await bolCarica();
+        bolRender();
+        bolContaScrivania();
+        bolDettaglio(id);
+    } catch (error) {
+        btn.disabled = false;
+        const doppia = error && (error.code === '23505' || /duplicate|unique/i.test(error.message || ''));
+        showCustomAlert(doppia ? 'Questa bolla &egrave; <strong>gi&agrave; registrata</strong> (stesso fornitore e numero). Cercala nell&#39;elenco.'
+            : 'Bolla non salvata:<br>' + bolEsc(error.message || error), doppia ? 'Bolla doppia' : 'Errore', doppia ? '&#9888;&#65039;' : '&#10060;');
+    }
+}
+
+// ---------- dettaglio ----------
+function bolPezzoTesto(p) {
+    if (!p) return '<em>macchina non pi&ugrave; nel quaderno</em>';
+    const of = p.ordine_fornitore_id ? macOf(p.ordine_fornitore_id) : null;
+    const num = typeof omOrdineClienteTesto === 'function' ? omOrdineClienteTesto(p) : '';
+    return '<span class="mac-quadro mac-quadro-mini ' + (MAC_STATI[p.stato] || MAC_STATI.IN_CASA).classe + '"></span> ' +
+        (p.cliente ? '<strong>' + bolEsc(p.cliente) + '</strong>' + (num ? ' <small>(ordine ' + bolEsc(num) + ')</small>' : '') : 'Senza cliente') +
+        (of ? ' <small>&middot; ordine al fornitore del ' + macDataCorta(of.data) + (of.consegna ? ' ' + bolEsc(of.consegna) : '') + '</small>' : '') +
+        (p.stato !== 'ORDINATA' && p.stato !== 'DA_ORDINARE' ? ' <small>&middot; ' + bolEsc(macStatoTesto(p.stato)) + (p.matricola ? ' matr. ' + bolEsc(p.matricola) : '') + '</small>' : '');
+}
+
+// Ordini al fornitore toccati dalla bolla: quante ne restano in arrivo dopo questa bolla
+function bolOrdiniToccati(b) {
+    const ids = [];
+    (bolRighe[b.id] || []).forEach(r => (r.pezzi || []).forEach(id => ids.push(id)));
+    const ofs = {};
+    ids.forEach(id => { const p = macPezzi.find(x => x.id === id); if (p && p.ordine_fornitore_id) ofs[p.ordine_fornitore_id] = true; });
+    return Object.keys(ofs).map(Number).map(ofId => {
+        const restano = macPezzi.filter(p => p.ordine_fornitore_id === ofId && p.stato === 'ORDINATA' && ids.indexOf(p.id) === -1).length;
+        return { of: macOf(ofId), id: ofId, restano: restano };
+    });
+}
+
+function bolDettaglio(id) {
+    const b = bolElenco.find(x => x.id === id);
+    if (!b) return;
+    const st = BOL_STATI[b.stato] || BOL_STATI.DA_CONTROLLARE;
+    const righe = bolRighe[b.id] || [];
+    const ordini = bolOrdiniToccati(b);
+    let corpo = '<div class="bol-det-testa"><span class="bol-stato ' + st.c + '">' + st.t + '</span>' +
+        '<div>Registrata da <strong>' + bolEsc(macChi(b.created_by)) + '</strong> il ' + bolDataOra(b.created_at) + '</div>' +
+        (b.controllata_by ? '<div>&#10004; Controllata da <strong>' + bolEsc(b.controllata_by) + '</strong> il ' + bolDataOra(b.controllata_at) + '</div>' : '') +
+        (b.caricata_at ? '<div>&#128230; Caricata da <strong>' + bolEsc(macChi(b.caricata_by)) + '</strong> il ' + bolDataOra(b.caricata_at) + '</div>' : '') +
+        (b.annullata_at ? '<div>Annullata da ' + bolEsc(macChi(b.annullata_by)) + ' il ' + bolDataOra(b.annullata_at) + '</div>' : '') +
+        (b.note ? '<div>Note: ' + bolEsc(b.note) + '</div>' : '') +
+        (b.foto_path ? '<button type="button" class="btn-back mac-btn-piccolo" id="bol-d-foto">&#128206; Vedi foto / PDF</button>' : '<div class="mac-aiuto">Nessuna foto allegata</div>') +
+        '</div>';
+    corpo += righe.map(r => {
+        const a = macArticolo(r.articolo_id);
+        const pezzi = (r.pezzi || []).map(pid => macPezzi.find(x => x.id === pid) || null);
+        const lib = r.qta - pezzi.length;
+        return '<div class="card bol-riga"><div class="bol-riga-testa"><div><strong>' + r.qta + ' &times;</strong> ' + (a ? macNomeHtml(a) : '?') + '</div></div>' +
+            '<ul class="bol-pezzi">' + pezzi.map(p => '<li>' + bolPezzoTesto(p) + '</li>').join('') +
+            (lib > 0 ? '<li>&#9989; ' + lib + ' disponibil' + (lib === 1 ? 'e' : 'i') + ' alla vendita</li>' : '') + '</ul></div>';
+    }).join('');
+    if (ordini.length && b.stato !== 'ANNULLATA') {
+        corpo += '<div class="card bol-ordini"><strong>Ordini al fornitore' + (b.stato === 'CARICATA' ? '' : ' (dopo questa bolla)') + '</strong><ul>' + ordini.map(o =>
+            '<li>Ordine del ' + (o.of ? macDataCorta(o.of.data) + (o.of.operatore ? ' ' + bolEsc(o.of.operatore) : '') + (o.of.consegna ? ' &middot; ' + bolEsc(o.of.consegna) : '') : o.id) + ': ' +
+            (o.restano ? '<span class="car-rosso-t">ne restano ' + o.restano + ' in arrivo</span>' : '<span class="bol-ok">&#10004; arrivato tutto</span>') + '</li>').join('') + '</ul></div>';
+    }
+    let piede = '';
+    if (b.stato === 'DA_CONTROLLARE') {
+        piede = '<button type="button" class="btn-danger" data-bol-az="annulla">Annulla bolla</button>' +
+            '<button type="button" class="btn-secondary" data-bol-az="modifica">Modifica</button>' +
+            '<button type="button" class="btn-primary" data-bol-az="controlla">&#10004; Confermo: controllata</button>';
+    } else if (b.stato === 'CONTROLLATA') {
+        piede = '<button type="button" class="btn-danger" data-bol-az="annulla">Annulla bolla</button>' +
+            '<button type="button" class="btn-secondary" data-bol-az="stampa">&#128424;&#65039; Stampa</button>' +
+            '<button type="button" class="btn-primary" data-bol-az="carica">&#128230; Carica la merce</button>';
+    } else if (b.stato === 'CARICATA') {
+        piede = '<button type="button" class="btn-secondary" data-bol-az="stampa">&#128424;&#65039; Stampa</button>';
+    }
+    const m = bolModal('bol-det-modal', bolEsc(bolTitolo(b)), corpo, piede);
+    const ft = m.querySelector('#bol-d-foto');
+    if (ft) ft.addEventListener('click', () => bolVediFoto(b));
+    m.querySelectorAll('[data-bol-az]').forEach(x => x.addEventListener('click', () => {
+        const az = x.dataset.bolAz;
+        if (az === 'modifica') bolModifica(b.id);
+        else if (az === 'controlla') bolControlla(b.id);
+        else if (az === 'stampa') bolStampa(b.id);
+        else if (az === 'carica') bolCaricoApri(b.id);
+        else if (az === 'annulla') bolAnnulla(b.id);
+    }));
+}
+
+async function bolLinkFoto(b) {
+    if (!b.foto_path) return null;
+    const { data, error } = await supabaseClient.storage.from('bolle').createSignedUrl(b.foto_path, 600);
+    if (error) throw error;
+    return data.signedUrl;
+}
+
+async function bolVediFoto(b) {
+    const w = window.open('', '_blank');
+    try {
+        const url = await bolLinkFoto(b);
+        if (w) w.location.href = url; else window.location.href = url;
+    } catch (e) {
+        if (w) w.close();
+        showCustomAlert('Foto non disponibile:<br>' + bolEsc(e.message || e), 'Errore', '&#10060;');
+    }
+}
+
+// ---------- controllo ----------
+async function bolControlla(id) {
+    const b = bolElenco.find(x => x.id === id);
+    if (!b) return;
+    const ids = [];
+    (bolRighe[id] || []).forEach(r => (r.pezzi || []).forEach(x => ids.push(x)));
+    const cambiate = ids.map(pid => macPezzi.find(p => p.id === pid)).filter(p => !p || (p.stato !== 'ORDINATA' && p.stato !== 'DA_ORDINARE'));
+    if (cambiate.length) {
+        await showCustomAlert(cambiate.length + ' delle macchine scelte non sono pi&ugrave; in attesa (gi&agrave; caricate o tolte). Premi <strong>Modifica</strong> e scegli di nuovo.', 'Controlla la bolla', '&#9888;&#65039;');
+        return;
+    }
+    if (!window.confirm('Confermi di aver controllato la bolla ' + bolTitolo(b) + '?\n\nNel quaderno le macchine scelte prendono l\'angolino "bolla ricevuta" e la bolla si stampa per l\'archivio.')) return;
+    const adesso = new Date().toISOString();
+    try {
+        if (ids.length) {
+            const { error } = await supabaseClient.from('macchine_pezzi').update({ bolla_id: id, updated_at: adesso, updated_by: macUtente() }).in('id', ids);
+            if (error) throw error;
+        }
+        const { error } = await supabaseClient.from('macchine_bolle').update({ stato: 'CONTROLLATA', controllata_at: adesso, controllata_by: bolChiSono(), updated_at: adesso, updated_by: macUtente() }).eq('id', id);
+        if (error) throw error;
+        const ddt = 'DDT ' + b.numero + (b.data ? ' DEL ' + bolDataIt(b.data) : '');
+        await macRegistra(ids.map(pid => {
+            const p = macPezzi.find(x => x.id === pid);
+            return { pezzo_id: pid, articolo_id: p.articolo_id, tipo: 'MODIFICA', stato_prima: p.stato, stato_dopo: p.stato, cliente: p.cliente, matricola: null, netto: null,
+                dettaglio: 'BOLLA RICEVUTA (CONTROLLATA DA ' + bolChiSono().toUpperCase() + ') - ' + ddt };
+        }));
+    } catch (error) {
+        showCustomAlert('Non salvato:<br>' + bolEsc(error.message || error), 'Errore', '&#10060;');
+        return;
+    }
+    await macRicarica();
+    await bolCarica();
+    bolRender();
+    bolContaScrivania();
+    bolDettaglio(id);
+    bolStampa(id);
+}
+
+// ---------- stampa (iframe nascosto: funziona anche dopo le attese, niente popup bloccati) ----------
+async function bolStampa(id) {
+    const b = bolElenco.find(x => x.id === id);
+    if (!b) return;
+    let url = null;
+    try { url = await bolLinkFoto(b); } catch (e) { url = null; }
+    const immagine = url && !/\.pdf$/i.test(b.foto_path || '');
+    const righe = (bolRighe[id] || []).map(r => {
+        const a = macArticolo(r.articolo_id);
+        const pezzi = (r.pezzi || []).map(pid => macPezzi.find(x => x.id === pid)).filter(Boolean);
+        const lib = r.qta - pezzi.length;
+        const per = pezzi.map(p => (p.cliente || 'Senza cliente') + (p.matricola ? ' (matr. ' + p.matricola + ')' : '')).concat(lib > 0 ? [lib + ' disponibil' + (lib === 1 ? 'e' : 'i')] : []);
+        return '<tr><td>' + r.qta + '</td><td>' + bolEsc(a ? macNome(a) : '?') + '</td><td>' + per.map(bolEsc).join('<br>') + '</td></tr>';
+    }).join('');
+    const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + bolEsc(bolTitolo(b)) + '</title><style>' +
+        'body{font-family:Arial,sans-serif;font-size:12px;margin:14mm;color:#111}h1{font-size:18px;margin:0 0 4px}' +
+        '.timbro{display:inline-block;border:3px solid #2e7d32;color:#2e7d32;font-weight:700;padding:6px 12px;margin:8px 0;transform:rotate(-2deg);font-size:14px}' +
+        'table{width:100%;border-collapse:collapse;margin-top:10px}td,th{border:1px solid #999;padding:5px;text-align:left;vertical-align:top}th{background:#eee}' +
+        'img{max-width:100%;margin-top:14px;page-break-before:always}</style></head><body>' +
+        '<h1>Bolla ' + bolEsc(bolTitolo(b)) + '</h1>' +
+        '<div>Registrata da ' + bolEsc(macChi(b.created_by)) + ' il ' + bolDataOra(b.created_at) + '</div>' +
+        '<div class="timbro">PROCESSATA CON AGRIDESK' + (b.controllata_by ? ' &middot; CONTROLLATA DA ' + bolEsc(String(b.controllata_by).toUpperCase()) + ' IL ' + bolDataOra(b.controllata_at) : '') + '</div>' +
+        (b.note ? '<div>Note: ' + bolEsc(b.note) + '</div>' : '') +
+        '<table><thead><tr><th>Q.t&agrave;</th><th>Modello</th><th>Per chi</th></tr></thead><tbody>' + righe + '</tbody></table>' +
+        (immagine ? '<img src="' + url + '">' : '') + '</body></html>';
+    let fr = document.getElementById('bol-stampa-frame');
+    if (fr) fr.remove();
+    fr = document.createElement('iframe');
+    fr.id = 'bol-stampa-frame';
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    document.body.appendChild(fr);
+    const doc = fr.contentWindow.document;
+    doc.open(); doc.write(html); doc.close();
+    const vai = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { console.warn('Stampa:', e); } };
+    const img = doc.querySelector('img');
+    if (img && !img.complete) { img.onload = vai; img.onerror = vai; } else setTimeout(vai, 300);
+}
+
+// ---------- carico ----------
+function bolCaricoApri(id) {
+    const b = bolElenco.find(x => x.id === id);
+    if (!b) return;
+    const righe = bolRighe[id] || [];
+    const corpo = '<p class="mac-aiuto">Leggi o scrivi le <strong>matricole</strong> (si possono lasciare vuote e aggiungere dopo dalla scheda della macchina). Il netto di ogni macchina ordinata &egrave; quello dell&#39;ordine al fornitore; il netto qui sotto vale per quelle senza prezzo d&#39;ordine e per le disponibili.</p>' +
+        righe.map((r, ri) => {
+            const a = macArticolo(r.articolo_id);
+            const pezzi = (r.pezzi || []).map(pid => macPezzi.find(x => x.id === pid)).filter(p => p && (p.stato === 'ORDINATA' || p.stato === 'DA_ORDINARE'));
+            const posti = pezzi.map(p => p.cliente || 'Senza cliente').concat(Array(Math.max(0, r.qta - pezzi.length)).fill('Disponibile'));
+            return '<div class="card bol-riga"><div class="bol-riga-testa"><div><strong>' + r.qta + ' &times;</strong> ' + (a ? macNomeHtml(a) : '?') + '</div>' +
+                '<label class="bol-netto">Netto <input type="text" inputmode="decimal" data-bol-netto="' + ri + '" value="' + bolEsc(listinoNumeroPerForm(a ? macNettoProposto(a) : null)) + '"></label></div>' +
+                posti.map((nome, k) => '<div class="bol-matr"><span>' + bolEsc(nome) + '</span><input type="text" placeholder="Matricola" autocomplete="off" data-bol-matr="' + ri + ':' + k + '"></div>').join('') + '</div>';
+        }).join('');
+    const m = bolModal('bol-car-modal', 'Carica la merce &middot; ' + bolEsc(bolTitolo(b)), corpo,
+        '<button type="button" class="btn-secondary" data-bol-x="1">Annulla</button><button type="button" class="btn-primary" id="bol-car-ok">&#128230; Carica</button>');
+    m.querySelector('[data-bol-x]').addEventListener('click', () => m.remove());
+    m.querySelector('#bol-car-ok').addEventListener('click', () => bolCaricoEsegui(id));
+    // Invio del lettore: passa alla matricola successiva
+    m.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || !e.target.matches('[data-bol-matr]')) return;
+        e.preventDefault();
+        const tutti = Array.from(m.querySelectorAll('[data-bol-matr]'));
+        const i = tutti.indexOf(e.target);
+        if (tutti[i + 1]) tutti[i + 1].focus();
+    });
+    const primo = m.querySelector('[data-bol-matr]');
+    if (primo) setTimeout(() => primo.focus(), 50);
+}
+
+async function bolCaricoEsegui(id) {
+    const b = bolElenco.find(x => x.id === id);
+    const m = document.getElementById('bol-car-modal');
+    if (!b || !m) return;
+    const righe = bolRighe[id] || [];
+    const matr = {};
+    m.querySelectorAll('[data-bol-matr]').forEach(inp => {
+        const [ri, k] = inp.dataset.bolMatr.split(':').map(Number);
+        (matr[ri] = matr[ri] || [])[k] = String(inp.value || '').trim().toUpperCase();
+    });
+    // matricole doppie (nella bolla o gia' nel quaderno)
+    const tutte = [];
+    Object.keys(matr).forEach(k => matr[k].forEach(x => { if (x) tutte.push(x); }));
+    const doppie = tutte.filter((x, i) => tutte.indexOf(x) !== i || macPezzi.some(p => p.matricola && String(p.matricola).toUpperCase() === x));
+    if (doppie.length) { showCustomAlert('Matricola gi&agrave; usata: <strong>' + bolEsc(doppie[0]) + '</strong>', 'Matricola doppia', '&#9888;&#65039;'); return; }
+    const btn = document.getElementById('bol-car-ok');
+    btn.disabled = true;
+    const ddt = { numero: b.numero, data: b.data || null };
+    macArriviInizia();
+    try {
+        for (let ri = 0; ri < righe.length; ri++) {
+            const r = righe[ri];
+            const a = macArticolo(r.articolo_id);
+            if (!a) continue;
+            const scelti = (r.pezzi || []).map(pid => macPezzi.find(x => x.id === pid)).filter(p => p && (p.stato === 'ORDINATA' || p.stato === 'DA_ORDINARE'));
+            const nettoEl = m.querySelector('[data-bol-netto="' + ri + '"]');
+            const netto = nettoEl ? listinoParseNumero(nettoEl.value) : macNettoProposto(a);
+            await macCaricaPezzi({ art: a, n: r.qta, netto: netto, matricole: (matr[ri] || []).map(x => x || null), assegna: true, scelti: scelti,
+                nettoOrdine: true, ddt: ddt, dettaglio: 'BOLLA ' + b.numero });
+        }
+        const adesso = new Date().toISOString();
+        const { error } = await supabaseClient.from('macchine_bolle').update({ stato: 'CARICATA', caricata_at: adesso, caricata_by: macUtente(), updated_at: adesso, updated_by: macUtente() }).eq('id', id);
+        if (error) throw error;
+    } catch (error) {
+        btn.disabled = false;
+        await macRicarica();
+        await showCustomAlert('Errore durante il carico:<br>' + bolEsc(error.message || error) + '<br><br>Controlla nel quaderno cosa &egrave; stato salvato prima di riprovare.', 'Errore', '&#10060;');
+        macArriviMostra();
+        return;
+    }
+    bolChiudi('bol-car-modal');
+    await macRicarica();
+    await bolCarica();
+    bolRender();
+    bolContaScrivania();
+    bolDettaglio(id);   // mostra "arrivato tutto / ne restano N" per ogni ordine al fornitore
+    macArriviMostra();
+}
+
+// ---------- annulla ----------
+async function bolAnnulla(id) {
+    const b = bolElenco.find(x => x.id === id);
+    if (!b) return;
+    if (!window.confirm('Annullare la bolla ' + bolTitolo(b) + '?\n\nLe macchine tornano semplicemente "in arrivo" (senza angolino bolla ricevuta). Gli ordini al fornitore non si toccano.')) return;
+    const adesso = new Date().toISOString();
+    try {
+        const p = await supabaseClient.from('macchine_pezzi').update({ bolla_id: null, updated_at: adesso, updated_by: macUtente() })
+            .eq('bolla_id', id).in('stato', ['ORDINATA', 'DA_ORDINARE']);
+        if (p.error) throw p.error;
+        const { error } = await supabaseClient.from('macchine_bolle').update({ stato: 'ANNULLATA', annullata_at: adesso, annullata_by: macUtente(), updated_at: adesso, updated_by: macUtente() }).eq('id', id);
+        if (error) throw error;
+    } catch (error) {
+        showCustomAlert('Non annullata:<br>' + bolEsc(error.message || error), 'Errore', '&#10060;');
+        return;
+    }
+    bolChiudi('bol-det-modal');
+    await macRicarica();
+    await bolCarica();
+    bolRender();
+    bolContaScrivania();
+}
+
+// ---------- Scrivania ----------
+async function bolContaScrivania() {
+    try {
+        if (typeof currentUserRole === 'undefined' || currentUserRole === 'magazziniere') return;
+        const { data, error } = await supabaseClient.from('macchine_bolle').select('id, fornitore, numero, data, created_by, created_at')
+            .eq('stato', 'DA_CONTROLLARE').order('created_at', { ascending: true }).limit(50);
+        window.bolleScrivania = error ? null : (data || []);
+    } catch (e) { window.bolleScrivania = null; }
+    if (typeof window.agdScrivaniaAggiorna === 'function') window.agdScrivaniaAggiorna();
+}
+
+function bolApriDaScrivania(id) {
+    window.bolDaAprire = id;
+    macSessione('macchineTab', 'bolle');
+    if (typeof openSection === 'function') openSection('inventario-macchine');
+    if (typeof macCaricato !== 'undefined' && macCaricato && typeof macSwitchTab === 'function') macSwitchTab('bolle');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const nuova = document.getElementById('bol-nuova');
+    if (!nuova) return;
+    nuova.addEventListener('click', bolNuova);
+    document.getElementById('bol-aggiorna').addEventListener('click', bolApri);
+    document.getElementById('bol-search').addEventListener('input', () => { clearTimeout(window.bolT); window.bolT = setTimeout(bolRender, 200); });
+    document.getElementById('bol-filtri').addEventListener('click', e => {
+        const f = e.target.closest('[data-bol-filtro]');
+        if (f) { bolFiltro = f.dataset.bolFiltro; bolRender(); }
+    });
+    document.getElementById('bol-lista').addEventListener('click', e => {
+        const c = e.target.closest('[data-bol]');
+        if (c) bolDettaglio(Number(c.dataset.bol));
+    });
+});
+
+window.bolContaScrivania = bolContaScrivania;
+window.bolApriDaScrivania = bolApriDaScrivania;

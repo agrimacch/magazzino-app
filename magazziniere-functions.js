@@ -572,6 +572,8 @@ async function magContaAvvisi() {
     } catch (e) {
         window.magAvvisiConteggio = null;
     }
+    // v9.5.0: bolle da controllare (macchine-bolle.js)
+    if (typeof window.bolContaScrivania === 'function') { await window.bolContaScrivania(); return; }
     if (typeof window.agdScrivaniaAggiorna === 'function') window.agdScrivaniaAggiorna();
 }
 

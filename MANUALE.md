@@ -1247,3 +1247,18 @@ ordine al fornitore a cui &egrave; attaccata oggi (con la consegna), netto e sta
   grigi (senza bolla), blu (sistemazioni fatte a mano).
 - Filtri: periodo, chi ha caricato, ricerca, "solo le righe da controllare". Pulsante **Scarica Excel**.
 - I carichi tolti con la Correzione inventario compaiono barrati (solo per l'admin, dal registro Correzioni).
+
+## Bolle delle macchine - Fase 2 (v9.5.0, dic 2026)
+
+Inventario Macchine, scheda **Bolle**. Database: eseguire una volta `supabase/bolle-setup.sql`.
+1. **Registra una bolla**: fornitore, numero DDT (obbligatorio), data, foto o PDF, note. Si aggiungono i modelli con la quantit&agrave;:
+   per ogni modello compaiono le macchine in attesa raggruppate per ordine al fornitore, con la spunta sulla **proposta** di AGRIDESK
+   (prima i clienti che aspettano da pi&ugrave; tempo, poi le ordinate senza cliente). Decide chi registra; quelle non scelte entrano come disponibili.
+   Una macchina gi&agrave; in un'altra bolla aperta non si pu&ograve; scegliere. **Doppioni**: stesso fornitore + numero non si registra due volte.
+   Stato: **Da controllare** (compare nella Scrivania di tutti, pulsante "Controlla").
+2. **Confermo: controllata**: nel quaderno le macchine scelte prendono l'**angolino "bolla ricevuta"** (verde anche in basso a sinistra),
+   resta scritto "Controllata da [nome] il ...", si apre la **stampa** per l'archivio (timbro "PROCESSATA CON AGRIDESK" e foto). Stato: **Controllata, da caricare**.
+3. **Carica la merce**: si leggono le matricole (Invio passa alla successiva), il netto delle ordinate &egrave; quello dell'ordine al fornitore.
+   Le macchine entrano in casa con la bolla; il dettaglio dice per ogni ordine al fornitore **"arrivato tutto"** o **"ne restano N in arrivo"**. Stato: **Caricata**.
+- **Modifica** solo finch&eacute; &egrave; da controllare. **Annulla bolla**: le macchine tornano solo "in arrivo", gli ordini al fornitore non si toccano.
+- Il carico normale (Carico, a raffica) funziona come prima.

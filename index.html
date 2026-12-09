@@ -1007,6 +1007,7 @@
                 <button class="tab-btn" data-mac-tab="excel"><span class="agd-i" data-emoji="&#128193;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span> Carico Excel</button>
                 <button class="tab-btn" data-mac-tab="set"><span class="agd-i" data-emoji="&#129513;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span> Set</button>
                 <button class="tab-btn" data-mac-tab="movimenti"><span class="agd-i" data-emoji="&#128337;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span> Movimenti</button>
+                <button class="tab-btn" data-mac-tab="bolle"><span class="agd-i" data-emoji="&#128203;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg></span> Bolle</button>
                 <button class="tab-btn" data-mac-tab="carichi"><span class="agd-i" data-emoji="&#128666;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg></span> Carichi</button>
                 <button class="tab-btn" data-mac-tab="report"><span class="agd-i" data-emoji="&#128202;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span> Report</button>
                 <button class="tab-btn" data-mac-tab="valore"><span class="agd-i" data-emoji="&#128176;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></span> Valore</button>
@@ -1298,6 +1299,31 @@
                 </div>
             </div>
 
+            <!-- TAB: BOLLE (v9.5.0, macchine-bolle.js) -->
+            <div id="tab-mac-bolle" class="tab-content">
+                <div class="container">
+                    <div class="card rep-filtri-card">
+                        <div class="bol-barra">
+                            <h2>Bolle delle macchine</h2>
+                            <button type="button" id="bol-nuova" class="btn-primary">&#10133; Registra una bolla</button>
+                        </div>
+                        <p class="mac-aiuto">1. Registri la bolla e scegli per chi sono le macchine &middot; 2. Chi la controlla preme <strong>Confermo: controllata</strong> (angolino "bolla ricevuta" nel quaderno e stampa) &middot; 3. <strong>Carica la merce</strong> con le matricole.</p>
+                        <div id="bol-filtri" class="bol-filtri">
+                            <button type="button" class="btn-back mac-btn-piccolo" data-bol-filtro="DA_FARE">Da fare</button>
+                            <button type="button" class="btn-back mac-btn-piccolo" data-bol-filtro="DA_CONTROLLARE">Da controllare</button>
+                            <button type="button" class="btn-back mac-btn-piccolo" data-bol-filtro="CONTROLLATA">Da caricare</button>
+                            <button type="button" class="btn-back mac-btn-piccolo" data-bol-filtro="CARICATA">Caricate</button>
+                            <button type="button" class="btn-back mac-btn-piccolo" data-bol-filtro="ANNULLATA">Annullate</button>
+                            <button type="button" class="btn-back mac-btn-piccolo" data-bol-filtro="TUTTE">Tutte</button>
+                            <span id="bol-conta" class="mac-count"></span>
+                            <button type="button" id="bol-aggiorna" class="btn-back mac-btn-piccolo">&#128260; Aggiorna</button>
+                        </div>
+                        <input type="text" id="bol-search" placeholder="&#128269; Cerca numero, fornitore, modello...">
+                    </div>
+                    <div id="bol-lista"></div>
+                </div>
+            </div>
+
             <!-- TAB: REPORT CARICHI (v9.4.0, macchine-carichi.js) -->
             <div id="tab-mac-carichi" class="tab-content">
                 <div class="container">
@@ -1323,7 +1349,7 @@
                         </div>
                         <input type="text" id="car-search" placeholder="&#128269; Cerca modello, matricola, bolla, cliente, collaboratore...">
                         <div class="rep-azioni">
-                            <label class="mac-check"><input type="checkbox" id="car-solo-avvisi"> Solo le righe da controllare</label>
+                            <label class="mac-check"><input type="checkbox" id="car-solo-avvisi" checked> Solo le righe da controllare</label>
                             <div class="rep-pulsanti">
                                 <button type="button" id="car-aggiorna" class="btn-back mac-btn-piccolo">&#128260; Aggiorna</button>
                                 <button type="button" id="car-excel" class="btn-back mac-btn-piccolo">&#128229; Scarica Excel</button>
@@ -4960,6 +4986,7 @@
     <script src="macchine-esposizione.js?v=9.3.0"></script>
     <script src="macchine-report.js?v=9.3.0"></script>
     <script src="macchine-carichi.js?v=9.3.0"></script>
+    <script src="macchine-bolle.js?v=9.3.0"></script>
     <script src="macchine-raffica.js?v=9.3.0"></script>
     <script src="listini-fornitori-functions.js?v=9.3.0"></script>
     <script src="anagrafiche-functions.js?v=9.3.0"></script>

@@ -72,6 +72,18 @@
     function voci() {
         const lista = [];
 
+        // 00) v9.5.0: bolle delle macchine da controllare (macchine-bolle.js, bolContaScrivania): nella Scrivania di tutti
+        (window.bolleScrivania || []).forEach(function (b) {
+            const d = b.data ? String(b.data).slice(8, 10) + '/' + String(b.data).slice(5, 7) : '';
+            lista.push({
+                ico: 'doc', tono: 'giallo',
+                titolo: 'Bolla da controllare: ' + (b.fornitore ? b.fornitore + ' ' : '') + 'DDT ' + b.numero + (d ? ' del ' + d : ''),
+                dettaglio: 'Registrata da ' + (typeof macChi === 'function' ? macChi(b.created_by) : (b.created_by || '')),
+                bottone: 'Controlla',
+                azione: function () { if (typeof bolApriDaScrivania === 'function') bolApriDaScrivania(b.id); }
+            });
+        });
+
         // 0) v9.6.0: macchine dall'app magazziniere (magazziniere-functions.js, magContaAvvisi)
         //    problemi segnalati, macchine PRONTE da avvisare (una voce per ordine), clienti da richiamare
         const mg = window.magAvvisiConteggio;
