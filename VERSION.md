@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.3.5 - 2026-12-09 (PRODUZIONE)
+ok bolla pt2
+
 ## v9.3.0 - 2026-12-07 (PRODUZIONE)
 app per magazziniere implementata
 
