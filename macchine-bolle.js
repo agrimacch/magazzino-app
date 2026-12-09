@@ -652,6 +652,11 @@ async function bolSalva() {
     const f = bolForm;
     if (!f.numero) { showCustomAlert('Scrivi il numero della bolla.', 'Manca il numero', '&#9888;&#65039;'); return; }
     if (!f.righe.length) { showCustomAlert('Aggiungi almeno un modello.', 'Bolla vuota', '&#9888;&#65039;'); return; }
+    // modelli con macchine ordinate in attesa ma nessuna scelta: chiedo conferma (entrerebbero come disponibili)
+    const senzaScelta = f.righe.filter(r => r.pezzi.length < r.qta && bolCandidati(r.art.id).some(p => p.stato === 'ORDINATA'));
+    if (senzaScelta.length && !window.confirm('Per questi modelli ci sono macchine ordinate in attesa ma non ne hai scelte tutte:\n\n' +
+        senzaScelta.map(r => '- ' + macNome(r.art) + ': scelte ' + r.pezzi.length + ' di ' + r.qta).join('\n') +
+        '\n\nQuelle non scelte entreranno come DISPONIBILI (non da un ordine). Salvo lo stesso?')) return;
     const btn = document.getElementById('bol-f-salva');
     btn.disabled = true;
     try {
