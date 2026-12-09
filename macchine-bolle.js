@@ -368,10 +368,12 @@ function bolApplicaLettura(l) {
         const gia = [];
         bolForm.righe.forEach(x => gia.push.apply(gia, x.pezzi));
         const liberi = bolCandidati(a.id).filter(p => p.stato === 'ORDINATA' && !occ[p.id] && gia.indexOf(p.id) === -1);
-        // prima gli ordini preferiti (nell'ordine di preferenza), a parita' l'ordine solito (clienti che aspettano da piu' tempo)
-        const pos = p => { const i = prefer.indexOf(p.ordine_fornitore_id); return i === -1 ? 9999 : i; };
-        liberi.sort((x, y) => pos(x) - pos(y));
-        liberi.slice(0, riga.qta - riga.pezzi.length).forEach(p => { riga.pezzi.push(p.id); riga.proposti.push(p.id); });
+        // SOLO le macchine degli ordini indicati dal riferimento o di quello che contiene la merce della bolla.
+        // Nessuna regola "a caso": se non c'e' un ordine chiaro, niente spunte e sceglie chi registra.
+        const pos = p => prefer.indexOf(p.ordine_fornitore_id);
+        liberi.filter(p => pos(p) !== -1).sort((x, y) => pos(x) - pos(y))
+            .slice(0, riga.qta - riga.pezzi.length).forEach(p => { riga.pezzi.push(p.id); riga.proposti.push(p.id); });
+        if (!riga.pezzi.length && bolCandidati(a.id).some(p => p.stato === 'ORDINATA')) riga.scegliTu = true;
         aggiunte++;
     });
     bolOfTendina();
@@ -526,13 +528,12 @@ function bolPrendiOrdine(ofId, senzaRender) {
 }
 
 // Rifa' la proposta di una riga (quando cambia la quantita' o si aggiunge)
+// v9.6.0: aggiungendo un modello a mano NON si spunta niente da soli (nessuna regola automatica):
+// scegli tu le macchine, o prendi le righe da un ordine. Se la quantita' scende, si tolgono le spunte in piu'.
 function bolRiproponi(r) {
-    const occ = bolPezziOccupati(bolForm.id);
-    const altreRighe = [];
-    bolForm.righe.forEach(x => { if (x !== r) altreRighe.push.apply(altreRighe, x.pezzi); });
-    const prop = bolProposta(r.art.id, r.qta, occ, altreRighe);
-    r.pezzi = prop.slice();
-    r.proposti = prop.slice();
+    if (r.pezzi.length > r.qta) r.pezzi = r.pezzi.slice(0, r.qta);
+    r.proposti = r.proposti.filter(id => r.pezzi.indexOf(id) !== -1);
+    r.scegliTu = !r.pezzi.length && bolCandidati(r.art.id).some(p => p.stato === 'ORDINATA');
 }
 
 function bolRenderRighe() {
@@ -549,7 +550,8 @@ function bolRenderRighe() {
                 '<button type="button" class="btn-danger mac-btn-piccolo" data-bol-togli="' + i + '">Togli</button></div></div>' +
             '<p class="mac-aiuto">Per chi sono? Scelte <strong>' + k + ' di ' + r.qta + '</strong>' + (lib > 0 ? ' &middot; ' + lib + ' entr' + (lib === 1 ? 'a' : 'ano') + ' come disponibil' + (lib === 1 ? 'e' : 'i') : '') +
                 (r.daOrdine ? '. <strong>Togli la spunta alle macchine che NON sono arrivate</strong> (la quantit&agrave; si aggiorna da sola).</p>'
-                    : '. AGRIDESK ha messo la spunta su una <strong>proposta</strong>: controllala.</p>') +
+                    : (k ? '. Le spunte con <strong>proposta</strong> vengono dal riferimento o dall&#39;ordine della bolla: controllale.</p>'
+                        : '. <strong class="car-rosso-t">Scegli tu da quale ordine arrivano</strong> (spunta le macchine o &quot;Spunta tutto questo ordine&quot;), altrimenti entrano come disponibili.</p>')) +
             bolCandidatiHtml(i, r, occ) + '</div>';
     }).join('');
 }
