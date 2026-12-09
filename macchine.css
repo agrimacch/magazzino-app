@@ -2880,9 +2880,9 @@
 
 /* ========== v9.5.0: BOLLE (macchine-bolle.js) ========== */
 /* quaderno: bolla ricevuta = angolino verde anche in basso a sinistra (lato opposto) */
-.mac-quadro.mac-q-bolla { background: linear-gradient(to top right, var(--mac-verde-scuro) 0, var(--mac-verde-scuro) 34%, transparent 34%),
+.mac-quadro.mac-q-bolla, .mac-quadro.st-ordinata.mac-q-bolla, .mac-slot .mac-quadro.st-ordinata.mac-q-bolla { background: linear-gradient(to top right, var(--mac-verde-scuro) 0, var(--mac-verde-scuro) 34%, transparent 34%),
                                       linear-gradient(to bottom left, var(--mac-verde-scuro) 0, var(--mac-verde-scuro) 34%, white 34%); }
-.mac-quadro.st-daordinare.mac-q-bolla { background: linear-gradient(to top right, var(--mac-verde-scuro) 0, var(--mac-verde-scuro) 34%, white 34%); }
+.mac-quadro.st-daordinare.mac-q-bolla, .mac-slot .mac-quadro.st-daordinare.mac-q-bolla { background: linear-gradient(to top right, var(--mac-verde-scuro) 0, var(--mac-verde-scuro) 34%, white 34%); }
 .bol-modal { z-index: 10025; }
 .bol-modal-content { max-width: 900px; width: 96%; max-height: 92vh; display: flex; flex-direction: column; }
 .bol-corpo { padding: 12px 16px; overflow-y: auto; flex: 1; }
