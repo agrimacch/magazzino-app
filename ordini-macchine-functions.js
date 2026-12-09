@@ -555,13 +555,16 @@ function omHtmlOf(lista) {
         const libere = attesa.filter(p => !p.cliente).length;
         const tutto = arrivate.length === g.pezzi.length;
         // dic 2026: il quadratino con il buco bianco per lo sconto merce e' stato tolto (resta la scritta e il testo al passaggio del mouse)
+        // v9.5.0: bolla ricevuta e controllata (macchine-bolle.js) = angolino anche in basso a sinistra
+        const conBolla = attesa.filter(p => p.bolla_id).length;
         const quadro = tutto ? '<span class="mac-quadro om-quadro-ok">&#10003;</span>'
-            : '<span class="mac-quadro st-ordinata"></span>';
+            : '<span class="mac-quadro st-ordinata' + (conBolla ? ' mac-q-bolla' : '') + '"></span>';
         html += '<button type="button" class="om-riga om-riga-of" data-om-riga="' + o.id + '|' + (a ? a.id : 0) + '">' +
             '<span class="om-riga-check">' + quadro + '</span>' +
             '<span class="om-riga-testo"><strong class="om-qta">' + g.pezzi.length + '</strong> ' +
                 omDescrizioneHtml(a) +
                 (arrivate.length && !tutto ? ' <span class="om-arrivate">(arrivat' + (arrivate.length === 1 ? 'a 1' : 'e ' + arrivate.length) + ' su ' + g.pezzi.length + ')</span>' : '') +
+                (conBolla ? ' <span class="om-bolla-ric">bolla ricevuta' + (conBolla < attesa.length ? ' (' + conBolla + ' su ' + attesa.length + ')' : '') + ', da caricare</span>' : '') +
                 (g.pezzi.some(p => p.sconto_merce) ? ' <span class="om-tag-sconto">' + (g.pezzi.filter(p => p.sconto_merce).length === g.pezzi.length ? 'sconto merce' : 'di cui ' + g.pezzi.filter(p => p.sconto_merce).length + ' in sconto merce') + '</span>' : '') +
                 omPrezzoRigaHtml(g.pezzi) +
                 ((conCliente.length || libere) ? '<span class="om-clienti">' + omClienteTesto(conCliente) +
@@ -1326,9 +1329,9 @@ function omApriRiga(ofId, articoloId) {
         const num = omOrdineCliente(p);
         return '<label class="om-riga-pezzo' + (inAttesa ? '' : ' om-riga-pezzo-arrivato') + '">' +
             (inAttesa ? '<input type="checkbox" data-om-pezzo="' + p.id + '">' : '<span class="om-spazio"></span>') +
-            '<span class="mac-quadro mac-quadro-mini ' + st.classe + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
+            '<span class="mac-quadro mac-quadro-mini ' + st.classe + (inAttesa && p.bolla_id ? ' mac-q-bolla' : '') + '">' + (p.stato === 'CONSEGNATA' ? '&#10005;' : '') + '</span>' +
             '<span>' + (p.cliente ? '<strong>' + macEsc(p.cliente) + '</strong>' + (num ? ' <small>ord. ' + num + '</small>' : '') : '<em>in arrivo libera</em>') +
-                ' &middot; ' + macEsc(st.etichetta) + (p.matricola ? ' <small>matr. ' + macEsc(p.matricola) + '</small>' : '') + '</span>' +
+                ' &middot; ' + macEsc(st.etichetta) + (inAttesa && p.bolla_id ? ' &middot; <strong>bolla ricevuta</strong>' : '') + (p.matricola ? ' <small>matr. ' + macEsc(p.matricola) + '</small>' : '') + '</span>' +
         '</label>';
     }).join('') || '<p class="mac-aiuto">Nessuna macchina.</p>';
     document.getElementById('om-riga-piu').value = '1';

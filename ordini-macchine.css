@@ -775,3 +775,4 @@
     .om-prezzi-riga { grid-template-columns: 1fr 1fr; }
     .om-prezzi-nome { grid-column: 1 / -1; }
 }
+.om-bolla-ric { display: inline-block; font-size: 12px; font-weight: 700; color: #1e6b34; background: #e6f4ea; border: 1px solid #9fd3ad; border-radius: 10px; padding: 1px 8px; margin-left: 4px; }
