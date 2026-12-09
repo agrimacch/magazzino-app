@@ -32,6 +32,13 @@ let magTimer = null;
 let magScanner = null;         // Html5Qrcode della fotocamera
 let magScanPer = null;         // 'MATRICOLA' (scheda aperta) | 'CERCA'
 let magOccupato = false;
+// v9.6.0 (bolle): "Da caricare" = bolle controllate dall'ufficio (supabase/magazziniere-bolle.sql)
+let magVista = 'macchine';     // 'macchine' | 'bolle'
+let magBolle = [];             // righe di mag_bolle_da_caricare()
+let magBolleOk = false;        // false se lo script non e' ancora stato eseguito
+let magBollaSel = null;        // bolla aperta
+let magBollaVal = {};          // valori scritti: 'bolla:riga:k' -> { m: matricola, c: true/false (c'e') }
+let magScanCampo = null;       // campo matricola della bolla da riempire con la fotocamera
 
 function magPuoVedere() {
     return typeof currentUserRole !== 'undefined' && MAG_RUOLI.indexOf(currentUserRole) !== -1;
@@ -139,6 +146,10 @@ async function magCarica() {
     magNonPronto = false;
     magDati = Array.isArray(data) ? data : [];
     magCaricato = true;
+    const b = await supabaseClient.rpc('mag_bolle_da_caricare');
+    magBolleOk = !b.error;
+    magBolle = !b.error && Array.isArray(b.data) ? b.data : [];
+    if (magBollaSel && !magBolle.some(x => x.id === magBollaSel)) magBollaSel = null;
     return true;
 }
 
@@ -212,13 +223,18 @@ function magDisegna() {
     const mesi = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
     const sel = magDati.find(x => x.id === magSelId) || null;
 
+    const schede = magBolleOk ? '<div class="mag-viste" role="tablist">' +
+            '<button type="button" role="tab" class="mag-vista' + (magVista === 'macchine' ? ' mag-vista-on' : '') + '" data-mag-vista="macchine">Macchine</button>' +
+            '<button type="button" role="tab" class="mag-vista' + (magVista === 'bolle' ? ' mag-vista-on' : '') + '" data-mag-vista="bolle">Da caricare' +
+                (magBolle.length ? ' <span class="mag-conta mag-conta-on">' + magBolle.length + '</span>' : '') + '</button></div>' : '';
+    if (magVista === 'bolle' && magBolleOk) { box.innerHTML = magTestaHtml(oggi, giorni, mesi, tot, schede) + magBolleHtml(); return; }
     box.innerHTML =
         '<div class="mag-testa">' +
             '<div class="mag-testa-titolo">' +
                 '<h2>Magazzino</h2>' +
                 '<p>' + giorni[oggi.getDay()].charAt(0).toUpperCase() + giorni[oggi.getDay()].slice(1) + ' ' + oggi.getDate() + ' ' + mesi[oggi.getMonth()] +
                     ' &middot; ' + tot.preparare.length + ' da preparare &middot; ' + tot.pronte.length + ' pronte</p>' +
-            '</div>' +
+            '</div>' + schede +
             '<button type="button" class="mag-btn mag-btn-scan" data-mag-azione="scan-cerca">' +
                 '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>' +
                 ' Scansiona</button>' +
@@ -325,6 +341,108 @@ function magSchedaHtml(x) {
     return h;
 }
 
+// ---------- v9.6.0: DA CARICARE (bolle controllate) ----------
+function magTestaHtml(oggi, giorni, mesi, tot, schede) {
+    return '<div class="mag-testa"><div class="mag-testa-titolo"><h2>Magazzino</h2>' +
+        '<p>' + giorni[oggi.getDay()].charAt(0).toUpperCase() + giorni[oggi.getDay()].slice(1) + ' ' + oggi.getDate() + ' ' + mesi[oggi.getMonth()] +
+        ' &middot; ' + magBolle.length + ' bolle da caricare</p></div>' + schede +
+        '<button type="button" class="mag-btn mag-btn-icona" data-mag-azione="ricarica" aria-label="Aggiorna" title="Aggiorna">' +
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg></button></div>';
+}
+
+function magBollaTitolo(b) {
+    return (b.fornitore ? b.fornitore + ' - ' : '') + 'Bolla ' + b.numero + (b.data ? ' del ' + magData(b.data) : '');
+}
+function magRigaNome(r) {
+    return [r.marchio, r.attrezzo, r.modello].filter(Boolean).join(' ') || 'Macchina';
+}
+function magBollaN(b) { return (b.righe || []).reduce((s, r) => s + Number(r.qta || 0), 0); }
+
+// Posti da caricare di una riga: le macchine scelte dall'ufficio + quelle in piu' (disponibili)
+function magPostiRiga(r) {
+    const posti = (r.macchine || []).map(m => ({ pezzo_id: m.pezzo_id, nome: m.cliente ? m.cliente : 'Senza cliente (magazzino)', cliente: !!m.cliente,
+        ordine: m.ordine_numero ? m.ordine_numero + '/' + m.ordine_anno : '' }));
+    for (let i = posti.length; i < Number(r.qta || 0); i++) posti.push({ pezzo_id: null, nome: 'In pi&ugrave;: disponibile', cliente: false, ordine: '' });
+    return posti;
+}
+
+function magBolleHtml() {
+    const sel = magBolle.find(b => b.id === magBollaSel) || null;
+    const elenco = magBolle.length ? magBolle.map(b =>
+        '<button type="button" class="mag-voce' + (b.id === magBollaSel ? ' mag-voce-sel' : '') + '" data-mag-bolla="' + b.id + '">' +
+            '<span class="mag-voce-nome">' + magEsc(magBollaTitolo(b)) + '</span>' +
+            '<span class="mag-voce-per">' + magBollaN(b) + ' macchine &middot; controllata da ' + magEsc(b.controllata_by || '') + '</span>' +
+            '<span class="mag-voce-tag">' + (b.righe || []).slice(0, 3).map(r => '<span class="mag-tag mag-tag-grigio">' + r.qta + ' &times; ' + magEsc(r.modello || '') + '</span>').join('') + '</span>' +
+        '</button>').join('') : '<p class="mag-gruppo-vuoto">Nessuna bolla da caricare.</p>';
+    return '<div class="mag-corpo' + (sel ? ' mag-con-scheda' : '') + '">' +
+        '<nav class="mag-elenco" aria-label="Bolle da caricare"><section class="mag-gruppo mag-g-preparare">' +
+            '<h3 class="mag-gruppo-titolo">Bolle controllate dall&#39;ufficio <span class="mag-conta">' + magBolle.length + '</span></h3>' + elenco + '</section></nav>' +
+        '<main class="mag-scheda" id="mag-scheda">' + (sel ? magBollaSchedaHtml(sel) : '<div class="mag-scheda-vuota">Tocca una bolla per caricarla.</div>') + '</main></div>';
+}
+
+function magBollaSchedaHtml(b) {
+    let h = '<div class="mag-scheda-testa"><button type="button" class="mag-indietro" data-mag-azione="chiudi-bolla">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg> Bolle</button>' +
+        '<h3>' + magEsc(magBollaTitolo(b)) + '</h3>' +
+        '<p class="mag-scheda-riga">Controllata da ' + magEsc(b.controllata_by || '') + (b.controllata_at ? ' il ' + magEsc(magDataOra(b.controllata_at)) : '') + '</p></div>' +
+        '<p class="mag-nota">Per ogni macchina leggi la <strong>matricola</strong> (lettore o fotocamera). Se una macchina <strong>non c&#39;&egrave;</strong>, togli la spunta: l&#39;ufficio viene avvisato.</p>';
+    (b.righe || []).forEach((r, ri) => {
+        h += '<section class="mag-box"><h4>' + r.qta + ' &times; ' + magEsc(magRigaNome(r)) + '</h4>';
+        magPostiRiga(r).forEach((p, k) => {
+            const key = b.id + ':' + ri + ':' + k;
+            const v = magBollaVal[key] || { m: '', c: true };
+            h += '<div class="mag-bm' + (v.c ? '' : ' mag-bm-manca') + '">' +
+                '<label class="mag-bm-ce"><input type="checkbox" data-mag-bm-ce="' + key + '"' + (v.c ? ' checked' : '') + '> C&#39;&egrave;</label>' +
+                '<span class="mag-bm-nome">' + (p.cliente ? 'per <strong>' + magEsc(p.nome) + '</strong>' + (p.ordine ? ' <small>ordine ' + magEsc(p.ordine) + '</small>' : '') : p.nome) + '</span>' +
+                '<span class="mag-riga-campo"><input type="text" class="mag-bm-matr" data-mag-bm="' + key + '" autocomplete="off" autocapitalize="characters" placeholder="Matricola" value="' + magEsc(v.m) + '"' + (v.c ? '' : ' disabled') + '>' +
+                '<button type="button" class="mag-btn mag-btn-icona" data-mag-bm-scan="' + key + '" aria-label="Leggi con la fotocamera" title="Leggi con la fotocamera"' + (v.c ? '' : ' disabled') + '>' +
+                '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button></span>' +
+                '</div>';
+        });
+        h += '</section>';
+    });
+    h += '<div class="mag-azioni"><button type="button" class="mag-btn mag-btn-pronta" data-mag-azione="carica-bolla">' +
+        '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg> Caricata</button></div>' +
+        '<p class="mag-nota mag-nota-dx">Le macchine entrano in magazzino; quelle per i clienti compaiono in &quot;Da preparare&quot;.</p>';
+    return h;
+}
+
+async function magCaricaBolla() {
+    const b = magBolle.find(x => x.id === magBollaSel);
+    if (!b || magOccupato) return;
+    const righe = [];
+    const lette = [];
+    let manca = 0, senza = 0;
+    (b.righe || []).forEach((r, ri) => {
+        righe.push({ riga_id: r.riga_id, macchine: magPostiRiga(r).map((p, k) => {
+            const v = magBollaVal[b.id + ':' + ri + ':' + k] || { m: '', c: true };
+            const m = String(v.m || '').trim().toUpperCase();
+            if (!v.c) manca++;
+            else if (!m) senza++;
+            else lette.push(m);
+            return { pezzo_id: p.pezzo_id, matricola: v.c ? m : '', presente: !!v.c };
+        }) });
+    });
+    const doppia = lette.find((m, i) => lette.indexOf(m) !== i);
+    if (doppia) { await showCustomAlert('Hai letto due volte la matricola <strong>' + magEsc(doppia) + '</strong>.', 'Matricola doppia', '&#9888;&#65039;'); return; }
+    const msg = 'Confermi il carico della ' + magBollaTitolo(b) + '?' +
+        (senza ? '\n\n' + senza + ' macchine senza matricola (si possono aggiungere dopo).' : '') +
+        (manca ? '\n\n' + manca + ' macchine NON ci sono: l\'ufficio viene avvisato.' : '');
+    if (!window.confirm(msg)) return;
+    magOccupato = true;
+    const { data, error } = await supabaseClient.rpc('mag_carica_bolla', { p_bolla: b.id, p_righe: righe });
+    magOccupato = false;
+    if (error) {
+        await showCustomAlert('Bolla non caricata:<br>' + magEsc(error.message), 'Errore', '&#10060;');
+        return;
+    }
+    Object.keys(magBollaVal).forEach(k => { if (k.indexOf(b.id + ':') === 0) delete magBollaVal[k]; });
+    magBollaSel = null;
+    await magCarica();
+    magDisegna();
+    magToast('Caricate ' + (data && data.caricate || 0) + ' macchine' + (data && data.mancanti ? ' - ' + data.mancanti + ' non arrivate: ufficio avvisato' : ''));
+}
+
 // ---------- Azioni ----------
 async function magAzione(id, azione, valore) {
     if (magOccupato) return false;
@@ -394,6 +512,8 @@ async function magGestisciAzione(azione) {
     if (azione === 'ricarica') { await magCarica(); magDisegna(); return; }
     if (azione === 'scan-cerca') { magApriScanner('CERCA'); return; }
     if (azione === 'chiudi') { magSelId = null; magDisegna(); return; }
+    if (azione === 'chiudi-bolla') { magBollaSel = null; magDisegna(); return; }
+    if (azione === 'carica-bolla') { await magCaricaBolla(); return; }
     if (!x) return;
     if (azione === 'scan-matricola') { magApriScanner('MATRICOLA'); return; }
     if (azione === 'salva-matricola') {
@@ -458,7 +578,7 @@ function magApriScanner(per) {
         return;
     }
     magScanPer = per;
-    document.getElementById('mag-scan-titolo').textContent = per === 'MATRICOLA' ? 'Leggi la matricola' : 'Cerca con il codice a barre';
+    document.getElementById('mag-scan-titolo').textContent = (per === 'MATRICOLA' || per === 'BOLLA') ? 'Leggi la matricola' : 'Cerca con il codice a barre';
     document.getElementById('mag-scan-modal').classList.remove('hidden');
     magScanner = new Html5Qrcode('mag-reader');
     magScanner.start({ facingMode: 'environment' }, { fps: 15, qrbox: { width: 280, height: 140 } }, magScanTrovato, () => {})
@@ -484,6 +604,14 @@ function magScanTrovato(testo) {
     const per = magScanPer;
     magChiudiScanner();
     if (typeof playSuccessSound === 'function') { try { playSuccessSound(); } catch (e) { /* niente */ } }
+    if (per === 'BOLLA' && magScanCampo) {
+        const v0 = magBollaVal[magScanCampo] || { m: '', c: true };
+        magBollaVal[magScanCampo] = { m: v, c: v0.c };
+        const campo = document.querySelector('[data-mag-bm="' + magScanCampo + '"]');
+        if (campo) campo.value = v;
+        magToast('Letta: ' + v);
+        return;
+    }
     if (per === 'MATRICOLA') {
         const campo = document.getElementById('mag-matricola');
         if (campo) { campo.value = v; campo.focus(); }
@@ -512,6 +640,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const app = document.getElementById('mag-app');
     if (!app) return;
     app.addEventListener('click', e => {
+        const vista = e.target.closest('[data-mag-vista]');
+        if (vista) { magVista = vista.dataset.magVista; magDisegna(); return; }
+        const bolla = e.target.closest('[data-mag-bolla]');
+        if (bolla) { magBollaSel = Number(bolla.dataset.magBolla); magDisegna(); const s0 = document.getElementById('mag-scheda'); if (s0 && window.innerWidth >= 900) s0.scrollTop = 0; return; }
+        const bs = e.target.closest('[data-mag-bm-scan]');
+        if (bs) { magScanCampo = bs.dataset.magBmScan; magApriScanner('BOLLA'); return; }
         const voce = e.target.closest('[data-mag-id]');
         if (voce) {
             magSelId = Number(voce.dataset.magId);
@@ -523,7 +657,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const b = e.target.closest('[data-mag-azione]');
         if (b) magGestisciAzione(b.dataset.magAzione);
     });
+    app.addEventListener('change', e => {
+        const ce = e.target.closest('[data-mag-bm-ce]');
+        if (!ce) return;
+        const k = ce.dataset.magBmCe;
+        const v0 = magBollaVal[k] || { m: '', c: true };
+        magBollaVal[k] = { m: v0.m, c: ce.checked };
+        magDisegna();
+    });
     app.addEventListener('input', e => {
+        if (e.target.matches('[data-mag-bm]')) {
+            const k = e.target.dataset.magBm;
+            const v0 = magBollaVal[k] || { m: '', c: true };
+            magBollaVal[k] = { m: e.target.value, c: v0.c };
+            return;
+        }
         if (e.target.id !== 'mag-cerca') return;
         magFiltro = e.target.value;
         clearTimeout(app._cerca);
@@ -536,6 +684,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     app.addEventListener('keydown', e => {
         if (e.key !== 'Enter') return;
+        if (e.target.matches('[data-mag-bm]')) {   // lettore: Invio passa alla matricola successiva
+            e.preventDefault();
+            const tutti = Array.from(app.querySelectorAll('[data-mag-bm]:not([disabled])'));
+            const i = tutti.indexOf(e.target);
+            if (tutti[i + 1]) tutti[i + 1].focus(); else e.target.blur();
+            return;
+        }
         if (e.target.id === 'mag-cerca') { e.preventDefault(); clearTimeout(app._cerca); magCercaCodice(String(e.target.value || '').trim().toUpperCase()); }
         else if (e.target.id === 'mag-matricola') { e.preventDefault(); magGestisciAzione('salva-matricola'); }
         else if (e.target.id === 'mag-posto') { e.preventDefault(); magGestisciAzione('salva-posto'); }

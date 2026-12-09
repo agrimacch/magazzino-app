@@ -379,3 +379,21 @@ body.ruolo-magazziniere #main-screen.active { padding-left: 0 !important; }
     color: #14532D;
     font-size: 15px;
 }
+
+/* ========== v9.6.0: DA CARICARE (bolle controllate) ========== */
+.mag-viste { display: flex; gap: 4px; background: #eef0f3; border-radius: 12px; padding: 4px; }
+.mag-vista { border: 0; background: transparent; padding: 10px 16px; border-radius: 9px; font: inherit; font-weight: 700; font-size: 15px; color: #444; cursor: pointer; min-height: 44px; }
+.mag-vista-on { background: #fff; color: #1f3d1f; box-shadow: 0 1px 3px rgba(0,0,0,0.15); }
+.mag-conta-on { background: #c2410c; color: #fff; }
+.mag-bm { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid #e5e7eb; }
+.mag-bm:first-of-type { border-top: 0; }
+.mag-bm-ce { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.mag-bm-ce input { width: 24px; height: 24px; margin: 0; }
+.mag-bm-nome { font-size: 15px; }
+.mag-bm-matr { min-width: 0; }
+.mag-bm-manca .mag-bm-nome { text-decoration: line-through; color: #b91c1c; }
+.mag-bm-manca .mag-bm-matr { opacity: 0.4; }
+@media (max-width: 700px) {
+    .mag-bm { grid-template-columns: auto minmax(0, 1fr); }
+    .mag-bm .mag-riga-campo { grid-column: 1 / -1; }
+}
