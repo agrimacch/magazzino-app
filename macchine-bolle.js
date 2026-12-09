@@ -836,7 +836,8 @@ async function bolStampa(id) {
     const imgs = Array.from(area.querySelectorAll('img'));
     await Promise.all(imgs.map(im => im.complete ? null : new Promise(ok => { im.onload = ok; im.onerror = ok; })));
     document.body.classList.add('bol-stampa');
-    const fine = () => { document.body.classList.remove('bol-stampa'); area.remove(); window.removeEventListener('afterprint', fine); };
+    document.documentElement.classList.add('bol-stampa-html');
+    const fine = () => { document.body.classList.remove('bol-stampa'); document.documentElement.classList.remove('bol-stampa-html'); area.remove(); window.removeEventListener('afterprint', fine); };
     window.addEventListener('afterprint', fine);
     setTimeout(() => {
         window.print();
