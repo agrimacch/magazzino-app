@@ -13,6 +13,19 @@
 let carUltimo = null;      // ultimo report (per Excel)
 let carCacheChiave = '';
 let carCacheDati = null;
+let carVisti = {};         // movimento_id -> { visto_by, visto_at } (tabella macchine_carichi_visti)
+let carVistiOk = true;     // false se la tabella non c'e' ancora (script carichi-visti.sql non eseguito)
+
+// "CONSEGNA GENNAIO 2027", "DIC 2026" -> '2027-01' (null se non si capisce o "IMMEDIATA")
+const CAR_MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
+function carMeseConsegna(testo) {
+    const t = String(testo || '').toUpperCase();
+    if (!t || /IMMEDIAT/.test(t)) return null;
+    const anno = /(20\d{2})/.exec(t);
+    const i = CAR_MESI.findIndex(m => new RegExp('\\b' + m).test(t));
+    if (i === -1 || !anno) return null;
+    return anno[1] + '-' + String(i + 1).padStart(2, '0');
+}
 
 function carIso(d) {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -64,7 +77,33 @@ async function carCarica(forza) {
         }
         carCacheChiave = chiave;
         carCacheDati = { mov: mov.data || [], corr: corr };
+        await carCaricaVisti();
     }
+    carRender();
+}
+
+async function carCaricaVisti() {
+    const { data, error } = await supabaseClient.from('macchine_carichi_visti').select('*').limit(10000);
+    carVistiOk = !error;
+    carVisti = {};
+    (data || []).forEach(v => { carVisti[v.movimento_id] = v; });
+}
+
+// Segna / toglie "Visto, e' giusto" su un movimento
+async function carSegnaVisto(movId, visto) {
+    if (!carVistiOk) {
+        await showCustomAlert('Per usare "Visto" esegui una volta lo script <strong>supabase/carichi-visti.sql</strong> su Supabase.', 'Manca un passaggio', '&#9888;&#65039;');
+        return;
+    }
+    const res = visto
+        ? await supabaseClient.from('macchine_carichi_visti').upsert({ movimento_id: movId, visto_by: macUtente(), visto_at: new Date().toISOString() })
+        : await supabaseClient.from('macchine_carichi_visti').delete().eq('movimento_id', movId);
+    if (res.error) {
+        await showCustomAlert('Non salvato:<br>' + macEsc(res.error.message), 'Errore', '&#10060;');
+        return;
+    }
+    if (visto) carVisti[movId] = { movimento_id: movId, visto_by: macUtente(), visto_at: new Date().toISOString() };
+    else delete carVisti[movId];
     carRender();
 }
 
@@ -94,12 +133,16 @@ function carRiga(m, daCorrezione) {
     if (m.tipo === 'CANCELLATA') avvisi.push({ t: 'RIGA ELIMINATA A MANO', liv: 'rosso' });
     if (m.tipo === 'MODIFICA') avvisi.push({ t: 'SISTEMAZIONE', liv: 'blu' });
     if (m.tipo === 'CARICO' && !ddt && m.stato_dopo === 'IN_CASA') avvisi.push({ t: 'SENZA BOLLA', liv: 'grigio' });
-    if (m.tipo === 'CARICO' && of && of.consegna && !/IMMEDIAT/i.test(of.consegna) && m.stato_dopo === 'IN_CASA') {
-        avvisi.push({ t: 'DENTRO UN ORDINE CON ' + of.consegna + ': controlla che sia arrivata da li\'', liv: 'arancio' });
+    // arancione solo se il carico e' PRIMA del mese di consegna dell'ordine (es. caricata a dicembre in un ordine di gennaio)
+    const meseCons = of ? carMeseConsegna(of.consegna) : null;
+    if (m.tipo === 'CARICO' && meseCons && m.stato_dopo === 'IN_CASA' && carIso(new Date(m.created_at)).slice(0, 7) < meseCons) {
+        avvisi.push({ t: 'CARICATA PRIMA DELLA CONSEGNA DELL\'ORDINE (' + of.consegna + '): controlla che sia arrivata da li\'', liv: 'arancio' });
     }
     if (m.tipo === 'CARICO' && !p && !daCorrezione && m.stato_dopo) avvisi.push({ t: 'LA MACCHINA NON C\'E\' PIU\' NEL QUADERNO', liv: 'rosso' });
+    const visto = m.id && carVisti[m.id] ? carVisti[m.id] : null;
     return {
-        m: m, p: p, art: art, ddt: ddt, of: of, avvisi: avvisi, corretta: !!daCorrezione,
+        m: m, p: p, art: art, ddt: ddt, of: of, avvisi: avvisi, corretta: !!daCorrezione, visto: visto,
+        daControllare: !visto && avvisi.some(x => x.liv === 'rosso' || x.liv === 'arancio'),
         giorno: carIso(new Date(m.created_at)),
         ora: carOraLocale(m.created_at),
         chi: macChi(m.utente) || m.utente || '',
@@ -134,7 +177,7 @@ function carCalcola() {
     }
     righe = righe.filter(r => {
         if (filtroChi && r.m.utente !== filtroChi) return false;
-        if (soloAvvisi && !r.avvisi.some(x => x.liv !== 'grigio')) return false;
+        if (soloAvvisi && !r.daControllare) return false;
         if (ricerca) {
             const t = [r.modello, r.matricola, r.cliente, r.chi, r.m.utente, r.m.dettaglio, r.ddt ? r.ddt.numero : '', r.esposizione,
                 r.of ? 'ORDINE ' + macDataCorta(r.of.data) + ' ' + (r.of.consegna || '') : ''].join(' ').toUpperCase();
@@ -154,12 +197,22 @@ function carCalcola() {
         b.righe.push(r);
         b.chi.add(r.chi);
         if (r.m.tipo === 'CARICO' && r.m.stato_dopo === 'IN_CASA') g.n++;
-        if (r.avvisi.some(x => x.liv === 'rosso' || x.liv === 'arancio')) g.avvisi++;
+        if (r.daControllare) g.avvisi++;
     });
     giorni.sort((x, y) => y.giorno.localeCompare(x.giorno));   // giorno piu' recente in cima
     giorni.forEach(g => g.bolle.sort((x, y) => x.k.localeCompare(y.k)));
     carUltimo = { righe: righe, giorni: giorni, da: document.getElementById('car-da').value, a: document.getElementById('car-a').value };
     return carUltimo;
+}
+
+// Pulsante "Visto, e' giusto" (solo per gli avvisi rossi/arancioni) o la scritta di chi l'ha visto
+function carVistoHtml(x) {
+    if (!x.m.id || !x.avvisi.some(a => a.liv === 'rosso' || a.liv === 'arancio')) return '';
+    if (x.visto) {
+        return ' <span class="car-visto-ok">&#10004; Visto da ' + macEsc(macChi(x.visto.visto_by) || x.visto.visto_by || '') + ' il ' + macData(x.visto.visto_at) +
+            '</span> <button type="button" class="car-visto-btn car-visto-togli" onclick="carSegnaVisto(' + x.m.id + ', false)">Togli visto</button>';
+    }
+    return ' <button type="button" class="car-visto-btn" onclick="carSegnaVisto(' + x.m.id + ', true)">&#10004; Visto, &egrave; giusto</button>';
 }
 
 function carAvvisoHtml(x) {
@@ -173,7 +226,7 @@ function carRender() {
     const carichi = r.righe.filter(x => x.m.tipo === 'CARICO' && x.m.stato_dopo === 'IN_CASA');
     const bolle = new Set(carichi.filter(x => x.ddt).map(x => x.ddt.numero));
     const senza = carichi.filter(x => !x.ddt).length;
-    const conAvvisi = r.righe.filter(x => x.avvisi.some(a => a.liv === 'rosso' || a.liv === 'arancio')).length;
+    const conAvvisi = r.righe.filter(x => x.daControllare).length;
     let html = '<div class="car-kpi">' +
         '<div><strong>' + carichi.length + '</strong><span>macchine caricate</span></div>' +
         '<div><strong>' + bolle.size + '</strong><span>bolle</span></div>' +
@@ -206,7 +259,8 @@ function carRender() {
                         '<td>' + macEsc(x.matricola || '-') + '</td><td>' + per + '</td><td>' + of + '</td>' +
                         '<td>' + (x.m.netto !== null && x.m.netto !== undefined ? macEuro(x.m.netto) : '-') + '</td>' +
                         '<td>' + macEsc(x.statoOggi) + '</td></tr>' +
-                        (x.avvisi.length ? '<tr class="car-avvisi-riga"><td></td><td colspan="7">' + x.avvisi.map(carAvvisoHtml).join(' ') + '</td></tr>' : '');
+                        (x.avvisi.length ? '<tr class="car-avvisi-riga' + (x.visto ? ' car-vista' : '') + '"><td></td><td colspan="7">' +
+                            x.avvisi.map(carAvvisoHtml).join(' ') + carVistoHtml(x) + '</td></tr>' : '');
                 }).join('') + '</tbody></table></div></div>';
         });
         html += '</div>';

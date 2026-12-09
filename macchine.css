@@ -2864,3 +2864,16 @@
 .car-blu { background: #e8f0fe; color: #1a4fa0; border: 1px solid #a8c4f0; }
 .car-rosso-t { color: #b71c1c; font-weight: 700; }
 @media (max-width: 700px) { .car-kpi { grid-template-columns: repeat(2, 1fr); } }
+/* v9.4.0: filtri del report Carichi - le date su iPad non si sovrappongono e hanno la stessa altezza delle tendine */
+#tab-mac-carichi .rep-filtri { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+@media (min-width: 769px) { #tab-mac-carichi .rep-filtri { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+#tab-mac-carichi .rep-filtri .form-group { min-width: 0; }
+#tab-mac-carichi .rep-filtri input[type="date"],
+#tab-mac-carichi .rep-filtri select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; height: 48px; margin: 0; }
+#tab-mac-carichi .rep-filtri input[type="date"] { -webkit-appearance: none; appearance: none; display: flex; align-items: center; line-height: normal; text-align: left; }
+#tab-mac-carichi .rep-filtri input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+#tab-mac-carichi #car-search { width: 100%; box-sizing: border-box; }
+.car-visto-btn { font-size: 12px; padding: 3px 10px; border-radius: 12px; border: 1px solid #2e7d32; background: #fff; color: #2e7d32; cursor: pointer; margin: 2px 0; }
+.car-visto-btn.car-visto-togli { border-color: #999; color: #666; }
+.car-visto-ok { font-size: 12px; color: #2e7d32; font-weight: 600; }
+.car-avvisi-riga.car-vista .car-avviso { opacity: 0.45; }
