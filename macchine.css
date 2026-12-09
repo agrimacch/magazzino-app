@@ -2932,3 +2932,7 @@
 .bol-netto input { width: 110px; margin: 0 0 0 6px; }
 .bol-matr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; align-items: center; margin-top: 6px; }
 .bol-matr input { width: 100%; box-sizing: border-box; margin: 0; }
+.bol-da-ordine { background: #eef7ee; border: 1px solid #9fd3ad; border-radius: 10px; padding: 10px; margin-bottom: 6px; }
+.bol-da-ordine label { display: block; margin-bottom: 6px; }
+.bol-da-ordine select { width: 100%; box-sizing: border-box; margin: 0; }
+.bol-oppure { margin: 6px 0; }

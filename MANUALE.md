@@ -1251,7 +1251,7 @@ ordine al fornitore a cui &egrave; attaccata oggi (con la consegna), netto e sta
 ## Bolle delle macchine - Fase 2 (v9.5.0, dic 2026)
 
 Inventario Macchine, scheda **Bolle**. Database: eseguire una volta `supabase/bolle-setup.sql`.
-1. **Registra una bolla**: fornitore, numero DDT (obbligatorio), data, foto o PDF, note. Si aggiungono i modelli con la quantit&agrave;:
+1. **Registra una bolla**: fornitore, numero DDT (obbligatorio), data, foto o PDF, note. **Prendi le righe da un ordine al fornitore**: la tendina mette nella bolla tutte le macchine in arrivo di quell'ordine (spuntate) e si toglie la spunta a quelle NON arrivate (la quantit&agrave; scende da sola); si possono prendere pi&ugrave; ordini. Oppure si aggiungono i modelli a mano con la quantit&agrave;:
    per ogni modello compaiono le macchine in attesa raggruppate per ordine al fornitore, con la spunta sulla **proposta** di AGRIDESK
    (prima i clienti che aspettano da pi&ugrave; tempo, poi le ordinate senza cliente). Decide chi registra; quelle non scelte entrano come disponibili.
    Una macchina gi&agrave; in un'altra bolla aperta non si pu&ograve; scegliere. **Doppioni**: stesso fornitore + numero non si registra due volte.

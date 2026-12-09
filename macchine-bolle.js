@@ -205,6 +205,9 @@ function bolFormApri() {
             '<input type="file" id="bol-f-foto" accept="image/*,application/pdf"></div>' +
         '<div class="form-group"><label for="bol-f-note">Note</label><input type="text" id="bol-f-note" value="' + bolEsc(f.note) + '" autocomplete="off"></div>' +
         '<h4 class="bol-sotto">Cosa c&#39;&egrave; nella bolla</h4>' +
+        '<div class="bol-da-ordine"><label for="bol-f-of"><strong>Prendi le righe da un ordine al fornitore</strong> (poi togli quello che non &egrave; arrivato)</label>' +
+            '<select id="bol-f-of"></select></div>' +
+        '<div class="mac-aiuto bol-oppure">oppure aggiungi un modello a mano:</div>' +
         '<div class="mac-picker bol-picker"><input type="text" id="bol-f-art" placeholder="&#128269; Aggiungi un modello (scrivi marchio o modello)..." autocomplete="off">' +
             '<div id="bol-f-art-res" class="mac-picker-lista hidden"></div></div>' +
         '<div id="bol-f-righe"></div>';
@@ -213,6 +216,9 @@ function bolFormApri() {
     m.querySelector('[data-bol-chiudi2]').addEventListener('click', () => m.remove());
     m.querySelector('#bol-f-salva').addEventListener('click', bolSalva);
     macPickerImposta('bol-f-art', 'bol-f-art-res', a => a.attivo && !macIsSet(a.id), bolAggiungiModello);
+    bolOfTendina();
+    m.querySelector('#bol-f-of').addEventListener('change', e => { const v = Number(e.target.value); e.target.value = ''; if (v) bolPrendiOrdine(v); });
+    m.querySelector('#bol-f-forn').addEventListener('change', bolOfTendina);
     m.addEventListener('change', bolFormCambio);
     m.addEventListener('click', bolFormClick);
     bolRenderRighe();
@@ -243,6 +249,69 @@ function bolAggiungiModello(a) {
     bolRenderRighe();
 }
 
+// Ordini al fornitore con macchine ancora in arrivo (libere da altre bolle), dal piu' vecchio.
+// Se e' scritto il fornitore, prima quelli di quel marchio.
+function bolOfAperti() {
+    const occ = bolPezziOccupati(bolForm ? bolForm.id : null);
+    const giaQui = [];
+    if (bolForm) bolForm.righe.forEach(r => giaQui.push.apply(giaQui, r.pezzi));
+    const per = {};
+    macPezzi.filter(p => p.stato === 'ORDINATA' && p.ordine_fornitore_id && !occ[p.id]).forEach(p => {
+        const r = per[p.ordine_fornitore_id] || (per[p.ordine_fornitore_id] = { id: p.ordine_fornitore_id, of: macOf(p.ordine_fornitore_id), n: 0, qui: 0 });
+        r.n++;
+        if (giaQui.indexOf(p.id) !== -1) r.qui++;
+    });
+    const forn = String((document.getElementById('bol-f-forn') || {}).value || '').trim().toUpperCase();
+    return Object.values(per).sort((x, y) => {
+        const fx = forn && x.of && String(x.of.marchio || '').toUpperCase() === forn ? 0 : 1;
+        const fy = forn && y.of && String(y.of.marchio || '').toUpperCase() === forn ? 0 : 1;
+        return fx - fy || String(x.of ? x.of.data : '0000').localeCompare(String(y.of ? y.of.data : '0000')) || x.id - y.id;
+    });
+}
+
+function bolOfTesto(r) {
+    const o = r.of;
+    return (o ? (o.marchio ? o.marchio + ' - ' : '') + 'ordine del ' + macDataCorta(o.data) + (o.operatore ? ' ' + o.operatore : '') + (o.consegna ? ' - ' + o.consegna : '') : 'Ordine ' + r.id) +
+        ' - ' + r.n + ' in arrivo' + (r.qui ? ' (' + r.qui + ' gi\u00e0 in questa bolla)' : '');
+}
+
+function bolOfTendina() {
+    const sel = document.getElementById('bol-f-of');
+    if (!sel) return;
+    const lista = bolOfAperti();
+    sel.innerHTML = '<option value="">' + (lista.length ? '-- Scegli l\'ordine al fornitore --' : 'Nessun ordine al fornitore con macchine in arrivo') + '</option>' +
+        lista.map(r => '<option value="' + r.id + '">' + bolEsc(bolOfTesto(r)) + '</option>').join('');
+}
+
+// Mette nella bolla TUTTE le macchine in arrivo di quell'ordine (spuntate): poi si toglie quello che manca
+function bolPrendiOrdine(ofId) {
+    bolLeggiTesta();
+    const occ = bolPezziOccupati(bolForm.id);
+    const giaQui = [];
+    bolForm.righe.forEach(r => giaQui.push.apply(giaQui, r.pezzi));
+    const pezzi = macPezzi.filter(p => p.stato === 'ORDINATA' && p.ordine_fornitore_id === ofId && !occ[p.id] && giaQui.indexOf(p.id) === -1)
+        .sort((x, y) => (x.cliente ? 0 : 1) - (y.cliente ? 0 : 1) || macConfrontaAttesa(x, y));
+    if (!pezzi.length) { showCustomAlert('Le macchine di questo ordine sono gi&agrave; tutte nella bolla.', 'Ordine', '&#8505;&#65039;'); return; }
+    pezzi.forEach(p => {
+        const a = macArticolo(p.articolo_id);
+        if (!a) return;
+        let r = bolForm.righe.find(x => x.art.id === a.id);
+        if (!r) { r = { art: a, qta: 0, pezzi: [], proposti: [] }; bolForm.righe.push(r); }
+        r.daOrdine = true;
+        r.qta++;
+        r.pezzi.push(p.id);
+        r.proposti.push(p.id);
+    });
+    const o = macOf(ofId);
+    if (!bolForm.fornitore && o && o.marchio) {
+        bolForm.fornitore = o.marchio;
+        const fe = document.getElementById('bol-f-forn');
+        if (fe && !fe.value) fe.value = o.marchio;
+    }
+    bolOfTendina();
+    bolRenderRighe();
+}
+
 // Rifa' la proposta di una riga (quando cambia la quantita' o si aggiunge)
 function bolRiproponi(r) {
     const occ = bolPezziOccupati(bolForm.id);
@@ -266,7 +335,8 @@ function bolRenderRighe() {
                 '<div class="bol-riga-qta"><label>Quantit&agrave; <input type="number" min="1" max="200" value="' + r.qta + '" data-bol-qta="' + i + '"></label>' +
                 '<button type="button" class="btn-danger mac-btn-piccolo" data-bol-togli="' + i + '">Togli</button></div></div>' +
             '<p class="mac-aiuto">Per chi sono? Scelte <strong>' + k + ' di ' + r.qta + '</strong>' + (lib > 0 ? ' &middot; ' + lib + ' entr' + (lib === 1 ? 'a' : 'ano') + ' come disponibil' + (lib === 1 ? 'e' : 'i') : '') +
-                '. AGRIDESK ha messo la spunta su una <strong>proposta</strong>: controllala.</p>' +
+                (r.daOrdine ? '. <strong>Togli la spunta alle macchine che NON sono arrivate</strong> (la quantit&agrave; si aggiorna da sola).</p>'
+                    : '. AGRIDESK ha messo la spunta su una <strong>proposta</strong>: controllala.</p>') +
             bolCandidatiHtml(i, r, occ) + '</div>';
     }).join('');
 }
@@ -291,14 +361,23 @@ function bolFormCambio(e) {
             }
             bolForm.righe.forEach(x => { x.pezzi = x.pezzi.filter(p => p !== id); });
             r.pezzi.push(id);
-        } else r.pezzi = r.pezzi.filter(p => p !== id);
+        } else {
+            r.pezzi = r.pezzi.filter(p => p !== id);
+            // non arrivata: anche la quantita' della bolla scende (se era stata presa dall'ordine)
+            if (r.daOrdine && r.proposti.indexOf(id) !== -1 && r.qta > r.pezzi.length) {
+                r.qta--;
+                r.proposti = r.proposti.filter(p => p !== id);
+                if (r.qta < 1) bolForm.righe.splice(bolForm.righe.indexOf(r), 1);
+            }
+        }
+        bolOfTendina();
         bolRenderRighe();
     }
 }
 
 function bolFormClick(e) {
     const tg = e.target.closest('[data-bol-togli]');
-    if (tg) { bolForm.righe.splice(Number(tg.dataset.bolTogli), 1); bolRenderRighe(); return; }
+    if (tg) { bolForm.righe.splice(Number(tg.dataset.bolTogli), 1); bolOfTendina(); bolRenderRighe(); return; }
     const gr = e.target.closest('[data-bol-gruppo]');
     if (gr) {
         const r = bolForm.righe[Number(gr.dataset.bolGruppo)];
