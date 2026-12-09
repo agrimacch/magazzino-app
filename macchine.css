@@ -2944,3 +2944,4 @@
 .bol-of-testo { flex: 1; line-height: 1.4; font-size: 14px; }
 .bol-oppure { margin: 6px 0; }
 .bol-of-note { font-weight: 600; color: #1a4fa0; }
+.bol-d-file { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; } .bol-d-sost { cursor: pointer; }

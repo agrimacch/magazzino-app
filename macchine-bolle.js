@@ -203,7 +203,7 @@ function bolFormApri() {
         '</div>' +
         '<div class="form-group"><label for="bol-f-foto">Foto o PDF della bolla</label>' +
             (f.foto_path ? '<div class="mac-aiuto">&#128206; gi&agrave; allegata (sceglierne un&#39;altra la sostituisce)</div>' : '') +
-            '<input type="file" id="bol-f-foto" accept="image/*,application/pdf"></div>' +
+            '<input type="file" id="bol-f-foto" accept="image/*,application/pdf"><div id="bol-f-foto-info" class="mac-aiuto"></div></div>' +
         '<div class="form-group"><label for="bol-f-note">Note</label><input type="text" id="bol-f-note" value="' + bolEsc(f.note) + '" autocomplete="off"></div>' +
         '<h4 class="bol-sotto">Cosa c&#39;&egrave; nella bolla</h4>' +
         '<div class="bol-da-ordine"><div class="bol-da-ordine-testa"><strong>Da quali ordini al fornitore arriva?</strong> ' +
@@ -232,6 +232,19 @@ function bolFormApri() {
     });
     m.querySelector('#bol-f-of-cerca').addEventListener('input', bolOfTendina);
     m.querySelector('#bol-f-forn').addEventListener('change', bolOfTendina);
+    m.querySelector('#bol-f-foto').addEventListener('change', async e => {
+        e.stopPropagation();
+        const info = document.getElementById('bol-f-foto-info');
+        bolForm.file = null;
+        try {
+            bolForm.file = await bolLeggiFileScelto(e.target.files && e.target.files[0]);
+            if (info) info.innerHTML = bolForm.file ? '&#9989; ' + bolEsc(bolForm.file.name) + ' (' + Math.max(1, Math.round(bolForm.file.size / 1024)) + ' KB)' : '';
+        } catch (err) {
+            e.target.value = '';
+            if (info) info.innerHTML = '';
+            showCustomAlert(bolEsc(err.message || err), 'File della bolla', '&#9888;&#65039;');
+        }
+    });
     m.addEventListener('change', bolFormCambio);
     m.addEventListener('click', bolFormClick);
     bolRenderRighe();
@@ -244,8 +257,14 @@ function bolLeggiTesta() {
     bolForm.numero = String(v('bol-f-num')).trim().toUpperCase();
     bolForm.data = v('bol-f-data');
     bolForm.note = listinoPulisciTesto(v('bol-f-note')) || '';
-    const fi = document.getElementById('bol-f-foto');
-    bolForm.file = fi && fi.files && fi.files[0] ? fi.files[0] : bolForm.file;
+}
+
+// Copia in memoria il file scelto, subito: su iPad un file preso da "File"/iCloud letto piu' tardi puo' risultare vuoto (0 byte)
+async function bolLeggiFileScelto(f) {
+    if (!f) return null;
+    const buf = await f.arrayBuffer();
+    if (!buf || !buf.byteLength) throw new Error('Il file scelto risulta vuoto (0 byte). Se &egrave; su iCloud/File, aprilo o scaricalo prima sull&#39;iPad, oppure scegli un&#39;altra copia.');
+    return new File([buf], f.name || 'bolla', { type: f.type || (/\.pdf$/i.test(f.name || '') ? 'application/pdf' : 'image/jpeg') });
 }
 
 function bolAggiungiModello(a) {
@@ -477,6 +496,7 @@ function bolComprimiFoto(file) {
 }
 
 async function bolCaricaFile(file) {
+    if (!file || !file.size) throw new Error('Il file della bolla risulta vuoto: sceglilo di nuovo.');
     if (/pdf/i.test(file.type || '') && file.size > 10 * 1024 * 1024) throw new Error('Il PDF supera 10 MB: scansionalo a risoluzione pi\u00f9 bassa.');
     file = await bolComprimiFoto(file);
     const est = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
@@ -560,7 +580,9 @@ function bolDettaglio(id) {
         (b.caricata_at ? '<div>&#128230; Caricata da <strong>' + bolEsc(macChi(b.caricata_by)) + '</strong> il ' + bolDataOra(b.caricata_at) + '</div>' : '') +
         (b.annullata_at ? '<div>Annullata da ' + bolEsc(macChi(b.annullata_by)) + ' il ' + bolDataOra(b.annullata_at) + '</div>' : '') +
         (b.note ? '<div>Note: ' + bolEsc(b.note) + '</div>' : '') +
-        (b.foto_path ? '<button type="button" class="btn-back mac-btn-piccolo" id="bol-d-foto">&#128206; Vedi foto / PDF</button>' : '<div class="mac-aiuto">Nessuna foto allegata</div>') +
+        '<div class="bol-d-file">' + (b.foto_path ? '<button type="button" class="btn-back mac-btn-piccolo" id="bol-d-foto">&#128206; Vedi foto / PDF</button>' : '<span class="mac-aiuto">Nessuna foto allegata</span>') +
+            (b.stato !== 'ANNULLATA' ? ' <label class="btn-back mac-btn-piccolo bol-d-sost">&#128247; ' + (b.foto_path ? 'Sostituisci' : 'Allega') + ' foto / PDF' +
+                '<input type="file" id="bol-d-file" accept="image/*,application/pdf" hidden></label>' : '') + '</div>' +
         '</div>';
     corpo += righe.map(r => {
         const a = macArticolo(r.articolo_id);
@@ -590,6 +612,24 @@ function bolDettaglio(id) {
     const m = bolModal('bol-det-modal', bolEsc(bolTitolo(b)), corpo, piede);
     const ft = m.querySelector('#bol-d-foto');
     if (ft) ft.addEventListener('click', () => bolVediFoto(b));
+    const fs = m.querySelector('#bol-d-file');
+    if (fs) fs.addEventListener('change', async e => {
+        try {
+            const f = await bolLeggiFileScelto(e.target.files && e.target.files[0]);
+            if (!f) return;
+            const path = await bolCaricaFile(f);
+            const vecchio = b.foto_path;
+            const { error } = await supabaseClient.from('macchine_bolle').update({ foto_path: path, updated_at: new Date().toISOString(), updated_by: macUtente() }).eq('id', b.id);
+            if (error) throw error;
+            if (vecchio) supabaseClient.storage.from('bolle').remove([vecchio]).catch(() => {});
+            await bolCarica();
+            bolRender();
+            bolDettaglio(b.id);
+            showCustomAlert('Foto / PDF della bolla salvato.', 'Bolla', '&#10004;');
+        } catch (err) {
+            showCustomAlert('File non salvato:<br>' + bolEsc(err.message || err), 'Errore', '&#10060;');
+        }
+    });
     m.querySelectorAll('[data-bol-az]').forEach(x => x.addEventListener('click', () => {
         const az = x.dataset.bolAz;
         if (az === 'modifica') bolModifica(b.id);
