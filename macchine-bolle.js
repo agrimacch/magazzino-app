@@ -837,11 +837,18 @@ async function bolStampa(id) {
     await Promise.all(imgs.map(im => im.complete ? null : new Promise(ok => { im.onload = ok; im.onerror = ok; })));
     document.body.classList.add('bol-stampa');
     document.documentElement.classList.add('bol-stampa-html');
-    const fine = () => { document.body.classList.remove('bol-stampa'); document.documentElement.classList.remove('bol-stampa-html'); area.remove(); window.removeEventListener('afterprint', fine); };
-    window.addEventListener('afterprint', fine);
+    // Su iPad window.print() non aspetta: la finestra di stampa resta aperta e quando si sceglie la stampante
+    // l'anteprima si rifa'. Per questo la bolla da stampare NON si toglie subito (sullo schermo non si vede):
+    // si toglie al primo tocco su AGRIDESK dopo la stampa, cioe' quando la finestra di stampa e' chiusa.
+    const fine = () => {
+        document.body.classList.remove('bol-stampa');
+        document.documentElement.classList.remove('bol-stampa-html');
+        area.remove();
+        document.removeEventListener('pointerdown', fine, true);
+    };
     setTimeout(() => {
         window.print();
-        setTimeout(() => { if (document.body.classList.contains('bol-stampa')) fine(); }, 60000);   // se afterprint non arriva
+        setTimeout(() => document.addEventListener('pointerdown', fine, true), 1500);
     }, 150);
 }
 
