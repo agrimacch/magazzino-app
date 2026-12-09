@@ -390,7 +390,31 @@ function bolFormClick(e) {
     }
 }
 
+// Foto: rimpicciolita prima di salvarla (lato lungo max 1800 px, JPEG 70%: da 3-4 MB a circa 300 KB, la bolla resta leggibile).
+// I PDF si salvano come sono (max 10 MB).
+function bolComprimiFoto(file) {
+    return new Promise(resolve => {
+        if (!/^image\//.test(file.type || '') || /gif|svg/.test(file.type)) { resolve(file); return; }
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            const max = 1800;
+            const k = Math.min(1, max / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * k);
+            c.height = Math.round(img.height * k);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            URL.revokeObjectURL(url);
+            c.toBlob(bl => resolve(bl && bl.size < file.size ? new File([bl], 'bolla.jpg', { type: 'image/jpeg' }) : file), 'image/jpeg', 0.7);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+    });
+}
+
 async function bolCaricaFile(file) {
+    if (/pdf/i.test(file.type || '') && file.size > 10 * 1024 * 1024) throw new Error('Il PDF supera 10 MB: scansionalo a risoluzione pi\u00f9 bassa.');
+    file = await bolComprimiFoto(file);
     const est = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
     const path = new Date().toISOString().slice(0, 10) + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.' + est;
     const { error } = await supabaseClient.storage.from('bolle').upload(path, file, { contentType: file.type || undefined, upsert: false });
