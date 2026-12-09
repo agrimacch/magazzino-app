@@ -177,7 +177,6 @@ function carCalcola() {
     }
     righe = righe.filter(r => {
         if (filtroChi && r.m.utente !== filtroChi) return false;
-        if (soloAvvisi && !r.daControllare) return false;
         if (ricerca) {
             const t = [r.modello, r.matricola, r.cliente, r.chi, r.m.utente, r.m.dettaglio, r.ddt ? r.ddt.numero : '', r.esposizione,
                 r.of ? 'ORDINE ' + macDataCorta(r.of.data) + ' ' + (r.of.consegna || '') : ''].join(' ').toUpperCase();
@@ -185,6 +184,9 @@ function carCalcola() {
         }
         return true;
     });
+    // i numeri in alto contano TUTTO il periodo; "solo da controllare" nasconde solo le righe nell'elenco
+    const tutte = righe.slice();
+    if (soloAvvisi) righe = righe.filter(r => r.daControllare);
     righe.sort((x, y) => String(x.m.created_at).localeCompare(String(y.m.created_at)) || (x.m.id || 0) - (y.m.id || 0));
     // giorno -> bolla
     const giorni = [];
@@ -201,7 +203,7 @@ function carCalcola() {
     });
     giorni.sort((x, y) => y.giorno.localeCompare(x.giorno));   // giorno piu' recente in cima
     giorni.forEach(g => g.bolle.sort((x, y) => x.k.localeCompare(y.k)));
-    carUltimo = { righe: righe, giorni: giorni, da: document.getElementById('car-da').value, a: document.getElementById('car-a').value };
+    carUltimo = { righe: righe, tutte: tutte, soloAvvisi: soloAvvisi, giorni: giorni, da: document.getElementById('car-da').value, a: document.getElementById('car-a').value };
     return carUltimo;
 }
 
@@ -223,10 +225,10 @@ function carRender() {
     const box = document.getElementById('car-risultato');
     if (!box) return;
     const r = carCalcola();
-    const carichi = r.righe.filter(x => x.m.tipo === 'CARICO' && x.m.stato_dopo === 'IN_CASA');
+    const carichi = r.tutte.filter(x => x.m.tipo === 'CARICO' && x.m.stato_dopo === 'IN_CASA');
     const bolle = new Set(carichi.filter(x => x.ddt).map(x => x.ddt.numero));
     const senza = carichi.filter(x => !x.ddt).length;
-    const conAvvisi = r.righe.filter(x => x.daControllare).length;
+    const conAvvisi = r.tutte.filter(x => x.daControllare).length;
     let html = '<div class="car-kpi">' +
         '<div><strong>' + carichi.length + '</strong><span>macchine caricate</span></div>' +
         '<div><strong>' + bolle.size + '</strong><span>bolle</span></div>' +
@@ -234,7 +236,9 @@ function carRender() {
         '<div class="' + (conAvvisi ? 'car-kpi-rosso' : '') + '"><strong>' + conAvvisi + '</strong><span>da controllare</span></div>' +
     '</div>';
     if (!r.giorni.length) {
-        box.innerHTML = html + '<div class="card"><p class="mac-aiuto" style="text-align:center">Nessun carico nel periodo scelto.</p></div>';
+        box.innerHTML = html + '<div class="card"><p class="mac-aiuto" style="text-align:center">' +
+            (r.soloAvvisi && r.tutte.length ? '&#10004; Niente da controllare. Ci sono ' + r.tutte.length + ' righe giuste nel periodo: togli la spunta <strong>Solo le righe da controllare</strong> per vederle.'
+                : 'Nessun carico nel periodo scelto.') + '</p></div>';
         return;
     }
     r.giorni.forEach(g => {
