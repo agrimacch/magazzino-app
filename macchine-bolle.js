@@ -300,7 +300,7 @@ function bolOfTendina() {
     if (ric) {
         lista = lista.filter(r => {
             const o = r.of || {};
-            const tt = [o.marchio, r.sezione, o.operatore, o.consegna, macDataCorta(o.data), r.modelli.join(' ')].join(' ').toUpperCase().replace(/&TIMES;/g, '');
+            const tt = [o.marchio, r.sezione, o.operatore, o.consegna, o.note, macDataCorta(o.data), r.modelli.join(' ')].join(' ').toUpperCase().replace(/&TIMES;/g, '');
             return ric.split(' ').every(x => tt.indexOf(x) !== -1);
         });
     }
@@ -322,6 +322,7 @@ function bolOfTendina() {
                     '<span class="bol-of-testo"><strong>Ordine del ' + macDataCorta(o.data) + '</strong>' + (o.operatore ? ' ' + bolEsc(o.operatore) : '') +
                     (o.consegna ? ' &middot; ' + bolEsc(o.consegna) : '') + ' &middot; <strong>' + r.n + '</strong> in arrivo' + (r.clienti ? ' (' + r.clienti + ' per clienti)' : '') +
                     (r.qui ? ' &middot; <span class="bol-ok">' + r.qui + ' in questa bolla</span>' : '') +
+                    (o.note ? '<br><span class="bol-of-note">' + bolEsc(o.note) + '</span>' : '') +
                     '<br><small>' + r.modelli.join(' &middot; ') + '</small></span></label>';
             }).join('') + '</div>';
     }).join('');

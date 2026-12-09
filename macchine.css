@@ -2943,3 +2943,4 @@
 .bol-sez input, .bol-of input { width: 22px; height: 22px; flex-shrink: 0; margin: 2px 0 0; }
 .bol-of-testo { flex: 1; line-height: 1.4; font-size: 14px; }
 .bol-oppure { margin: 6px 0; }
+.bol-of-note { font-weight: 600; color: #1a4fa0; }
