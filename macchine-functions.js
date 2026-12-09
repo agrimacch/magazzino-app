@@ -888,7 +888,8 @@ function macPuoCaricoSingolo() {
 
 function macAggiornaPulsantiCarico() {
     const admin = macPuoCaricoSingolo();
-    ['mac-btn-carico', 'mac-btn-raffica'].forEach(id => {
+    // v9.6.0: la merce si carica dalla BOLLA; il carico libero (Carico, a raffica) resta all'admin per le eccezioni
+    ['mac-btn-carico', 'mac-btn-raffica', 'mac-btn-multi'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.classList.toggle('hidden', !admin);
     });
@@ -1762,7 +1763,8 @@ function macPianoCarico(articoloId, n, scelti) {
 function macScegliArrivi(art, n) {
     const cand = macCandidatiCarico(art.id);
     if (!cand.length) return Promise.resolve([]);
-    const proposti = new Set(macPropostaCarico(art.id, n).map(p => p.id));
+    // v9.6.0: metodo unico: senza un ordine chiaro (qui non c'e' la bolla) NESSUNA spunta proposta, sceglie chi carica
+    const proposti = new Set();
     return new Promise(resolve => {
         const vecchio = document.getElementById('mac-arrivi-modal');
         if (vecchio) vecchio.remove();
@@ -1804,8 +1806,8 @@ function macScegliArrivi(art, n) {
         m.innerHTML = '<div class="modal-content mac-modal-content">' +
             '<div class="modal-header"><h3>Per chi sono le macchine arrivate?</h3></div>' +
             '<div class="mac-arrivi-corpo">' +
-                '<p>Arrivano <strong>' + n + ' &times; ' + macEsc(macNome(art)) + '</strong>. Scegli tu da quale ordine al fornitore arrivano e per chi sono. ' +
-                'AGRIDESK ha messo la spunta su una <strong>proposta</strong>: controllala e cambiala se serve.</p>' +
+                '<p>Arrivano <strong>' + n + ' &times; ' + macEsc(macNome(art)) + '</strong>. <strong>Scegli tu</strong> da quale ordine al fornitore arrivano e per chi sono ' +
+                '(spunta le macchine o &quot;Spunta tutto questo ordine&quot;). Se non arrivano da un ordine (es. rientro dal conto visione) non spuntare niente.</p>' +
                 '<div class="mac-arrivi-lista">' + gruppi.map(gruppoHtml).join('') + '</div>' +
                 '<p class="mac-arrivi-conta" id="mac-arrivi-conta"></p>' +
                 '<p class="mac-aiuto">Le macchine che non scegli restano come sono (ordinate o da ordinare). Se ne scegli meno di ' + n +
@@ -2096,7 +2098,7 @@ function macCaricoAnteprima() {
         const liberi = x.n - usati.length;
         html += '<li><strong>' + macEsc(macNome(x.art)) + '</strong>: ' + x.n + ' pezz' + (x.n === 1 ? 'o' : 'i');
         if (usati.length) {
-            html += '<br>&#128100; proposta (al salvataggio scegli tu per chi sono): ' + usati.map(p =>
+            html += '<br>&#128100; in attesa di questo modello (al salvataggio scegli tu per chi sono): ' + usati.map(p =>
                 '<span class="mac-anteprima-cliente"><span class="mac-quadro mac-quadro-mini ' + MAC_STATI[p.stato].classe + '"></span>' + macEsc(p.cliente || '-') + '</span>'
             ).join(' ');
         }
@@ -3628,6 +3630,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // ----- Carico di piu' modelli (v8.8.0) -----
     macPickerImposta('mac-multi-search', 'mac-multi-results', null, macMultiAggiungi);
     document.getElementById('mac-btn-multi').addEventListener('click', macMultiApri);
+    const btnBolla = document.getElementById('mac-btn-bolla');   // v9.6.0: carico da bolla (scheda Bolle)
+    if (btnBolla) btnBolla.addEventListener('click', () => macSwitchTab('bolle'));
     document.getElementById('mac-multi-close').addEventListener('click', macMultiChiudi);
     document.getElementById('mac-multi-annulla').addEventListener('click', macMultiChiudi);
     document.getElementById('mac-multi-salva').addEventListener('click', macMultiSalva);

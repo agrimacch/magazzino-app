@@ -1279,3 +1279,9 @@ fornitore e righe; AGRIDESK riconosce i modelli del listino (codice articolo o m
 al fornitore il cui riferimento &egrave; scritto sulla bolla (es. "RIF COUPON N ..." nella nota dell'ordine). Le righe non riconosciute sono elencate.
 Si controlla e si salva come sempre.
 Attivazione: Edge Function `leggi-bolla` (file `supabase/leggi-bolla.ts`, Verify JWT acceso) e secret `ANTHROPIC_API_KEY`.
+
+## Metodo unico per il carico (v9.6.0)
+- La merce si carica **dalla bolla**: pulsante **Carico da bolla** in cima all'Inventario Macchine (apre la scheda Bolle), oppure il magazziniere da "Da caricare".
+- **Carico**, **Carico macchine** e **Carico a raffica** (carico senza bolla) restano solo all'**admin**, per le eccezioni (rientri dal conto visione, inventario).
+- **Nessuna spunta automatica**: AGRIDESK propone le macchine solo se c'&egrave; un ordine chiaro (riferimento scritto sulla bolla, oppure l'ordine che contiene
+  la merce della bolla). Altrimenti sceglie sempre chi registra/carica. Nel carico senza bolla non c'&egrave; mai una spunta proposta.
