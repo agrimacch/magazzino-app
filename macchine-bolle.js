@@ -630,6 +630,7 @@ async function bolControlla(id) {
         return;
     }
     if (!window.confirm('Confermi di aver controllato la bolla ' + bolTitolo(b) + '?\n\nNel quaderno le macchine scelte prendono l\'angolino "bolla ricevuta" e la bolla si stampa per l\'archivio.')) return;
+    const win = window.open('', '_blank');   // aperta adesso, durante il clic: poi ci va la stampa
     const adesso = new Date().toISOString();
     try {
         if (ids.length) {
@@ -645,6 +646,7 @@ async function bolControlla(id) {
                 dettaglio: 'BOLLA RICEVUTA (CONTROLLATA DA ' + bolChiSono().toUpperCase() + ') - ' + ddt };
         }));
     } catch (error) {
+        if (win) win.close();
         showCustomAlert('Non salvato:<br>' + bolEsc(error.message || error), 'Errore', '&#10060;');
         return;
     }
@@ -653,31 +655,93 @@ async function bolControlla(id) {
     bolRender();
     bolContaScrivania();
     bolDettaglio(id);
-    bolStampa(id);
+    bolStampa(id, win);
 }
 
 // ---------- stampa: la BOLLA ORIGINALE (foto o PDF) con la filigrana "PROCESSATA CON AGRIDESK" ----------
 // Filigrana nera trasparente in diagonale (non copre il testo) + riga in basso con chi l'ha controllata.
 // Il PDF viene trasformato in immagini pagina per pagina con pdf.js (lfCaricaPdfJs, listini-fornitori-functions.js).
 // Senza foto/PDF si stampa il riepilogo della bolla. Si stampa da un iframe nascosto (niente popup bloccati).
+// Scarica il file della bolla (download diretto: niente problemi di link o di permessi del browser)
+async function bolScaricaFile(b) {
+    const { data, error } = await supabaseClient.storage.from('bolle').download(b.foto_path);
+    if (error) throw error;
+    return data;   // Blob
+}
+
+// Scrive la filigrana DENTRO la pagina (canvas): diagonale, nera trasparente, grande quanto la pagina ma mai fuori;
+// in basso la riga "PROCESSATA CON AGRIDESK - controllata da ...".
+function bolFiligrana(canvas, piede) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    const testo = 'PROCESSATA CON AGRIDESK';
+    const ang = -Math.atan2(h, w);
+    const diag = Math.sqrt(w * w + h * h);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(ang);
+    ctx.font = '900 100px Arial, sans-serif';
+    const k = (diag * 0.62) / ctx.measureText(testo).width;   // il 62% della diagonale: resta dentro il foglio
+    const size = Math.max(20, Math.floor(100 * k));
+    ctx.font = '900 ' + size + 'px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+    ctx.fillText(testo, 0, 0);
+    ctx.restore();
+    // riga in basso, dentro la pagina
+    const fs = Math.max(12, Math.round(w / 90));
+    ctx.font = '700 ' + fs + 'px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    const tw = Math.min(w - 20, ctx.measureText(piede).width + 16);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillRect((w - tw) / 2, h - fs * 1.8, tw, fs * 1.6);
+    ctx.fillStyle = '#000';
+    ctx.fillText(piede, w / 2, h - fs * 0.45, w - 30);
+    return canvas.toDataURL('image/jpeg', 0.88);
+}
+
+function bolCaricaImmagine(src) {
+    return new Promise((ok, ko) => {
+        const im = new Image();
+        im.onload = () => ok(im);
+        im.onerror = () => ko(new Error('Immagine della bolla non leggibile (formato non supportato?)'));
+        im.src = src;
+    });
+}
+
+// Pagine della bolla ORIGINALE gia' con la filigrana (immagini). PDF: pagina per pagina con pdf.js.
 async function bolPagineOriginale(b) {
-    const url = await bolLinkFoto(b);
-    if (!url) return [];
-    if (!/\.pdf$/i.test(b.foto_path || '')) return [url];
-    const pdfjs = await lfCaricaPdfJs();
-    const buf = await (await fetch(url)).arrayBuffer();
-    const doc = await pdfjs.getDocument({ data: buf }).promise;
+    if (!b.foto_path) return [];
+    const blob = await bolScaricaFile(b);
+    const piede = 'PROCESSATA CON AGRIDESK' + (b.controllata_by ? ' - controllata da ' + b.controllata_by + ' il ' + bolDataOra(b.controllata_at) : '') + ' - ' + bolTitolo(b);
     const pagine = [];
-    for (let i = 1; i <= Math.min(doc.numPages, 20); i++) {
-        const pg = await doc.getPage(i);
-        const vp = pg.getViewport({ scale: 2 });
+    if (/\.pdf$/i.test(b.foto_path) || /pdf/i.test(blob.type || '')) {
+        const pdfjs = await lfCaricaPdfJs();
+        const doc = await pdfjs.getDocument({ data: await blob.arrayBuffer() }).promise;
+        for (let i = 1; i <= Math.min(doc.numPages, 20); i++) {
+            const pg = await doc.getPage(i);
+            const vp = pg.getViewport({ scale: 2 });
+            const c = document.createElement('canvas');
+            c.width = vp.width; c.height = vp.height;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+            await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+            pagine.push(bolFiligrana(c, piede));
+        }
+        return pagine;
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+        const im = await bolCaricaImmagine(url);
         const c = document.createElement('canvas');
-        c.width = vp.width; c.height = vp.height;
+        c.width = im.naturalWidth; c.height = im.naturalHeight;
         const ctx = c.getContext('2d');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-        await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-        pagine.push(c.toDataURL('image/jpeg', 0.85));
-    }
+        ctx.drawImage(im, 0, 0);
+        pagine.push(bolFiligrana(c, piede));
+    } finally { URL.revokeObjectURL(url); }
     return pagine;
 }
 
@@ -700,26 +764,43 @@ function bolPiedeStampa(b) {
         ' &middot; ' + bolEsc(bolTitolo(b));
 }
 
-async function bolStampa(id) {
+// win: finestra gia' aperta durante il clic (su iPad/Safari la stampa da una finestra nascosta stamperebbe la pagina di AGRIDESK)
+async function bolStampa(id, win) {
     const b = bolElenco.find(x => x.id === id);
-    if (!b) return;
+    if (!b) { if (win) win.close(); return; }
+    if (!win) win = window.open('', '_blank');
+    if (win) { try { win.document.write('<p style="font-family:Arial;padding:20px">Preparo la stampa della bolla...</p>'); } catch (e) { /* niente */ } }
     let pagine = [];
-    try { pagine = await bolPagineOriginale(b); }
-    catch (e) { console.warn('Bolla originale non disponibile:', e); pagine = []; }
+    if (b.foto_path) {
+        try { pagine = await bolPagineOriginale(b); }
+        catch (e) {
+            console.warn('Bolla originale non disponibile:', e);
+            await showCustomAlert('Non riesco a leggere la foto/PDF della bolla:<br>' + bolEsc(e.message || e) +
+                '<br><br>Stampo il riepilogo. Prova a ricaricare la foto con <strong>Modifica</strong> (se &egrave; ancora da controllare).', 'Stampa bolla', '&#9888;&#65039;');
+        }
+    }
     const corpo = pagine.length
-        ? pagine.map(src => '<div class="pag"><img src="' + src + '"><div class="fil">PROCESSATA CON AGRIDESK</div><div class="piede">' + bolPiedeStampa(b) + '</div></div>').join('')
+        ? pagine.map(src => '<div class="pag"><img src="' + src + '"></div>').join('')
         : bolRiepilogoHtml(b);
     const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + bolEsc(bolTitolo(b)) + '</title><style>' +
         '@page{size:A4;margin:6mm}html,body{margin:0;padding:0;font-family:Arial,sans-serif;color:#000}' +
-        '.pag{position:relative;width:198mm;height:283mm;page-break-after:always;break-after:page;display:flex;align-items:center;justify-content:center;overflow:hidden}' +
+        '.pag{position:relative;width:100%;height:270mm;page-break-after:always;break-after:page;display:flex;align-items:center;justify-content:center;overflow:hidden}' +
         '.pag:last-child{page-break-after:auto;break-after:auto}' +
-        '.pag img{max-width:100%;max-height:272mm;object-fit:contain}' +
-        '.fil{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font-size:46pt;font-weight:900;letter-spacing:2px;' +
+        '.pag img{max-width:100%;max-height:270mm;object-fit:contain}' +
+        '.fil{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font-size:28pt;font-weight:900;letter-spacing:2px;' +
             'color:rgba(0,0,0,0.13);white-space:nowrap;pointer-events:none}' +
         '.piede{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:8pt;color:#000}' +
         '.riep{flex-direction:column;justify-content:flex-start;font-size:12px}.riep h1{font-size:18px}' +
         'table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:5px;text-align:left;vertical-align:top}' +
         '</style></head><body>' + corpo + '</body></html>';
+    if (win && !win.closed) {
+        win.document.open(); win.document.write(html); win.document.close();
+        const imgs = Array.from(win.document.querySelectorAll('img'));
+        await Promise.all(imgs.map(im => im.complete ? null : new Promise(ok => { im.onload = ok; im.onerror = ok; })));
+        setTimeout(() => { try { win.focus(); win.print(); } catch (e) { console.warn('Stampa:', e); } }, 300);
+        return;
+    }
+    // finestra bloccata dal browser: stampa da un iframe (va bene sul computer)
     let fr = document.getElementById('bol-stampa-frame');
     if (fr) fr.remove();
     fr = document.createElement('iframe');
