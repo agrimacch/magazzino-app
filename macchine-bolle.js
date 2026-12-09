@@ -67,6 +67,7 @@ async function bolApri() {
     }
     bolRender();
     if (window.bolDaAprire) { const id = window.bolDaAprire; window.bolDaAprire = null; bolDettaglio(id); }
+    bolPuliziaAnnuale().catch(e => console.warn('Pulizia bolle:', e));
 }
 
 // ---------- elenco ----------
@@ -655,31 +656,70 @@ async function bolControlla(id) {
     bolStampa(id);
 }
 
-// ---------- stampa (iframe nascosto: funziona anche dopo le attese, niente popup bloccati) ----------
-async function bolStampa(id) {
-    const b = bolElenco.find(x => x.id === id);
-    if (!b) return;
-    let url = null;
-    try { url = await bolLinkFoto(b); } catch (e) { url = null; }
-    const immagine = url && !/\.pdf$/i.test(b.foto_path || '');
-    const righe = (bolRighe[id] || []).map(r => {
+// ---------- stampa: la BOLLA ORIGINALE (foto o PDF) con la filigrana "PROCESSATA CON AGRIDESK" ----------
+// Filigrana nera trasparente in diagonale (non copre il testo) + riga in basso con chi l'ha controllata.
+// Il PDF viene trasformato in immagini pagina per pagina con pdf.js (lfCaricaPdfJs, listini-fornitori-functions.js).
+// Senza foto/PDF si stampa il riepilogo della bolla. Si stampa da un iframe nascosto (niente popup bloccati).
+async function bolPagineOriginale(b) {
+    const url = await bolLinkFoto(b);
+    if (!url) return [];
+    if (!/\.pdf$/i.test(b.foto_path || '')) return [url];
+    const pdfjs = await lfCaricaPdfJs();
+    const buf = await (await fetch(url)).arrayBuffer();
+    const doc = await pdfjs.getDocument({ data: buf }).promise;
+    const pagine = [];
+    for (let i = 1; i <= Math.min(doc.numPages, 20); i++) {
+        const pg = await doc.getPage(i);
+        const vp = pg.getViewport({ scale: 2 });
+        const c = document.createElement('canvas');
+        c.width = vp.width; c.height = vp.height;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+        pagine.push(c.toDataURL('image/jpeg', 0.85));
+    }
+    return pagine;
+}
+
+function bolRiepilogoHtml(b) {
+    const righe = (bolRighe[b.id] || []).map(r => {
         const a = macArticolo(r.articolo_id);
         const pezzi = (r.pezzi || []).map(pid => macPezzi.find(x => x.id === pid)).filter(Boolean);
         const lib = r.qta - pezzi.length;
         const per = pezzi.map(p => (p.cliente || 'Senza cliente') + (p.matricola ? ' (matr. ' + p.matricola + ')' : '')).concat(lib > 0 ? [lib + ' disponibil' + (lib === 1 ? 'e' : 'i')] : []);
         return '<tr><td>' + r.qta + '</td><td>' + bolEsc(a ? macNome(a) : '?') + '</td><td>' + per.map(bolEsc).join('<br>') + '</td></tr>';
     }).join('');
-    const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + bolEsc(bolTitolo(b)) + '</title><style>' +
-        'body{font-family:Arial,sans-serif;font-size:12px;margin:14mm;color:#111}h1{font-size:18px;margin:0 0 4px}' +
-        '.timbro{display:inline-block;border:3px solid #2e7d32;color:#2e7d32;font-weight:700;padding:6px 12px;margin:8px 0;transform:rotate(-2deg);font-size:14px}' +
-        'table{width:100%;border-collapse:collapse;margin-top:10px}td,th{border:1px solid #999;padding:5px;text-align:left;vertical-align:top}th{background:#eee}' +
-        'img{max-width:100%;margin-top:14px;page-break-before:always}</style></head><body>' +
-        '<h1>Bolla ' + bolEsc(bolTitolo(b)) + '</h1>' +
-        '<div>Registrata da ' + bolEsc(macChi(b.created_by)) + ' il ' + bolDataOra(b.created_at) + '</div>' +
-        '<div class="timbro">PROCESSATA CON AGRIDESK' + (b.controllata_by ? ' &middot; CONTROLLATA DA ' + bolEsc(String(b.controllata_by).toUpperCase()) + ' IL ' + bolDataOra(b.controllata_at) : '') + '</div>' +
-        (b.note ? '<div>Note: ' + bolEsc(b.note) + '</div>' : '') +
+    return '<div class="pag riep"><h1>Bolla ' + bolEsc(bolTitolo(b)) + '</h1>' +
+        '<p>(foto o PDF della bolla non allegati: riepilogo)</p>' +
         '<table><thead><tr><th>Q.t&agrave;</th><th>Modello</th><th>Per chi</th></tr></thead><tbody>' + righe + '</tbody></table>' +
-        (immagine ? '<img src="' + url + '">' : '') + '</body></html>';
+        '<div class="fil">PROCESSATA CON AGRIDESK</div><div class="piede">' + bolPiedeStampa(b) + '</div></div>';
+}
+
+function bolPiedeStampa(b) {
+    return 'PROCESSATA CON AGRIDESK' + (b.controllata_by ? ' &middot; controllata da ' + bolEsc(b.controllata_by) + ' il ' + bolDataOra(b.controllata_at) : '') +
+        ' &middot; ' + bolEsc(bolTitolo(b));
+}
+
+async function bolStampa(id) {
+    const b = bolElenco.find(x => x.id === id);
+    if (!b) return;
+    let pagine = [];
+    try { pagine = await bolPagineOriginale(b); }
+    catch (e) { console.warn('Bolla originale non disponibile:', e); pagine = []; }
+    const corpo = pagine.length
+        ? pagine.map(src => '<div class="pag"><img src="' + src + '"><div class="fil">PROCESSATA CON AGRIDESK</div><div class="piede">' + bolPiedeStampa(b) + '</div></div>').join('')
+        : bolRiepilogoHtml(b);
+    const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + bolEsc(bolTitolo(b)) + '</title><style>' +
+        '@page{size:A4;margin:6mm}html,body{margin:0;padding:0;font-family:Arial,sans-serif;color:#000}' +
+        '.pag{position:relative;width:198mm;height:283mm;page-break-after:always;break-after:page;display:flex;align-items:center;justify-content:center;overflow:hidden}' +
+        '.pag:last-child{page-break-after:auto;break-after:auto}' +
+        '.pag img{max-width:100%;max-height:272mm;object-fit:contain}' +
+        '.fil{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font-size:46pt;font-weight:900;letter-spacing:2px;' +
+            'color:rgba(0,0,0,0.13);white-space:nowrap;pointer-events:none}' +
+        '.piede{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:8pt;color:#000}' +
+        '.riep{flex-direction:column;justify-content:flex-start;font-size:12px}.riep h1{font-size:18px}' +
+        'table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:5px;text-align:left;vertical-align:top}' +
+        '</style></head><body>' + corpo + '</body></html>';
     let fr = document.getElementById('bol-stampa-frame');
     if (fr) fr.remove();
     fr = document.createElement('iframe');
@@ -688,9 +728,30 @@ async function bolStampa(id) {
     document.body.appendChild(fr);
     const doc = fr.contentWindow.document;
     doc.open(); doc.write(html); doc.close();
-    const vai = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { console.warn('Stampa:', e); } };
-    const img = doc.querySelector('img');
-    if (img && !img.complete) { img.onload = vai; img.onerror = vai; } else setTimeout(vai, 300);
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    await Promise.all(imgs.map(im => im.complete ? null : new Promise(ok => { im.onload = ok; im.onerror = ok; })));
+    setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { console.warn('Stampa:', e); } }, 200);
+}
+
+// ---------- pulizia annuale: le foto/PDF delle bolle caricate o annullate da piu' di un anno si cancellano ----------
+// (una volta stampate non servono piu'). La bolla resta nell'elenco e nei report, senza il file.
+// La fa da solo l'admin quando apre la scheda Bolle, al massimo una volta al giorno.
+async function bolPuliziaAnnuale() {
+    if (currentUserRole !== 'admin') return;
+    const oggi = new Date().toISOString().slice(0, 10);
+    try { if (localStorage.getItem('agdBollePulizia') === oggi) return; } catch (e) { /* niente */ }
+    const limite = new Date(Date.now() - 365 * 86400000).toISOString();
+    const { data, error } = await supabaseClient.from('macchine_bolle').select('id, foto_path')
+        .not('foto_path', 'is', null).in('stato', ['CARICATA', 'ANNULLATA']).lt('created_at', limite).limit(500);
+    if (error || !data || !data.length) { try { localStorage.setItem('agdBollePulizia', oggi); } catch (e) { /* niente */ } return; }
+    for (let i = 0; i < data.length; i += 100) {
+        const gruppo = data.slice(i, i + 100);
+        const rm = await supabaseClient.storage.from('bolle').remove(gruppo.map(x => x.foto_path));
+        if (rm.error) { console.warn('Pulizia bolle:', rm.error.message); return; }
+        await supabaseClient.from('macchine_bolle').update({ foto_path: null }).in('id', gruppo.map(x => x.id));
+    }
+    console.log('Pulizia bolle: cancellati ' + data.length + ' file di bolle con piu\' di un anno');
+    try { localStorage.setItem('agdBollePulizia', oggi); } catch (e) { /* niente */ }
 }
 
 // ---------- carico ----------

@@ -1262,3 +1262,7 @@ Inventario Macchine, scheda **Bolle**. Database: eseguire una volta `supabase/bo
    Le macchine entrano in casa con la bolla; il dettaglio dice per ogni ordine al fornitore **"arrivato tutto"** o **"ne restano N in arrivo"**. Stato: **Caricata**.
 - **Modifica** solo finch&eacute; &egrave; da controllare. **Annulla bolla**: le macchine tornano solo "in arrivo", gli ordini al fornitore non si toccano.
 - Il carico normale (Carico, a raffica) funziona come prima.
+- **Stampa**: si stampa la **bolla originale** (foto o PDF, tutte le pagine) con la filigrana nera trasparente in diagonale "PROCESSATA CON AGRIDESK"
+  (non copre il testo) e in basso chi l'ha controllata e quando. Senza foto/PDF si stampa il riepilogo.
+- **Pulizia annuale**: le foto/PDF delle bolle caricate o annullate da pi&ugrave; di un anno si cancellano da sole (le fa l'admin aprendo la scheda Bolle);
+  la bolla resta nell'elenco e nei report, senza il file.
