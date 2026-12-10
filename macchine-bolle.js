@@ -830,7 +830,7 @@ function bolDettaglio(id) {
         if (az === 'modifica') bolModifica(b.id);
         else if (az === 'controlla') bolControlla(b.id);
         else if (az === 'stampa') bolStampa(b.id);
-        else if (az === 'stampa-server') bolStampaServer(b.id, false);
+        else if (az === 'stampa-server') bolStampaServer(b.id, false, x);
         else if (az === 'carica') bolCaricoApri(b.id);
         else if (az === 'annulla') bolAnnulla(b.id);
     }));
@@ -1092,9 +1092,12 @@ function bolNomeFile(b) {
     return (d + ' ' + (b.fornitore || '') + ' DDT ' + b.numero).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
 }
 
-async function bolStampaServer(id, silenziosa) {
+async function bolStampaServer(id, silenziosa, btn) {
     const b = bolElenco.find(x => x.id === id);
     if (!b) return false;
+    // il pulsante mostra che sta lavorando (preparare il PDF richiede qualche secondo)
+    const testoBtn = btn ? btn.innerHTML : '';
+    if (btn) { if (btn.disabled) return false; btn.disabled = true; btn.innerHTML = 'Preparo la stampa&hellip;'; }
     try {
         if (!b.foto_path) throw new Error('la bolla non ha foto o PDF');
         if (typeof pdfCaricaLibrerie === 'function') await pdfCaricaLibrerie();
@@ -1119,12 +1122,14 @@ async function bolStampaServer(id, silenziosa) {
             try { if (error && error.context && error.context.json) { const j = await error.context.json(); if (j && j.errore) msg = j.errore; } } catch (e) { /* niente */ }
             throw new Error(msg);
         }
-        if (typeof magToast === 'function') magToast('Bolla mandata alla stampante del negozio');
-        else showCustomAlert('Bolla mandata alla stampante del negozio: esce entro un minuto.', 'Stampa', '&#128424;&#65039;');
+        // avviso sopra le finestre a pagina intera (il "toast" restava nascosto sotto)
+        showCustomAlert('Bolla mandata alla stampante del negozio: esce entro un minuto.<br>Il PDF resta anche sul server in BOLLE ' + bolEsc(String(b.data || new Date().toISOString()).slice(0, 4)) + '.', 'Stampa in negozio', '&#128424;&#65039;');
         return true;
     } catch (e) {
         if (!silenziosa) await showCustomAlert('Stampa in negozio non riuscita:<br>' + bolEsc(e.message || e), 'Stampa', '&#9888;&#65039;');
         return false;
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = testoBtn; }
     }
 }
 
