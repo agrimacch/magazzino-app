@@ -1302,3 +1302,9 @@ non pi&ugrave; una scheda dell'Inventario Macchine. Il pulsante **Carico da boll
   le matricole dei componenti ("Serial-Nr") vanno alla riga principale.
 - Le matricole lette sulla bolla si vedono nella registrazione e si propongono al carico (ufficio e magazziniere): si controllano sulla macchina.
   Database: `supabase/bolle-matricole.sql` e rieseguire `supabase/magazziniere-bolle.sql`.
+
+## Ordini clienti: togliere una macchina gia' consegnata (v9.6.0)
+In **Modifica** dell'ordine si pu&ograve; togliere una riga o abbassare la quantit&agrave; anche se la macchina &egrave; gi&agrave; **consegnata**
+(es. aggiunta per errore a un ordine chiuso): si tolgono prima le da ordinare, poi le ordinate, poi quelle in casa e per ultime le consegnate.
+Con conferma, la macchina consegnata **torna in casa disponibile** (movimento "ERA CONSEGNATA: TORNA IN CASA DISPONIBILE").
+Se era gi&agrave; registrata in EASY per il cliente, va sistemata anche in EASY.

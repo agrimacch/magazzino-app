@@ -320,6 +320,7 @@ function ordPezziRiga(rigaId) {
 function ordQtaMinima(r) {
     if (!r.articolo_id) return 0;   // riga libera: anche 0 (riga di testo)
     if (!r.rigaId) return 1;
+    return 1;   // v9.6.0: anche le macchine consegnate si possono togliere (tornano in casa disponibili, con conferma)
     const a = macArticolo(r.articolo_id);
     const consegnate = ordPezziRiga(r.rigaId).filter(p => p.stato === 'CONSEGNATA');
     if (!consegnate.length) return 1;
@@ -1125,7 +1126,7 @@ function ordRenderFormRighe() {
             giaHtml = '<div class="ord-riga-info ord-riga-gia">&#128203; Gi&agrave; nell\'ordine (' + r.quantitaOrig + '): ' +
                 (MAC_ORDINE_STATI.filter(st => conta[st]).map(st => conta[st] + ' ' + MAC_STATI[st].etichetta.toLowerCase()).join(', ') || 'nessuna macchina') +
                 (r.quantita < r.quantitaOrig ? '<br>&#8617;&#65039; Ne togli ' + (r.quantitaOrig - r.quantita) + ': prima le da ordinare, poi le ordinate (restano ordinate senza cliente), poi quelle in casa (tornano disponibili)' : '') +
-                (consegnate ? '<br>&#9888;&#65039; ' + consegnate + ' gi&agrave; consegnat' + (consegnate === 1 ? 'a' : 'e') + ': non si possono togliere' : '') +
+                (consegnate ? '<br>&#9888;&#65039; ' + consegnate + ' gi&agrave; consegnat' + (consegnate === 1 ? 'a' : 'e') + ': si tolgono per ultime e tornano in casa disponibili' : '') +
                 (nuove > 0 ? '<br>&#10133; Ne aggiungi ' + nuove + ': scegli qui sotto da dove arrivano' : '') +
                 '</div>';
         }
@@ -2584,8 +2585,8 @@ function ordApriModifica(id) {
 function ordPezziDaTogliere(r) {
     const tolte = r.quantitaOrig - r.quantita;
     if (tolte <= 0 || !r.articolo_id) return [];
-    const priorita = { DA_ORDINARE: 0, ORDINATA: 1, IN_CASA: 2 };
-    const pz = ordPezziRiga(r.rigaId).filter(p => p.stato !== 'CONSEGNATA')
+    const priorita = { DA_ORDINARE: 0, ORDINATA: 1, IN_CASA: 2, CONSEGNATA: 3 };   // v9.6.0: anche le consegnate, per ultime
+    const pz = ordPezziRiga(r.rigaId)
         .sort((x, y) => (priorita[x.stato] - priorita[y.stato]) || (y.id - x.id));
     const lista = [];
     ordFabbisogno(r, tolte).forEach(f => {
@@ -2598,7 +2599,7 @@ function ordPezziDaTogliere(r) {
 // ordinate = restano ordinate al fornitore senza cliente (in arrivo libere). Le consegnate non si toccano.
 async function ordLiberaPezzi(pezzi, numeroTesto, motivo, adesso, utente, log) {
     for (const p of pezzi) {
-        if (p.stato === 'CONSEGNATA') continue;
+        if (p.stato === 'CONSEGNATA' && motivo.indexOf('MODIFICA ORDINE') !== 0) continue;   // annullo ordine: le consegnate restano
         if (p.stato === 'DA_ORDINARE') {
             const { error } = await supabaseClient.from('macchine_pezzi').delete().eq('id', p.id);
             if (error) throw error;
@@ -2608,13 +2609,16 @@ async function ordLiberaPezzi(pezzi, numeroTesto, motivo, adesso, utente, log) {
             continue;
         }
         const agg = { cliente: null, ordine_id: null, ordine_riga_id: null, set_id: null, updated_at: adesso, updated_by: utente };
+        const eraConsegnata = p.stato === 'CONSEGNATA';
+        if (eraConsegnata) { agg.stato = 'IN_CASA'; agg.data_consegna = null; }   // v9.6.0: tolta da un ordine chiuso
+        const statoPrima = p.stato;
         const { error } = await supabaseClient.from('macchine_pezzi').update(agg).eq('id', p.id);
         if (error) throw error;
         const era = p.cliente;
         Object.assign(p, agg);
-        log.push({ pezzo_id: p.id, articolo_id: p.articolo_id, tipo: 'ORDINE', stato_prima: p.stato, stato_dopo: p.stato,
+        log.push({ pezzo_id: p.id, articolo_id: p.articolo_id, tipo: 'ORDINE', stato_prima: statoPrima, stato_dopo: p.stato,
             cliente: null, matricola: p.matricola, netto: p.netto_carico,
-            dettaglio: numeroTesto + ' - ' + motivo + ' - ' + (p.stato === 'IN_CASA' ? 'TORNA DISPONIBILE' : 'RESTA ORDINATA SENZA CLIENTE') + ' (ERA DI ' + (era || '-') + ')' });
+            dettaglio: numeroTesto + ' - ' + motivo + ' - ' + (eraConsegnata ? 'ERA CONSEGNATA: TORNA IN CASA DISPONIBILE' : p.stato === 'IN_CASA' ? 'TORNA DISPONIBILE' : 'RESTA ORDINATA SENZA CLIENTE') + ' (ERA DI ' + (era || '-') + ')' });
     }
 }
 
@@ -2640,17 +2644,18 @@ async function ordSalvaModifica() {
     });
     const righeOrig = ordRigheOrdine(o);
     const tolte = righeOrig.filter(x => !ordFormRighe.some(r => r.rigaId === x.id));
-    tolte.forEach(x => {
-        if (ordPezziRiga(x.id).some(p => p.stato === 'CONSEGNATA')) {
-            errori.push('<strong>' + macEsc(x.descrizione) + '</strong> ha macchine gi&agrave; consegnate: la riga non si pu&ograve; togliere');
-        }
-    });
     ordControllaMacchine(errori);
     if (errori.length) {
         await showCustomAlert(errori.join('<br>'), 'Controlla l\'ordine', '&#9888;&#65039;');
         return;
     }
     const cambiaRighe = tolte.length || ordFormRighe.some(r => !r.rigaId || r.quantita !== r.quantitaOrig);
+    // v9.6.0: macchine CONSEGNATE tolte dall'ordine (es. aggiunta per errore a un ordine chiuso): tornano in casa disponibili
+    const consTolte = tolte.reduce((n, x) => n + ordPezziRiga(x.id).filter(p => p.stato === 'CONSEGNATA').length, 0) +
+        ordFormRighe.filter(r => r.rigaId && r.quantita < r.quantitaOrig).reduce((n, r) => n + ordPezziDaTogliere(r).filter(p => p.stato === 'CONSEGNATA').length, 0);
+    if (consTolte && !window.confirm('Togli ' + consTolte + ' macchin' + (consTolte === 1 ? 'a gia\' CONSEGNATA' : 'e gia\' CONSEGNATE') + ' dall\'ordine N. ' + ordNumero(o) + '.\n\n' +
+        'Torna' + (consTolte === 1 ? '' : 'no') + ' IN CASA, disponibil' + (consTolte === 1 ? 'e' : 'i') + ' alla vendita (come se non fosse mai stata consegnata).\n' +
+        'Se era gia\' stata registrata in EASY per il cliente, sistemala anche in EASY.\n\nProcedo?')) return;
     if (cambiaRighe && !window.confirm('Salvare le modifiche alle righe dell\'ordine N. ' + ordNumero(o) + '?\n\n' +
         '- Le macchine tolte: le da ordinare spariscono dal quaderno, quelle in casa tornano disponibili, le ordinate restano ordinate senza cliente\n' +
         '- Le macchine aggiunte: prese in casa, in arrivo o da ordinare come hai scelto')) return;
