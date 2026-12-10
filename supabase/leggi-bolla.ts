@@ -12,7 +12,8 @@
 //
 // Impostazione su Supabase:
 //   Edge Functions > Deploy a new function > nome: leggi-bolla > incolla questo file > Deploy
-//   "Verify JWT" ACCESO (la puo' usare solo chi e' collegato ad AGRIDESK)
+//   "Verify JWT with legacy secret" SPENTO: il controllo che chi chiama sia collegato ad AGRIDESK lo fa la funzione
+//   (chiede a Supabase chi e' l'utente del token: funziona sia con le chiavi vecchie sia con quelle nuove)
 //   Secrets: ANTHROPIC_API_KEY = la chiave API di Anthropic (console.anthropic.com > API Keys)
 // ============================================================
 
@@ -49,6 +50,19 @@ Regole:
 Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
     if (req.method !== 'POST') return risposta({ errore: 'Solo POST' }, 405);
+
+    // Solo utenti collegati ad AGRIDESK (niente spese da chi non e' autorizzato)
+    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const url = Deno.env.get('SUPABASE_URL') || '';
+    const anon = Deno.env.get('SUPABASE_ANON_KEY') || '';
+    if (!token || !url) return risposta({ errore: 'Accesso non autorizzato' }, 401);
+    try {
+        const u = await fetch(url + '/auth/v1/user', { headers: { Authorization: 'Bearer ' + token, apikey: anon || token } });
+        const utente = u.ok ? await u.json() : null;
+        if (!utente || !utente.id || !utente.email) return risposta({ errore: 'Accesso non autorizzato: rifai il login in AGRIDESK' }, 401);
+    } catch {
+        return risposta({ errore: 'Controllo accesso non riuscito' }, 401);
+    }
     const chiave = Deno.env.get('ANTHROPIC_API_KEY');
     if (!chiave) return risposta({ errore: 'Manca il secret ANTHROPIC_API_KEY nelle Edge Functions di Supabase' }, 500);
 
