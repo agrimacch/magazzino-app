@@ -943,12 +943,19 @@ function bolCaricaImmagine(src) {
 }
 
 // Pagine della bolla ORIGINALE gia' con la filigrana (immagini). PDF: pagina per pagina con pdf.js.
+// Tutte le pagine della bolla: il file principale e le pagine in piu' arrivate da Telegram (foto_altre)
 async function bolPagineOriginale(b) {
     if (!b.foto_path) return [];
-    const blob = await bolScaricaFile(b);
+    let tutte = await bolPagineFile(b, b.foto_path);
+    for (const altro of (b.foto_altre || [])) tutte = tutte.concat(await bolPagineFile(b, altro));
+    return tutte;
+}
+
+async function bolPagineFile(b, percorso) {
+    const blob = await bolScaricaFile({ foto_path: percorso });
     const piede = 'PROCESSATA CON AGRIDESK' + (b.controllata_by ? ' - controllata da ' + b.controllata_by + ' il ' + bolDataOra(b.controllata_at) : '') + ' - ' + bolTitolo(b);
     const pagine = [];
-    if (/\.pdf$/i.test(b.foto_path) || /pdf/i.test(blob.type || '')) {
+    if (/\.pdf$/i.test(percorso) || /pdf/i.test(blob.type || '')) {
         const pdfjs = await lfCaricaPdfJs();
         const doc = await pdfjs.getDocument({ data: await blob.arrayBuffer() }).promise;
         for (let i = 1; i <= Math.min(doc.numPages, 20); i++) {

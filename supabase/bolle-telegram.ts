@@ -169,6 +169,18 @@ async function gestisciMessaggio(msg: any) {
         }], 'return=minimal');
     } catch (e) {
         if ((e as any).stato === 409 || /23505|duplicate/i.test(String((e as any).testo || ''))) {
+            // stesso numero: se e' ancora una BOZZA, e' un'altra PAGINA della stessa bolla -> si aggiunge
+            const forn = fornitore ? 'fornitore=eq.' + encodeURIComponent(fornitore) + '&' : '';
+            const es = await db('macchine_bolle?select=id,bozza,letta,foto_altre&' + forn + 'numero=eq.' + encodeURIComponent(numero) + '&stato=neq.ANNULLATA&limit=1').catch(() => []);
+            const b = Array.isArray(es) && es[0];
+            if (b && b.bozza) {
+                const vecchia = b.letta && Array.isArray(b.letta.righe) ? b.letta : { righe: [] };
+                const unita = { ...vecchia, righe: vecchia.righe.concat(Array.isArray(letta?.righe) ? letta.righe : []),
+                    riferimenti: [].concat(vecchia.riferimenti || [], letta?.riferimenti || []) };
+                await db('macchine_bolle?id=eq.' + b.id, 'PATCH', { letta: unita, foto_altre: (b.foto_altre || []).concat([percorso]), updated_at: new Date().toISOString() }, 'return=minimal');
+                await rispondi(chat, msg.message_id, '\u2795 Pagina aggiunta alla bolla DDT ' + numero + ' (ora ' + unita.righe.length + ' righe).');
+                return;
+            }
             await fetch(Deno.env.get('SUPABASE_URL') + '/storage/v1/object/bolle/' + percorso, { method: 'DELETE', headers: intestazioni() }).catch(() => {});
             await rispondi(chat, msg.message_id, '⚠️ Bolla ' + (fornitore ? fornitore + ' ' : '') + 'DDT ' + numero + ' GIA\' REGISTRATA in AGRIDESK: non l\'ho aggiunta di nuovo.');
             return;
