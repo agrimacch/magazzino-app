@@ -66,6 +66,8 @@ class MyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         # Aggiungi header per permettere fotocamera
         self.send_header('Permissions-Policy', 'camera=(self)')
+        # Prove in locale: niente cache, cosi' iPad e PC vedono sempre l'ultima modifica di CSS e JS
+        self.send_header('Cache-Control', 'no-store, must-revalidate')
         super().end_headers()
 
 Handler = MyHTTPRequestHandler
