@@ -621,21 +621,19 @@ function ordRenderFatture() {
     box.classList.toggle('hidden', !fattura);
     if (!fattura) return;
     const lista = document.getElementById('ord-fatture-lista');
+    // v9.6.1: si scrive il riferimento del DDT (numero e data), non piu' la fattura (stessa colonna "fatture")
     lista.innerHTML = !ordFatture.length
-        ? '<div class="ord-acconti-vuoto">Nessuna fattura ancora: aggiungila quando la fai (anche dopo).</div>'
-        : ordFatture.map((f, i) => '<div class="ord-fattura-riga">' +
-            '<select title="Tipo di fattura" onchange="ordFatturaCampo(' + i + ', \'tipo\', this.value)">' +
-                Object.keys(ORD_TIPI_FATTURA).map(t => '<option value="' + t + '"' + (f.tipo === t ? ' selected' : '') + '>' + ORD_TIPI_FATTURA[t] + '</option>').join('') + '</select>' +
-            '<input type="text" autocomplete="off" placeholder="numero" value="' + macEsc(f.numero || '') + '" oninput="ordFatturaCampo(' + i + ', \'numero\', this.value)">' +
-            '<input type="date" value="' + macEsc(f.data || '') + '" max="' + ordOggiISO() + '" title="Data della fattura" onchange="ordFatturaCampo(' + i + ', \'data\', this.value)">' +
-            '<button type="button" class="ord-acconto-togli" title="Togli questa fattura" onclick="ordTogliFattura(' + i + ')">&#10006;</button>' +
+        ? '<div class="ord-acconti-vuoto">Nessun DDT ancora: aggiungi il riferimento quando lo fai (anche dopo).</div>'
+        : ordFatture.map((f, i) => '<div class="ord-fattura-riga ord-ddt-riga">' +
+            '<span class="ord-ddt-etich">Rif. DDT n.</span>' +
+            '<input type="text" autocomplete="off" placeholder="numero DDT" value="' + macEsc(f.numero || '') + '" oninput="ordFatturaCampo(' + i + ', \'numero\', this.value)">' +
+            '<input type="date" value="' + macEsc(f.data || '') + '" max="' + ordOggiISO() + '" title="Data del DDT" onchange="ordFatturaCampo(' + i + ', \'data\', this.value)">' +
+            '<button type="button" class="ord-acconto-togli" title="Togli questo DDT" onclick="ordTogliFattura(' + i + ')">&#10006;</button>' +
         '</div>').join('');
 }
 
 function ordAggiungiFattura() {
-    // la prima e' di solito complessiva; se c'e' gia' un acconto propongo "di acconto"
-    const tipo = !ordFatture.length && ordAcconti.length && !document.getElementById('ord-pagato').checked ? 'ACCONTO' : 'COMPLESSIVA';
-    ordFatture.push({ tipo: tipo, numero: '', data: ordOggiISO() });
+    ordFatture.push({ tipo: 'DDT', numero: '', data: ordOggiISO() });   // v9.6.1: riferimento DDT
     ordRenderFatture();
     const campi = document.querySelectorAll('#ord-fatture-lista .ord-fattura-riga input[type="text"]');
     if (campi.length) campi[campi.length - 1].focus();
@@ -658,9 +656,9 @@ function ordLeggiFatture() {
     ordFatture.forEach((f, i) => {
         const numero = listinoPulisciTesto(f.numero);
         if (!numero) return;   // senza numero la riga si ignora (la fattura si scrive anche dopo)
-        if (!f.data) { errore = errore || 'Fattura ' + (i + 1) + ': manca la data'; return; }
-        if (f.data > ordOggiISO()) { errore = errore || 'Fattura ' + (i + 1) + ': la data &egrave; nel futuro'; return; }
-        lista.push({ tipo: ORD_TIPI_FATTURA[f.tipo] ? f.tipo : 'COMPLESSIVA', numero: numero, data: f.data });
+        if (!f.data) { errore = errore || 'DDT ' + (i + 1) + ': manca la data'; return; }
+        if (f.data > ordOggiISO()) { errore = errore || 'DDT ' + (i + 1) + ': la data &egrave; nel futuro'; return; }
+        lista.push({ tipo: f.tipo === 'DDT' || !ORD_TIPI_FATTURA[f.tipo] ? 'DDT' : f.tipo, numero: numero, data: f.data });
     });
     lista.sort((x, y) => String(x.data).localeCompare(String(y.data)));
     return { lista: errore ? [] : lista, errore: errore };
@@ -673,10 +671,10 @@ function ordCampiFatture(prima) {
     return {};
 }
 
-// "n. 120 del 21/11/2026 (di acconto)"
+// v9.6.1: "rif. DDT n. 120 del 21/11/2026" (le righe vecchie scritte come fattura restano "fatt. n. ...")
 function ordFattureTesto(o) {
     const lista = o && Array.isArray(o.fatture) ? o.fatture : [];
-    return lista.map(f => 'n. ' + f.numero + ' del ' + ordDataIt(f.data) + ' (' + (ORD_TIPI_FATTURA[f.tipo] || 'complessiva') + ')').join('; ');
+    return lista.map(f => (ORD_TIPI_FATTURA[f.tipo] ? 'fatt. n. ' : 'rif. DDT n. ') + f.numero + ' del ' + ordDataIt(f.data)).join('; ');
 }
 
 // Cliente "MACCHINA DA PROVE" (macchine per le prove): scontrino / fattura non obbligatori
@@ -2550,7 +2548,7 @@ function ordApriModifica(id) {
     document.getElementById('ord-cf').value = o.codice_fiscale || '';
     document.getElementById('ord-piva').value = o.partita_iva || '';
     document.getElementById('ord-note').value = o.note || '';
-    ordFatture = (Array.isArray(o.fatture) ? o.fatture : []).map(f => ({ tipo: f.tipo || 'COMPLESSIVA', numero: f.numero || '', data: f.data || '' }));
+    ordFatture = (Array.isArray(o.fatture) ? o.fatture : []).map(f => ({ tipo: f.tipo || 'DDT', numero: f.numero || '', data: f.data || '' }));
     ordImpostaDocumento(o.documento || null);
     ordCliImpostaModo(o.cliente ? 'scheda' : 'cerca');   // v8.10.0
     document.getElementById('ord-pagamento').value = o.pagamento || '';
@@ -3121,7 +3119,7 @@ async function ordMandaCaricoEasy(o) {
         const inCoda = (gia || []).filter(x => x.stato === 'IN_ATTESA').length;
         if (!rimandabili.length) {
             await showCustomAlert('Le macchine di questo ordine sono gi&agrave; in coda verso EASY' + (inCoda ? ' (' + inCoda + ' in attesa)' : '') +
-                ': il server le manda appena possibile (le macchine vendute partono quando sono <strong>consegnate</strong>).', 'Carico EASY', '&#8505;&#65039;');
+                ': il server le manda appena possibile (le macchine vendute partono quando sono <strong>consegnate</strong>; con <strong>fattura</strong> appena sono in casa).', 'Carico EASY', '&#8505;&#65039;');
             return;
         }
         if (!window.confirm('Le macchine di questo ordine sono gia\' state mandate a EASY.\n\n' +
@@ -3135,7 +3133,7 @@ async function ordMandaCaricoEasy(o) {
         }
         await ordEasyAggiornaDettaglio(o.id);
         await showCustomAlert('Rimesse in coda: il server le rimanda a EASY entro un minuto' +
-            (pezzi.some(p => rimandabili.indexOf(p.id) !== -1 && p.stato !== 'CONSEGNATA') ? ' (quelle non ancora consegnate partono alla consegna)' : '') + '.', 'Carico EASY', '&#10004;');
+            (pezzi.some(p => rimandabili.indexOf(p.id) !== -1 && p.stato !== 'CONSEGNATA') ? (o.documento === 'FATTURA' ? '' : ' (quelle non ancora consegnate partono alla consegna)') : '') + '.', 'Carico EASY', '&#10004;');
         return;
     }
     const senzaMatr = da.filter(p => !p.matricola).length;

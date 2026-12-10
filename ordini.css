@@ -1328,6 +1328,13 @@
     .ord-fattura-riga input[type="date"] { grid-column: 1 / 3; grid-row: 2; }
 }
 .ordd-fatture { font-size: 11px; }
+/* v9.6.1: riga "Rif. DDT n." (numero e data del DDT) */
+.ord-fattura-riga.ord-ddt-riga { grid-template-columns: auto minmax(100px, 180px) 150px auto; }
+.ord-ddt-etich { font-size: 13px; font-weight: 600; color: #4b5563; white-space: nowrap; }
+@media (max-width: 600px) {
+    .ord-fattura-riga.ord-ddt-riga { grid-template-columns: auto 1fr auto; }
+    .ord-fattura-riga.ord-ddt-riga input[type="date"] { grid-column: 2 / 3; grid-row: 2; }
+}
 /* v8.3.0: manuale uso e manutenzione (PDF): riga della tabella sotto l'ultima macchina */
 .pdf-foglio .ordd-righe tr.ordd-manuale-riga td,
 .ordd-righe tr.ordd-manuale-riga td { font-family: 'Roboto Mono', monospace !important; font-style: normal; font-weight: 700; }

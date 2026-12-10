@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.6.1 - 2026-12-10 (PRODUZIONE)
+ok ass cont
+
 ## v9.6.0 - 2026-12-10 (PRODUZIONE)
 novità bolla
 

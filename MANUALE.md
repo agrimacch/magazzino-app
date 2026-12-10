@@ -1315,3 +1315,9 @@ C:\AGRIDESK\BOLLE\BOLLE <anno>\ e la stampa sulla stampante del negozio (Epson) 
 Se non riesce, si apre la stampa da questo dispositivo come prima. Nel dettaglio della bolla: **Stampa in negozio** e **Stampa da qui**.
 Sul server: SumatraPDF.exe in C:\AGRIDESK\ponte, voce "stampa" in config.json (programma + nome stampante: `node ponte.mjs stampanti`),
 prova con `node ponte.mjs stampa C:\...\file.pdf`, poi riavvio del servizio. Va ridistribuita anche la funzione bolle-telegram.
+
+## Ordini con FATTURA (v9.6.1)
+- **Rif. DDT**: con "Fattura" nell'ordine si scrive il riferimento del DDT (numero e data), non piu' la fattura. Stessa colonna `fatture` (nessuno script). Le righe vecchie scritte come fattura restano "fatt. n.".
+- **Carico EASY subito**: con Fattura il carico delle macchine verso EASY parte appena la macchina e' in casa (al salvataggio dell'ordine o al carico), senza aspettare la consegna (data = oggi, o la consegna se c'e'). Con lo scontrino resta come prima (alla consegna). File: `supabase/server-ponte.ts` (da ripubblicare).
+- **Report settimanale** (`supabase/report-incassi.ts`, da ripubblicare): per gli ordini con Fattura contano solo contanti e assegni (acconti e saldo); carte, bonifici, finanziamenti no. Per i contanti accanto al numero dell'ordine c'e' il riferimento "DDT N. ... DEL ...".
+- Report versamenti di cassa (Excel, sezione Contanti): nella colonna documento c'e' "FATTURA - DDT N. ...".

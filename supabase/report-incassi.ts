@@ -9,6 +9,8 @@
 //     il metodo di pagamento, il cliente e l'importo; per i contanti CHI LI HA ADESSO (sezione Contanti, CASSA se
 //     versati), per gli assegni chi li ha ricevuti. (dic 2026) Anche i buoni MACCHINE, come un ordine pagato.
 //     Totali della settimana per metodo.
+//     (v9.6.1) Ordini con FATTURA: solo contanti e assegni (acconti e saldo); per i contanti accanto al numero
+//     dell'ordine il riferimento del DDT ("DDT N. 45 DEL 10/12/2026").
 //   MESE: per ogni operatore (chi ha fatto l'ordine, non chi ha incassato) gli ordini SALDATI nel mese
 //     (data del saldo), le macchine e il totale dell'ordine intero. Gli ordini annullati non contano.
 //   NON_SALDATI (dic 2026, il sabato alle 13): gli ordini CON SCONTRINO con almeno una macchina consegnata
@@ -128,7 +130,21 @@ function chiHa(metodo: string, ricevutoDa: unknown, chiave: string, iniziali: Re
 
 // Tutte le battute di un ordine: un acconto datato = una battuta; il saldo (ordine "pagato") = totale - acconti.
 // Stesse regole del PDF dell'ordine (ordMetodiPdfHtml in ordini-functions.js).
+// v9.6.1: riferimento del documento per i contanti degli ordini con FATTURA: "DDT N. 45 DEL 10/12/2026"
+function rifDocumento(o: any): string {
+    if (o.documento !== 'FATTURA') return '';
+    const lista = Array.isArray(o.fatture) ? o.fatture.filter((f: any) => f && f.numero) : [];
+    if (!lista.length) return 'FATTURA (DDT NON INDICATO)';
+    return lista.map((f: any) => (['ACCONTO', 'SALDO', 'COMPLESSIVA'].includes(f.tipo) ? 'FATT. N. ' : 'DDT N. ') + f.numero + (soloData(f.data) ? ' DEL ' + dataIt(soloData(f.data) as string) : '')).join(', ');
+}
+
+// v9.6.1: ordini con FATTURA -> nel report settimanale solo CONTANTI e ASSEGNI (acconti e saldo); gli altri metodi
+// (carta, bonifico, finanziamento...) passano dalla fattura e non si contano qui.
+const METODI_CON_FATTURA = ['CONTANTI', 'ASSEGNO'];
+
 export function battuteOrdine(o: any, iniziali: Record<string, string> = {}, det: Detentori = {}): Battuta[] {
+    const fattura = o.documento === 'FATTURA';
+    const rif = rifDocumento(o);
     const base = {
         cliente: String(o.cliente || '').trim().toUpperCase(),
         ordine: numeroOrdine(o),
@@ -141,7 +157,9 @@ export function battuteOrdine(o: any, iniziali: Record<string, string> = {}, det
         const data = soloData(a && a.data);
         const imp = cent(Number(a && a.importo) || 0);
         const metodo = metodoPulito(a.metodo);
-        if (data && imp > 0) out.push({ ...base, data, metodo, ricevuto: chiHa(metodo, a.operatore, 'O' + o.id + '|A:' + a.at, iniziali, det), importo: imp });
+        if (!(data && imp > 0)) continue;
+        if (fattura && !METODI_CON_FATTURA.includes(metodo)) continue;
+        out.push({ ...base, ordine: base.ordine + (fattura && metodo === 'CONTANTI' && rif ? ' - ' + rif : ''), data, metodo, ricevuto: chiHa(metodo, a.operatore, 'O' + o.id + '|A:' + a.at, iniziali, det), importo: imp });
     }
     // Vecchi ordini con un solo acconto senza data: non si sa in che giorno e' stato battuto, non entra nel report
     if (o.pagato) {
@@ -151,7 +169,9 @@ export function battuteOrdine(o: any, iniziali: Record<string, string> = {}, det
         if (data && resto > 0) {
             const metodo = conAcconto ? (o.metodo_saldo || o.metodo_pagamento) : o.metodo_pagamento;
             const m = metodoPulito(metodo);
-            out.push({ ...base, data, metodo: m, ricevuto: chiHa(m, o.saldo_operatore, 'O' + o.id + '|S', iniziali, det), importo: resto });
+            if (!fattura || METODI_CON_FATTURA.includes(m)) {
+                out.push({ ...base, ordine: base.ordine + (fattura && m === 'CONTANTI' && rif ? ' - ' + rif : ''), data, metodo: m, ricevuto: chiHa(m, o.saldo_operatore, 'O' + o.id + '|S', iniziali, det), importo: resto });
+            }
         }
     }
     return out;
@@ -456,7 +476,7 @@ Deno.serve(async (req) => {
         if (dati.azione === 'settimana') {
             const giorno = soloData(dati.dal);
             if (!giorno) return risposta({ ok: false, errore: 'Data della settimana mancante' }, 400);
-            const ordini = await dbTutto('macchine_ordini?select=' + CAMPI_ORDINE);
+            const ordini = await dbTutto('macchine_ordini?select=' + CAMPI_ORDINE + ',documento,fatture');   // v9.6.1
             return risposta({ ok: true, ...comuni('SETTIMANA'), report: calcolaSettimana(ordini, giorno, await iniziali(), await detentori(), await buoniMacchine()) });
         }
 

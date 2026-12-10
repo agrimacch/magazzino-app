@@ -462,7 +462,7 @@ Deno.serve(async (req) => {
             for (const r of righe) {
                 // v8.9.0: carico per un cliente -> serve il cliente EASY dell'ordine (id_cliente); se manca la richiesta aspetta
                 if (r.tipo === 'CARICO' && r.per_cliente) {
-                    const o = r.ordine_id ? (await db('macchine_ordini?select=easy_anagrafica_id&id=eq.' + r.ordine_id) || [])[0] : null;
+                    const o = r.ordine_id ? (await db('macchine_ordini?select=easy_anagrafica_id,documento&id=eq.' + r.ordine_id) || [])[0] : null;
                     const idCliente = o && o.easy_anagrafica_id ? Number(o.easy_anagrafica_id) : null;
                     if (!idCliente) {
                         const msg = r.ordine_id ? 'in attesa: il cliente dell\'ordine non e\' ancora collegato a EASY' : 'in attesa: la macchina non e\' legata a un ordine con un cliente EASY';
@@ -470,9 +470,12 @@ Deno.serve(async (req) => {
                         continue;
                     }
                     // v9.4.0: il carico per il cliente parte SOLO quando la macchina e' consegnata (data_ordine = data di consegna)
+                    // v9.6.1: ordine con FATTURA -> parte subito, appena la macchina e' in casa (data_ordine = oggi, o la consegna se c'e')
                     const pc = (await db('macchine_pezzi?select=stato,data_consegna,articolo_id,matricola,ordine_riga_id&id=eq.' + Number(r.pezzo_id)) || [])[0];
-                    if (!pc || pc.stato !== 'CONSEGNATA' || !pc.data_consegna) {
-                        const msg = 'in attesa: la macchina non e\' ancora consegnata al cliente';
+                    const conFattura = !!(o && o.documento === 'FATTURA');
+                    const prontaFattura = conFattura && pc && (pc.stato === 'IN_CASA' || pc.stato === 'CONSEGNATA');
+                    if (!pc || (!prontaFattura && (pc.stato !== 'CONSEGNATA' || !pc.data_consegna))) {
+                        const msg = conFattura ? 'in attesa: la macchina non e\' ancora arrivata' : 'in attesa: la macchina non e\' ancora consegnata al cliente';
                         if (r.errore !== msg) await db('easy_coda?id=eq.' + r.id, 'PATCH', { errore: msg });
                         continue;
                     }
@@ -513,7 +516,7 @@ Deno.serve(async (req) => {
                         const rg = (await db('macchine_ordini_righe?select=posizione&id=eq.' + Number(pc.ordine_riga_id)) || [])[0];
                         if (rg && Number(rg.posizione) > 0) nRiga = Number(rg.posizione);
                     }
-                    const giornoConsegna = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(pc.data_consegna));
+                    const giornoConsegna = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(pc.data_consegna ? new Date(pc.data_consegna) : new Date());
                     r.dati = {
                         id_cliente: idCliente, ...(r.dati || {}), serial_number: matricola.slice(0, 30),
                         marca: marcaEasy, attrezzo: attrezzoEasy, modello: testo(art.modello),

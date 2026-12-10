@@ -504,7 +504,8 @@ function contRepBattute(o) {
 function contRepDocumento(o) {
     if (o.documento === 'FATTURA') {
         const lista = Array.isArray(o.fatture) ? o.fatture : [];
-        return lista.length ? 'FATTURA ' + lista.map(f => 'N. ' + f.numero + (f.data ? ' DEL ' + contData(f.data) : '')).join(', ') : 'FATTURA';
+        // v9.6.1: riferimento DDT (le righe vecchie scritte come fattura restano FATT.)
+        return lista.length ? 'FATTURA - ' + lista.map(f => (['ACCONTO', 'SALDO', 'COMPLESSIVA'].indexOf(f.tipo) !== -1 ? 'FATT. N. ' : 'DDT N. ') + f.numero + (f.data ? ' DEL ' + contData(f.data) : '')).join(', ') : 'FATTURA';
     }
     if (o.documento === 'SCONTRINO') return 'SCONTRINO';
     return '';
