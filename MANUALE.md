@@ -1285,3 +1285,10 @@ Attivazione: Edge Function `leggi-bolla` (file `supabase/leggi-bolla.ts`, Verify
 - **Carico**, **Carico macchine** e **Carico a raffica** (carico senza bolla) restano solo all'**admin**, per le eccezioni (rientri dal conto visione, inventario).
 - **Nessuna spunta automatica**: AGRIDESK propone le macchine solo se c'&egrave; un ordine chiaro (riferimento scritto sulla bolla, oppure l'ordine che contiene
   la merce della bolla). Altrimenti sceglie sempre chi registra/carica. Nel carico senza bolla non c'&egrave; mai una spunta proposta.
+
+## Bolle da Telegram (v9.6.0)
+Gruppo Telegram delle bolle con un bot dedicato: chi riceve una bolla la manda nel gruppo (foto o PDF). Il bot la salva, la fa leggere a Claude e risponde
+"Bolla ricevuta: DDT ... del ..." (oppure "GI&Agrave; REGISTRATA"). In AGRIDESK compare in **Bolle > Da registrare** e nella Scrivania ("Bolla da registrare"):
+si apre, si controllano numero/data, si scelgono gli ordini (proposta solo se c'&egrave; un ordine chiaro) e si salva; poi segue il solito controllo e carico.
+"Scarta" la annulla. Attivazione: `supabase/bolle-telegram.sql`, Edge Function `bolle-telegram` (Verify JWT legacy spento), secrets BOLLE_BOT_TOKEN,
+BOLLE_WEBHOOK_SECRET, BOLLE_CHAT_ID; bot amministratore del gruppo; in Bolle il pulsante **Telegram** (admin) controlla tutto e "Collega il bot".

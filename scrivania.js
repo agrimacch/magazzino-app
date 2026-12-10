@@ -77,9 +77,9 @@
             const d = b.data ? String(b.data).slice(8, 10) + '/' + String(b.data).slice(5, 7) : '';
             lista.push({
                 ico: 'doc', tono: 'giallo',
-                titolo: 'Bolla da controllare: ' + (b.fornitore ? b.fornitore + ' ' : '') + 'DDT ' + b.numero + (d ? ' del ' + d : ''),
-                dettaglio: 'Registrata da ' + (typeof macChi === 'function' ? macChi(b.created_by) : (b.created_by || '')),
-                bottone: 'Controlla',
+                titolo: (b.bozza ? 'Bolla da registrare: ' : 'Bolla da controllare: ') + (b.fornitore ? b.fornitore + ' ' : '') + 'DDT ' + b.numero + (d ? ' del ' + d : ''),
+                dettaglio: b.bozza ? 'Arrivata su Telegram' + (b.inviata_da ? ' da ' + b.inviata_da : '') + ', gi\u00e0 letta da Claude' : 'Registrata da ' + (typeof macChi === 'function' ? macChi(b.created_by) : (b.created_by || '')),
+                bottone: b.bozza ? 'Registra' : 'Controlla',
                 azione: function () { if (typeof bolApriDaScrivania === 'function') bolApriDaScrivania(b.id); }
             });
         });

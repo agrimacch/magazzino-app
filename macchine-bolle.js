@@ -65,6 +65,8 @@ async function bolApri() {
             '<p class="mac-aiuto" style="text-align:center">' + bolEsc(err.message || '') + '</p></div>';
         return;
     }
+    const tgb = document.getElementById('bol-telegram');
+    if (tgb) tgb.classList.toggle('hidden', currentUserRole !== 'admin');
     bolRender();
     if (window.bolDaAprire) { const id = window.bolDaAprire; window.bolDaAprire = null; bolDettaglio(id); }
     bolPuliziaAnnuale().catch(e => console.warn('Pulizia bolle:', e));
@@ -78,13 +80,16 @@ function bolRender() {
     if (!box) return;
     document.querySelectorAll('#bol-filtri [data-bol-filtro]').forEach(x => x.classList.toggle('active', x.dataset.bolFiltro === bolFiltro));
     const ric = listinoPulisciTesto((document.getElementById('bol-search') || {}).value || '') || '';
-    const conta = { DA_CONTROLLARE: 0, CONTROLLATA: 0 };
-    bolElenco.forEach(b => { if (conta[b.stato] !== undefined) conta[b.stato]++; });
+    const conta = { DA_CONTROLLARE: 0, CONTROLLATA: 0, BOZZA: 0 };
+    bolElenco.forEach(b => { if (b.bozza && b.stato !== 'ANNULLATA') conta.BOZZA++; else if (conta[b.stato] !== undefined) conta[b.stato]++; });
     const lbl = document.getElementById('bol-conta');
-    if (lbl) lbl.innerHTML = conta.DA_CONTROLLARE + ' da controllare &middot; ' + conta.CONTROLLATA + ' da caricare';
+    if (lbl) lbl.innerHTML = (conta.BOZZA ? '<strong>' + conta.BOZZA + ' da registrare</strong> &middot; ' : '') + conta.DA_CONTROLLARE + ' da controllare &middot; ' + conta.CONTROLLATA + ' da caricare';
     const lista = bolElenco.filter(b => {
+        const bozza = b.bozza && b.stato !== 'ANNULLATA';
         if (bolFiltro === 'DA_FARE' && b.stato !== 'DA_CONTROLLARE' && b.stato !== 'CONTROLLATA') return false;
-        if (bolFiltro !== 'DA_FARE' && bolFiltro !== 'TUTTE' && b.stato !== bolFiltro) return false;
+        if (bolFiltro === 'DA_REGISTRARE' && !bozza) return false;
+        if (bolFiltro === 'DA_CONTROLLARE' && (b.stato !== 'DA_CONTROLLARE' || bozza)) return false;
+        if (['DA_FARE', 'TUTTE', 'DA_REGISTRARE', 'DA_CONTROLLARE'].indexOf(bolFiltro) === -1 && b.stato !== bolFiltro) return false;
         if (ric) {
             const t = [b.fornitore, b.numero, b.note, b.created_by, b.controllata_by].concat((bolRighe[b.id] || []).map(r => {
                 const a = macArticolo(r.articolo_id); return a ? macNome(a) : '';
@@ -95,12 +100,13 @@ function bolRender() {
     });
     if (!lista.length) { box.innerHTML = '<div class="card"><p class="mac-aiuto" style="text-align:center">Nessuna bolla.</p></div>'; return; }
     box.innerHTML = '<div class="bol-griglia">' + lista.map(b => {
-        const st = BOL_STATI[b.stato] || BOL_STATI.DA_CONTROLLARE;
+        const st = b.bozza && b.stato !== 'ANNULLATA' ? { t: 'Da registrare' + (b.origine === 'TELEGRAM' ? ' (Telegram)' : ''), c: 'bol-st-bozza' } : (BOL_STATI[b.stato] || BOL_STATI.DA_CONTROLLARE);
         const modelli = (bolRighe[b.id] || []).map(r => { const a = macArticolo(r.articolo_id); return r.qta + ' &times; ' + bolEsc(a ? macNome(a) : '?'); });
         return '<button type="button" class="card bol-card' + (b.stato === 'ANNULLATA' ? ' bol-card-annullata' : '') + '" data-bol="' + b.id + '">' +
             '<div class="bol-card-testa"><strong>' + bolEsc(bolTitolo(b)) + '</strong><span class="bol-stato ' + st.c + '">' + st.t + '</span></div>' +
-            '<div class="bol-card-modelli">' + (modelli.slice(0, 4).join('<br>') || '<em>nessun modello</em>') + (modelli.length > 4 ? '<br>... altri ' + (modelli.length - 4) : '') + '</div>' +
-            '<div class="bol-card-piede">' + bolNMacchine(b) + ' macchine &middot; registrata da ' + bolEsc(macChi(b.created_by)) + ' il ' + macData(b.created_at) +
+            '<div class="bol-card-modelli">' + (modelli.slice(0, 4).join('<br>') || (b.bozza ? '<em>' + bolBozzaRighe(b) + '</em>' : '<em>nessun modello</em>')) + (modelli.length > 4 ? '<br>... altri ' + (modelli.length - 4) : '') + '</div>' +
+            '<div class="bol-card-piede">' + (b.bozza ? 'mandata da ' + bolEsc(b.inviata_da || macChi(b.created_by)) + ' il ' + bolDataOra(b.created_at)
+                : bolNMacchine(b) + ' macchine &middot; registrata da ' + bolEsc(macChi(b.created_by)) + ' il ' + macData(b.created_at)) +
             (b.controllata_by ? '<br>&#10004; Controllata da <strong>' + bolEsc(b.controllata_by) + '</strong> il ' + bolDataOra(b.controllata_at) : '') +
             (b.foto_path ? ' &middot; &#128206; foto' : '') + '</div></button>';
     }).join('') + '</div>';
@@ -156,6 +162,23 @@ function bolCandidatiHtml(i, riga, occ) {
                     (riga.proposti && riga.proposti.indexOf(p.id) !== -1 ? '<span class="mac-arrivi-prop">proposta</span>' : '') + '</label>';
             }).join('') + '</div>';
     }).join('');
+}
+
+// ---------- bozze (bolle arrivate dal gruppo Telegram, gia' lette da Claude) ----------
+function bolBozzaRighe(b) {
+    const r = b.letta && Array.isArray(b.letta.righe) ? b.letta.righe : [];
+    return r.length ? r.slice(0, 4).map(x => bolEsc((x.quantita || 1) + ' x ' + (x.codice || x.descrizione || '?'))).join('<br>') : 'da compilare';
+}
+
+function bolApriBozza(b) {
+    bolForm = {
+        id: b.id, fornitore: b.fornitore || '', numero: /^DA VERIFICARE/.test(b.numero || '') ? '' : (b.numero || ''), data: b.data || '',
+        note: b.note || '', foto_path: b.foto_path, file: null, righe: [], bozza: true, inviata_da: b.inviata_da || ''
+    };
+    bolChiudi('bol-det-modal');
+    bolFormApri();
+    // la lettura di Claude fatta all'arrivo: righe riconosciute e proposta (solo con un ordine chiaro)
+    if (b.letta && Array.isArray(b.letta.righe)) bolApplicaLettura(b.letta);
 }
 
 // ---------- registrazione / modifica ----------
@@ -216,8 +239,11 @@ function bolFormApri() {
         '<div class="mac-picker bol-picker"><input type="text" id="bol-f-art" placeholder="&#128269; Aggiungi un modello (scrivi marchio o modello)..." autocomplete="off">' +
             '<div id="bol-f-art-res" class="mac-picker-lista hidden"></div></div>' +
         '<div id="bol-f-righe"></div>';
-    const m = bolModal('bol-form-modal', f.id ? 'Modifica bolla' : 'Registra una bolla', corpo,
-        '<button type="button" class="btn-secondary" data-bol-chiudi2="1">Annulla</button><button type="button" class="btn-primary" id="bol-f-salva">Salva bolla</button>');
+    const m = bolModal('bol-form-modal', f.bozza ? 'Registra la bolla arrivata' + (f.inviata_da ? ' da ' + bolEsc(f.inviata_da) : '') + ' (Telegram)' : (f.id ? 'Modifica bolla' : 'Registra una bolla'), corpo,
+        (f.bozza ? '<button type="button" class="btn-danger" id="bol-f-scarta">Scarta</button>' : '') +
+        '<button type="button" class="btn-secondary" data-bol-chiudi2="1">Chiudi</button><button type="button" class="btn-primary" id="bol-f-salva">Salva bolla</button>');
+    const sc = m.querySelector('#bol-f-scarta');
+    if (sc) sc.addEventListener('click', async () => { bolChiudi('bol-form-modal'); await bolAnnulla(f.id); });
     m.querySelector('[data-bol-chiudi2]').addEventListener('click', () => m.remove());
     m.querySelector('#bol-f-salva').addEventListener('click', bolSalva);
     macPickerImposta('bol-f-art', 'bol-f-art-res', a => a.attivo && !macIsSet(a.id), bolAggiungiModello);
@@ -664,6 +690,7 @@ async function bolSalva() {
         if (f.file) foto = await bolCaricaFile(f.file);
         const testa = { fornitore: f.fornitore || null, numero: f.numero, data: f.data || null, note: f.note || null, foto_path: foto,
             updated_at: new Date().toISOString(), updated_by: macUtente() };
+        if (f.bozza) { testa.bozza = false; testa.created_by = macUtente(); }   // registrata: diventa "da controllare"
         let id = f.id;
         if (id) {
             const { error } = await supabaseClient.from('macchine_bolle').update(testa).eq('id', id);
@@ -717,6 +744,7 @@ function bolOrdiniToccati(b) {
 function bolDettaglio(id) {
     const b = bolElenco.find(x => x.id === id);
     if (!b) return;
+    if (b.bozza && b.stato === 'DA_CONTROLLARE') { bolApriBozza(b); return; }
     const st = BOL_STATI[b.stato] || BOL_STATI.DA_CONTROLLARE;
     const righe = bolRighe[b.id] || [];
     const ordini = bolOrdiniToccati(b);
@@ -1167,11 +1195,38 @@ function bolProvaApri() {
     });
 }
 
+// ---------- Gruppo Telegram delle bolle (solo admin): controllo e collegamento del bot ----------
+async function bolTelegramChiama(azione) {
+    const { data, error } = await supabaseClient.functions.invoke('bolle-telegram', { body: { azione: azione } });
+    if (error || !data) {
+        let msg = error ? error.message : 'nessuna risposta';
+        try { if (error && error.context && error.context.json) { const j = await error.context.json(); if (j && j.errore) msg = j.errore; } } catch (e) { /* niente */ }
+        return { ok: false, errore: msg };
+    }
+    return data;
+}
+
+async function bolTelegramApri() {
+    const m = bolModal('bol-tg-modal', '&#128242; Bolle da Telegram',
+        '<p class="mac-aiuto">Chi riceve una bolla la manda (foto o PDF) nel gruppo Telegram delle bolle: arriva qui in <strong>Da registrare</strong>, gi&agrave; letta da Claude.</p>' +
+        '<div id="bol-tg-esito"><p>&#8987; Controllo...</p></div>',
+        '<button type="button" class="btn-secondary" data-bol-tgx="1">Chiudi</button><button type="button" class="btn-primary" id="bol-tg-collega">Collega il bot</button>');
+    m.querySelector('[data-bol-tgx]').addEventListener('click', () => m.remove());
+    const mostra = r => {
+        const box = document.getElementById('bol-tg-esito');
+        if (!box) return;
+        box.innerHTML = (r.ok === false && r.errore ? '<p class="car-rosso-t">' + bolEsc(r.errore) + '</p>' : '') +
+            (r.righe ? '<ul class="bol-tg-righe">' + r.righe.map(x => '<li>' + bolEsc(x) + '</li>').join('') + '</ul>' : '');
+    };
+    m.querySelector('#bol-tg-collega').addEventListener('click', async () => mostra(await bolTelegramChiama('collega')));
+    mostra(await bolTelegramChiama('diagnosi'));
+}
+
 // ---------- Scrivania ----------
 async function bolContaScrivania() {
     try {
         if (typeof currentUserRole === 'undefined' || currentUserRole === 'magazziniere') return;
-        const { data, error } = await supabaseClient.from('macchine_bolle').select('id, fornitore, numero, data, created_by, created_at')
+        const { data, error } = await supabaseClient.from('macchine_bolle').select('id, fornitore, numero, data, created_by, created_at, bozza, inviata_da')
             .eq('stato', 'DA_CONTROLLARE').order('created_at', { ascending: true }).limit(50);
         window.bolleScrivania = error ? null : (data || []);
     } catch (e) { window.bolleScrivania = null; }
@@ -1189,6 +1244,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const nuova = document.getElementById('bol-nuova');
     if (!nuova) return;
     nuova.addEventListener('click', bolNuova);
+    const tg = document.getElementById('bol-telegram');
+    if (tg) tg.addEventListener('click', bolTelegramApri);
     const prova = document.getElementById('bol-prova');
     if (prova) prova.addEventListener('click', bolProvaApri);
     document.getElementById('bol-aggiorna').addEventListener('click', bolApri);
