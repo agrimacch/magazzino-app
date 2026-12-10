@@ -9,6 +9,8 @@
 // Chiamate:
 //   - da Telegram (webhook, intestazione segreta X-Telegram-Bot-Api-Secret-Token = BOLLE_WEBHOOK_SECRET)
 //   - dall'app (admin collegato): { azione: 'diagnosi' } e { azione: 'collega' } (imposta il webhook)
+//   - dall'app (utente collegato): { azione: 'stampa', nome, anno, pdf } -> la bolla con la filigrana va nella coda del
+//     SERVER AZIENDALE (server_coda, tipo BOLLA_STAMPA): il ponte la salva in C:\AGRIDESK\BOLLE\BOLLE <anno>\ e la stampa
 //
 // Secrets (Edge Functions > Secrets):
 //   BOLLE_BOT_TOKEN       = token del NUOVO bot delle bolle (da @BotFather)
@@ -194,6 +196,30 @@ async function gestisciMessaggio(msg: any) {
           ' (' + righe.length + ' righe).\nIn AGRIDESK: Bolle > Da registrare.');
 }
 
+// ---------- Dall'app: utente collegato ----------
+async function utenteCollegato(req: Request): Promise<string | null> {
+    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    if (!token) return null;
+    const u = await fetch(Deno.env.get('SUPABASE_URL') + '/auth/v1/user', { headers: { Authorization: 'Bearer ' + token, apikey: Deno.env.get('SUPABASE_ANON_KEY') || token } });
+    const utente = u.ok ? await u.json() : null;
+    return utente?.email || null;
+}
+
+// Bolla da stampare sul server: PDF nella cartella archivio-coda + riga in server_coda (la prende il ponte)
+async function accodaStampa(corpo: any): Promise<void> {
+    const nome = String(corpo.nome || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150);
+    const anno = String(corpo.anno || new Date().getFullYear()).replace(/\D/g, '').slice(0, 4);
+    if (!nome || !corpo.pdf) throw new Error('mancano nome o PDF');
+    const bin = Uint8Array.from(atob(String(corpo.pdf)), (c) => c.charCodeAt(0));
+    const sp = crypto.randomUUID() + '.pdf';
+    const up = await fetch(Deno.env.get('SUPABASE_URL') + '/storage/v1/object/archivio-coda/' + sp, {
+        method: 'POST', headers: intestazioni({ 'Content-Type': 'application/pdf' }), body: bin,
+    });
+    if (!up.ok) throw new Error('archivio-coda ' + up.status + ': ' + (await up.text()).slice(0, 150));
+    await db('server_coda', 'POST', [{ tipo: 'BOLLA_STAMPA', azione: 'SALVA', percorso: 'BOLLE/BOLLE ' + anno + '/' + (nome.toLowerCase().endsWith('.pdf') ? nome : nome + '.pdf'),
+        storage_path: sp, bytes: bin.length }], 'return=minimal');
+}
+
 // ---------- Dall'app: utente admin collegato ----------
 async function utenteAdmin(req: Request): Promise<boolean> {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -260,6 +286,11 @@ Deno.serve(async (req: Request) => {
     let corpo: any = {};
     try { corpo = await req.json(); } catch { return risposta({ ok: false, errore: 'Richiesta non valida' }, 400); }
     try {
+        if (corpo.azione === 'stampa') {
+            if (!(await utenteCollegato(req))) return risposta({ ok: false, errore: 'Accesso non autorizzato: rifai il login' }, 401);
+            await accodaStampa(corpo);
+            return risposta({ ok: true });
+        }
         if (!(await utenteAdmin(req))) return risposta({ ok: false, errore: 'Solo l\'admin collegato ad AGRIDESK' }, 401);
         if (corpo.azione === 'diagnosi') return risposta({ ok: true, righe: await diagnosi() });
         if (corpo.azione === 'collega') {

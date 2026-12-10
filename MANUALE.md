@@ -1308,3 +1308,10 @@ In **Modifica** dell'ordine si pu&ograve; togliere una riga o abbassare la quant
 (es. aggiunta per errore a un ordine chiuso): si tolgono prima le da ordinare, poi le ordinate, poi quelle in casa e per ultime le consegnate.
 Con conferma, la macchina consegnata **torna in casa disponibile** (movimento "ERA CONSEGNATA: TORNA IN CASA DISPONIBILE").
 Se era gi&agrave; registrata in EASY per il cliente, va sistemata anche in EASY.
+
+## Stampa automatica delle bolle in negozio (v9.6.0, ponte 1.9.0)
+Con "Confermo: controllata" la bolla (originale con la filigrana) va al SERVER aziendale: il ponte la salva in
+C:\AGRIDESK\BOLLE\BOLLE <anno>\ e la stampa sulla stampante del negozio (Epson) con SumatraPDF, entro un minuto.
+Se non riesce, si apre la stampa da questo dispositivo come prima. Nel dettaglio della bolla: **Stampa in negozio** e **Stampa da qui**.
+Sul server: SumatraPDF.exe in C:\AGRIDESK\ponte, voce "stampa" in config.json (programma + nome stampante: `node ponte.mjs stampanti`),
+prova con `node ponte.mjs stampa C:\...\file.pdf`, poi riavvio del servizio. Va ridistribuita anche la funzione bolle-telegram.

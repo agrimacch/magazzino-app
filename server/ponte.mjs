@@ -33,6 +33,10 @@
 //       Di notte (21-6) ascolta solo ogni 2 minuti, per non consumare chiamate inutili.
 //     (v1.8.1) STATI DELLA SCHEDA: ogni ora copia .../erp/riparazioni_stato in easy_stati_scheda (con gli altri elenchi).
 //     (v1.8.2) SCHEDA DI RIPARAZIONE: le richieste tipo RIPARAZIONE (rapportino chiuso consegnato) vanno con POST /coda.
+//   - (v1.9.0) STAMPA DELLE BOLLE: le bolle controllate in AGRIDESK arrivano nella coda come tipo BOLLA_STAMPA:
+//     il ponte le salva in C:\AGRIDESK\BOLLE\BOLLE <anno>\ e le STAMPA sulla stampante del negozio con SumatraPDF
+//     (voce "stampa" in config.json: { "programma": "C:\\AGRIDESK\\ponte\\SumatraPDF.exe", "stampante": "nome della stampante" };
+//     se "stampante" e' vuota usa la stampante predefinita). Senza la voce "stampa" le bolle si salvano soltanto.
 //     Copia dei clienti: ogni "ogni_minuti" (10); senza filtri per data ricopia tutto; chi non c'e' piu' in EASY
 //       viene tolto anche dalla copia. Verso EASY il ponte scrive SOLO le richieste di nuovi clienti (POST /coda).
 // Verso internet si collega solo lui (HTTPS verso Supabase).
@@ -45,6 +49,8 @@
 //   node ponte.mjs pagamenti -> copia SUBITO l'elenco dei pagamenti di EASY, poi esce (prova)
 //   node ponte.mjs elenchi  -> copia SUBITO pagamenti, marche e attrezzi di EASY, poi esce (prova)
 //   node ponte.mjs macchine 27844 -> legge SUBITO da EASY le macchine del cliente 27844 e le mostra (prova, non salva)
+//   node ponte.mjs stampanti -> (v1.9.0) elenca le stampanti installate sul server (per scrivere il nome in config.json)
+//   node ponte.mjs stampa C:\cartella\file.pdf -> (v1.9.0) stampa SUBITO quel PDF come farebbe con una bolla (prova)
 //   node ponte.mjs          -> lavora sempre (cosi' lo avvia il servizio di Windows)
 // Il registro e' in C:\AGRIDESK\ponte\log\ponte-AAAA-MM.log
 // ============================================================
@@ -55,8 +61,9 @@ import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { createReadStream, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
 
-const VERSIONE = '1.8.2';
+const VERSIONE = '1.9.0';
 const CARTELLE_SPORTELLO = ['ORDINI CLIENTI', 'BUONI REGALO', 'RAPPORTINI INTERVENTO'];
 const ORA_BACKUP = 2;              // dalle 2 di notte (ora italiana)
 const NOME_BACKUP = 'BACKUP AGRIDESK';
@@ -100,7 +107,32 @@ function leggiConfig() {
     } else {
         c.easy = null;
     }
+    // v1.9.0: stampa delle bolle (facoltativa)
+    if (c.stampa && c.stampa.programma) {
+        c.stampa = { programma: String(c.stampa.programma).trim(), stampante: String(c.stampa.stampante || '').trim() };
+    } else {
+        c.stampa = null;
+    }
     return c;
+}
+
+// ---------- Stampa (v1.9.0) ----------
+function esegui(programma, argomenti, secondi = 90) {
+    return new Promise((ok, ko) => {
+        execFile(programma, argomenti, { timeout: secondi * 1000, windowsHide: true }, (err, stdout, stderr) => {
+            if (err) ko(new Error((err.killed ? 'tempo scaduto' : err.message) + (stderr ? ' - ' + String(stderr).slice(0, 200) : '')));
+            else ok(String(stdout || ''));
+        });
+    });
+}
+
+async function stampaPdf(cfg, file) {
+    if (!cfg.stampa) { registra('STAMPA   ', basename(file), '(stampa non impostata in config.json: solo salvata)'); return; }
+    if (!existsSync(cfg.stampa.programma)) throw new Error('programma di stampa non trovato: ' + cfg.stampa.programma);
+    const dove = cfg.stampa.stampante ? ['-print-to', cfg.stampa.stampante] : ['-print-to-default'];
+    // fit = la pagina si adatta al foglio; -silent = nessuna finestra
+    await esegui(cfg.stampa.programma, [...dove, '-print-settings', 'fit', '-silent', file]);
+    registra('STAMPATA ', basename(file), 'su', cfg.stampa.stampante || 'stampante predefinita');
 }
 
 // ---------- Registro ----------
@@ -183,6 +215,7 @@ async function salva(cfg, lavoro) {
         throw e;
     }
     registra('SALVATO  ', lavoro.percorso, '(' + Math.round(dati.length / 1024) + ' KB)');
+    return dest;
 }
 
 async function cestina(cfg, lavoro) {
@@ -200,8 +233,10 @@ async function giro(cfg) {
     const { lavori } = await chiama(cfg, { azione: 'coda' });
     for (const l of lavori || []) {
         try {
-            if (l.azione === 'SALVA') await salva(cfg, l);
-            else if (l.azione === 'CESTINA') await cestina(cfg, l);
+            if (l.azione === 'SALVA') {
+                const file = await salva(cfg, l);
+                if (l.tipo === 'BOLLA_STAMPA') await stampaPdf(cfg, file);   // v1.9.0: bolla controllata -> stampante del negozio
+            } else if (l.azione === 'CESTINA') await cestina(cfg, l);
             await chiama(cfg, { azione: 'fatto', id: l.id });
         } catch (e) {
             registra('ERRORE   ', l.percorso || '', '-', e.message);
@@ -749,6 +784,19 @@ if (comando === 'easy') {
         const righe = await easyMacchineCliente(cfg, id);
         righe.forEach(r => console.log('  ' + [r.data, r.tipo, r.attrezzo, r.marca, r.modello, r.matricola ? 'matr. ' + r.matricola : '', r.descrizione].filter(Boolean).join(' | ')));
         console.log('Fatto: ' + righe.length + ' righe (non salvate: e\' solo una prova)');
+    })().catch(e => { console.error('ERRORE: ' + e.message); process.exit(1); });
+} else if (comando === 'stampanti') {
+    // v1.9.0: nomi delle stampanti installate (da copiare in config.json, voce "stampa" > "stampante")
+    esegui('powershell.exe', ['-NoProfile', '-Command', 'Get-Printer | Select-Object Name, PortName, Default | Format-Table -AutoSize | Out-String -Width 200'], 30)
+        .then(t => console.log(t)).catch(e => { console.error('ERRORE: ' + e.message); process.exit(1); });
+} else if (comando === 'stampa') {
+    (async () => {
+        const cfg = leggiConfig();
+        const file = resolve(process.argv[3] || '');
+        if (!process.argv[3] || !existsSync(file)) throw new Error('scrivi il percorso di un PDF, es. node ponte.mjs stampa C:\\AGRIDESK\\prova.pdf');
+        if (!cfg.stampa) throw new Error('config.json: manca la voce "stampa" con "programma" (SumatraPDF.exe)');
+        await stampaPdf(cfg, file);
+        console.log('Fatto: mandato in stampa su ' + (cfg.stampa.stampante || 'stampante predefinita'));
     })().catch(e => { console.error('ERRORE: ' + e.message); process.exit(1); });
 } else if (comando === 'backup') {
     (async () => { const cfg = leggiConfig(); await backupSeServe(cfg, true); })()

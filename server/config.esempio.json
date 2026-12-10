@@ -13,5 +13,9 @@
     "ogni_minuti": 5,
     "utente": "",
     "password": ""
+  },
+  "stampa": {
+    "programma": "C:\\AGRIDESK\\ponte\\SumatraPDF.exe",
+    "stampante": "EPSON (nome come lo scrive: node ponte.mjs stampanti)"
   }
 }

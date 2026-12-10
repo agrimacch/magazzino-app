@@ -797,10 +797,12 @@ function bolDettaglio(id) {
             '<button type="button" class="btn-primary" data-bol-az="controlla">&#10004; Confermo: controllata</button>';
     } else if (b.stato === 'CONTROLLATA') {
         piede = '<button type="button" class="btn-danger" data-bol-az="annulla">Annulla bolla</button>' +
-            '<button type="button" class="btn-secondary" data-bol-az="stampa">&#128424;&#65039; Stampa</button>' +
+            '<button type="button" class="btn-secondary" data-bol-az="stampa-server">&#128424;&#65039; Stampa in negozio</button>' +
+            '<button type="button" class="btn-secondary" data-bol-az="stampa">Stampa da qui</button>' +
             '<button type="button" class="btn-primary" data-bol-az="carica">&#128230; Carica la merce</button>';
     } else if (b.stato === 'CARICATA') {
-        piede = '<button type="button" class="btn-secondary" data-bol-az="stampa">&#128424;&#65039; Stampa</button>';
+        piede = '<button type="button" class="btn-secondary" data-bol-az="stampa-server">&#128424;&#65039; Stampa in negozio</button>' +
+            '<button type="button" class="btn-secondary" data-bol-az="stampa">Stampa da qui</button>';
     }
     const m = bolModal('bol-det-modal', bolEsc(bolTitolo(b)), corpo, piede);
     const ft = m.querySelector('#bol-d-foto');
@@ -828,6 +830,7 @@ function bolDettaglio(id) {
         if (az === 'modifica') bolModifica(b.id);
         else if (az === 'controlla') bolControlla(b.id);
         else if (az === 'stampa') bolStampa(b.id);
+        else if (az === 'stampa-server') bolStampaServer(b.id, false);
         else if (az === 'carica') bolCaricoApri(b.id);
         else if (az === 'annulla') bolAnnulla(b.id);
     }));
@@ -886,7 +889,8 @@ async function bolControlla(id) {
     bolRender();
     bolContaScrivania();
     bolDettaglio(id);
-    bolStampa(id);
+    // v9.6.0: stampa automatica sulla stampante del negozio (server); se non riesce, stampa da questo dispositivo
+    if (!(await bolStampaServer(id, true))) bolStampa(id);
 }
 
 // ---------- stampa: la BOLLA ORIGINALE (foto o PDF) con la filigrana "PROCESSATA CON AGRIDESK" ----------
@@ -1078,6 +1082,50 @@ async function bolStampa(id) {
         window.print();
         setTimeout(() => document.addEventListener('pointerdown', fine, true), 1500);
     }, 150);
+}
+
+// ---------- STAMPA IN NEGOZIO (v9.6.0): PDF con la filigrana -> server aziendale -> stampante (ponte 1.9.0) ----------
+// Il PDF si fa qui (le stesse pagine della stampa, gia' con la filigrana), va nella coda del server con la funzione
+// bolle-telegram (azione "stampa"); il ponte lo salva in C:\AGRIDESK\BOLLE\BOLLE <anno>\ e lo stampa entro un minuto.
+function bolNomeFile(b) {
+    const d = b.data ? String(b.data).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    return (d + ' ' + (b.fornitore || '') + ' DDT ' + b.numero).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
+}
+
+async function bolStampaServer(id, silenziosa) {
+    const b = bolElenco.find(x => x.id === id);
+    if (!b) return false;
+    try {
+        if (!b.foto_path) throw new Error('la bolla non ha foto o PDF');
+        if (typeof pdfCaricaLibrerie === 'function') await pdfCaricaLibrerie();
+        if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('libreria PDF non caricata');
+        const pagine = await bolPagineOriginale(b);
+        if (!pagine.length) throw new Error('nessuna pagina');
+        const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+        for (let i = 0; i < pagine.length; i++) {
+            if (i) pdf.addPage('a4', 'portrait');
+            const im = await bolCaricaImmagine(pagine[i]);
+            const m = 4, W = 210 - 2 * m, H = 297 - 2 * m;
+            const k = Math.min(W / im.naturalWidth, H / im.naturalHeight);
+            const w = im.naturalWidth * k, h = im.naturalHeight * k;
+            pdf.addImage(pagine[i], 'JPEG', (210 - w) / 2, (297 - h) / 2, w, h);
+        }
+        const b64 = pdf.output('datauristring').split(',')[1];
+        const { data, error } = await supabaseClient.functions.invoke('bolle-telegram', {
+            body: { azione: 'stampa', nome: bolNomeFile(b), anno: String(b.data || new Date().toISOString()).slice(0, 4), pdf: b64 }
+        });
+        if (error || !data || !data.ok) {
+            let msg = (data && data.errore) || (error && error.message) || 'errore';
+            try { if (error && error.context && error.context.json) { const j = await error.context.json(); if (j && j.errore) msg = j.errore; } } catch (e) { /* niente */ }
+            throw new Error(msg);
+        }
+        if (typeof magToast === 'function') magToast('Bolla mandata alla stampante del negozio');
+        else showCustomAlert('Bolla mandata alla stampante del negozio: esce entro un minuto.', 'Stampa', '&#128424;&#65039;');
+        return true;
+    } catch (e) {
+        if (!silenziosa) await showCustomAlert('Stampa in negozio non riuscita:<br>' + bolEsc(e.message || e), 'Stampa', '&#9888;&#65039;');
+        return false;
+    }
 }
 
 // ---------- pulizia annuale: le foto/PDF delle bolle caricate o annullate da piu' di un anno si cancellano ----------
