@@ -61,7 +61,7 @@ const SEZIONI_ASSISTENZA_RUOLI = {
 // Inventario Macchine (dentro Magazzino): admin e operatori.
 // Il permesso e' deciso da macPuoGestire() in macchine-functions.js
 // Ordini Clienti (dentro Vendite): stessi permessi dell'inventario macchine.
-const SEZIONI_MACCHINE = ['inventario-macchine', 'ordini-clienti'];
+const SEZIONI_MACCHINE = ['inventario-macchine', 'ordini-clienti', 'bolle'];   // v9.6.0: + Bolle (sezione a se')
 
 // Vendite > Buoni Regalo: admin e operatori (dal 3/11/2026).
 // Deve corrispondere a buoni_puo_gestire() su Supabase (supabase/buoni-regalo-operatori.sql)
@@ -1202,6 +1202,8 @@ function openSection(sectionName) {
         if (typeof openInventarioMacchine === 'function') {
             openInventarioMacchine();
         }
+    } else if (sectionName === 'bolle') {
+        if (typeof openBolle === 'function') openBolle();   // v9.6.0 (macchine-bolle.js)
     } else if (sectionName === 'ordini-clienti') {
         if (typeof openOrdiniClienti === 'function') {
             openOrdiniClienti();

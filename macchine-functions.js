@@ -766,7 +766,7 @@ async function openInventarioMacchine() {
 }
 
 function macSwitchTab(tab, senzaRender) {
-    if (['inventario', 'situazione', 'quaderno', 'esposizione', 'excel', 'set', 'movimenti', 'bolle', 'carichi', 'report', 'valore', 'correzioni'].indexOf(tab) === -1) tab = 'inventario';
+    if (['inventario', 'situazione', 'quaderno', 'esposizione', 'excel', 'set', 'movimenti', 'carichi', 'report', 'valore', 'correzioni'].indexOf(tab) === -1) tab = 'inventario';
     if (tab === 'correzioni' && !macCorrPuo()) tab = 'inventario';
     macSessione('macchineTab', tab);
     document.querySelectorAll('#tabs-macchine .tab-btn').forEach(b => {
@@ -788,7 +788,6 @@ function macRenderTutto() {
     else if (tab === 'quaderno') macRenderQuaderno();
     else if (tab === 'set') macRenderSet();
     else if (tab === 'excel') macExcelPopolaMarchi();
-    else if (tab === 'bolle' && typeof bolApri === 'function') bolApri();
     else if (tab === 'carichi' && typeof carApri === 'function') carApri();
     else if (tab === 'report' && typeof repApri === 'function') repApri();
     else if (tab === 'valore' && typeof valApri === 'function') valApri();
@@ -3631,7 +3630,7 @@ document.addEventListener('DOMContentLoaded', () => {
     macPickerImposta('mac-multi-search', 'mac-multi-results', null, macMultiAggiungi);
     document.getElementById('mac-btn-multi').addEventListener('click', macMultiApri);
     const btnBolla = document.getElementById('mac-btn-bolla');   // v9.6.0: carico da bolla (scheda Bolle)
-    if (btnBolla) btnBolla.addEventListener('click', () => macSwitchTab('bolle'));
+    if (btnBolla) btnBolla.addEventListener('click', () => openSection('bolle'));
     document.getElementById('mac-multi-close').addEventListener('click', macMultiChiudi);
     document.getElementById('mac-multi-annulla').addEventListener('click', macMultiChiudi);
     document.getElementById('mac-multi-salva').addEventListener('click', macMultiSalva);

@@ -1292,3 +1292,7 @@ Gruppo Telegram delle bolle con un bot dedicato: chi riceve una bolla la manda n
 si apre, si controllano numero/data, si scelgono gli ordini (proposta solo se c'&egrave; un ordine chiaro) e si salva; poi segue il solito controllo e carico.
 "Scarta" la annulla. Attivazione: `supabase/bolle-telegram.sql`, Edge Function `bolle-telegram` (Verify JWT legacy spento), secrets BOLLE_BOT_TOKEN,
 BOLLE_WEBHOOK_SECRET, BOLLE_CHAT_ID; bot amministratore del gruppo; in Bolle il pulsante **Telegram** (admin) controlla tutto e "Collega il bot".
+
+## Bolle nel menu laterale (v9.6.0)
+Le Bolle sono una sezione a s&eacute;: voce **Bolle** nel menu laterale (con il numerino delle bolle da registrare e da controllare),
+non pi&ugrave; una scheda dell'Inventario Macchine. Il pulsante **Carico da bolla** dell'Inventario e la Scrivania portano l&igrave;.

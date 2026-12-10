@@ -72,6 +72,22 @@ async function bolApri() {
     bolPuliziaAnnuale().catch(e => console.warn('Pulizia bolle:', e));
 }
 
+// v9.6.0: Bolle e' una sezione del menu laterale. Servono quaderno, ordini al fornitore e listino.
+async function openBolle() {
+    if (typeof macPuoGestire === 'function' && !macPuoGestire()) return;
+    const box = document.getElementById('bol-lista');
+    try {
+        if (!macCaricato) {
+            if (box) box.innerHTML = '<div class="card"><p style="text-align:center">&#8987; Caricamento...</p></div>';
+            await Promise.all([typeof listinoArticoliAggiorna === 'function' ? listinoArticoliAggiorna() : Promise.resolve(), macCaricaDati()]);
+        }
+    } catch (e) {
+        if (box) box.innerHTML = '<div class="card"><p style="text-align:center">&#10060; Errore: ' + bolEsc(e.message || e) + '</p></div>';
+        return;
+    }
+    await bolApri();
+}
+
 // ---------- elenco ----------
 function bolNMacchine(b) { return (bolRighe[b.id] || []).reduce((s, r) => s + r.qta, 0); }
 
@@ -1230,14 +1246,15 @@ async function bolContaScrivania() {
             .eq('stato', 'DA_CONTROLLARE').order('created_at', { ascending: true }).limit(50);
         window.bolleScrivania = error ? null : (data || []);
     } catch (e) { window.bolleScrivania = null; }
+    // numerino sulla voce Bolle del menu laterale (da registrare + da controllare)
+    const bd = document.getElementById('agd-badge-bolle');
+    if (bd) { const n = (window.bolleScrivania || []).length; bd.textContent = n ? String(n) : ''; bd.hidden = !n; }
     if (typeof window.agdScrivaniaAggiorna === 'function') window.agdScrivaniaAggiorna();
 }
 
 function bolApriDaScrivania(id) {
     window.bolDaAprire = id;
-    macSessione('macchineTab', 'bolle');
-    if (typeof openSection === 'function') openSection('inventario-macchine');
-    if (typeof macCaricato !== 'undefined' && macCaricato && typeof macSwitchTab === 'function') macSwitchTab('bolle');
+    if (typeof openSection === 'function') openSection('bolle');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -1262,3 +1279,4 @@ document.addEventListener('DOMContentLoaded', () => {
 
 window.bolContaScrivania = bolContaScrivania;
 window.bolApriDaScrivania = bolApriDaScrivania;
+window.openBolle = openBolle;
