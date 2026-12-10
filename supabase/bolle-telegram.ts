@@ -76,7 +76,10 @@ Ti do un DOCUMENTO DI TRASPORTO (DDT, "bolla") di un fornitore. Leggilo e rispon
 {"fornitore": "", "numero": "", "data": "AAAA-MM-GG", "riferimenti": [""],
  "righe": [{"codice": "", "descrizione": "", "quantita": 1, "riferimento": "", "matricole": [""]}]}
 Regole: solo le righe di merce (niente trasporto, imballi, contributi, totali); "quantita" intero; se un dato non c'e' usa "" o []; non inventare niente.
-Il numero del DDT e la data sono di solito in alto (es. "DOCUMENTO DI TRASPORTO N.", "DDT N.", "Numero", "Data").`;
+Il numero del DDT e la data sono di solito in alto (es. "DOCUMENTO DI TRASPORTO N.", "DDT N.", "Numero", "Data").
+KIT / SET: se una riga e' seguita da "Composto da" (o da righe che nella colonna "Ref. Pos." rimandano a quella riga, es. 901, 902... con Ref. 900),
+riporta SOLO la riga principale con la sua quantita'; le righe dei componenti NON vanno riportate, ma i loro numeri di serie ("Serial-Nr", "Matricola", "S/N")
+vanno in "matricole" della riga principale. I numeri di serie scritti sotto una riga vanno in "matricole" di quella riga.`;
 
 async function leggiConClaude(b64: string, tipo: string, marchi: string): Promise<any> {
     const chiave = Deno.env.get('ANTHROPIC_API_KEY');

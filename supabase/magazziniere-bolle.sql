@@ -29,7 +29,7 @@ begin
             'controllata_by', b.controllata_by, 'controllata_at', b.controllata_at, 'note', b.note,
             'righe', coalesce((
                 select jsonb_agg(jsonb_build_object(
-                    'riga_id', r.id, 'articolo_id', r.articolo_id, 'qta', r.qta,
+                    'riga_id', r.id, 'articolo_id', r.articolo_id, 'qta', r.qta, 'matricole_lette', to_jsonb(coalesce(r.matricole, '{}'::text[])),
                     'marchio', a.marchio, 'attrezzo', a.attrezzo, 'modello', a.modello, 'note', a.note,
                     'macchine', coalesce((
                         select jsonb_agg(jsonb_build_object(

@@ -45,7 +45,11 @@ Regole:
 - Metti SOLO le righe di merce (macchine, batterie, caricabatterie, accessori): niente spese di trasporto, imballi, contributi, totali.
 - "quantita" e' un numero intero.
 - Se un dato non c'e' o non si legge, usa "" (o [] per gli elenchi). Non inventare niente.
-- Il numero del DDT e la data sono di solito in alto (es. "DOCUMENTO DI TRASPORTO N.", "DDT N.", "Numero", "Data").`;
+- Il numero del DDT e la data sono di solito in alto (es. "DOCUMENTO DI TRASPORTO N.", "DDT N.", "Numero", "Data").
+- KIT / SET: se una riga e' seguita da "Composto da" (o da righe che nella colonna "Ref. Pos." rimandano a quella riga, es. 901, 902... con Ref. 900),
+  riporta SOLO la riga principale (es. 900 "MS 251 Motosega") con la sua quantita'. Le righe dei componenti NON vanno riportate,
+  ma i loro numeri di serie ("Serial-Nr", "Matricola", "S/N") vanno messi in "matricole" della riga principale.
+- I numeri di serie scritti sotto una riga ("Serial-Nr", "S/N", "Matricola") vanno in "matricole" di quella riga.`;
 
 Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });

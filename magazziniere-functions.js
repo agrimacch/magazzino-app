@@ -390,6 +390,8 @@ function magBollaSchedaHtml(b) {
         h += '<section class="mag-box"><h4>' + r.qta + ' &times; ' + magEsc(magRigaNome(r)) + '</h4>';
         magPostiRiga(r).forEach((p, k) => {
             const key = b.id + ':' + ri + ':' + k;
+            // matricola letta sulla bolla (es. Stihl): proposta, si controlla sulla macchina
+            if (!magBollaVal[key] && Array.isArray(r.matricole_lette) && r.matricole_lette[k]) magBollaVal[key] = { m: String(r.matricole_lette[k]), c: true };
             const v = magBollaVal[key] || { m: '', c: true };
             h += '<div class="mag-bm' + (v.c ? '' : ' mag-bm-manca') + '">' +
                 '<label class="mag-bm-ce"><input type="checkbox" data-mag-bm-ce="' + key + '"' + (v.c ? ' checked' : '') + '> C&#39;&egrave;</label>' +

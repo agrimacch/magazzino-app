@@ -209,7 +209,7 @@ function bolModifica(id) {
     if (!b) return;
     bolForm = {
         id: b.id, fornitore: b.fornitore || '', numero: b.numero || '', data: b.data || '', note: b.note || '', foto_path: b.foto_path, file: null,
-        righe: (bolRighe[b.id] || []).map(r => ({ art: macArticolo(r.articolo_id), qta: r.qta, pezzi: (r.pezzi || []).slice(), proposti: [] })).filter(r => r.art)
+        righe: (bolRighe[b.id] || []).map(r => ({ art: macArticolo(r.articolo_id), qta: r.qta, pezzi: (r.pezzi || []).slice(), proposti: [], matricole: (r.matricole || []).slice() })).filter(r => r.art)
     };
     bolChiudi('bol-det-modal');
     bolFormApri();
@@ -404,6 +404,7 @@ function bolApplicaLettura(l) {
         let riga = bolForm.righe.find(x => x.art.id === a.id);
         if (!riga) { riga = { art: a, qta: 0, pezzi: [], proposti: [] }; bolForm.righe.push(riga); }
         riga.qta += q;
+        riga.matricole = (riga.matricole || []).concat((Array.isArray(r.matricole) ? r.matricole : []).map(x => String(x || '').trim().toUpperCase()).filter(Boolean));
         // proposta: prima le macchine dell'ordine col riferimento della riga (o della bolla), poi le altre in attesa
         const ofRiga = bolOrdiniDaRiferimenti([r.riferimento]);
         const prefer = ofRiga.length ? ofRiga : (ofRif.length ? ofRif : ofMigliori);
@@ -428,7 +429,7 @@ function bolApplicaLettura(l) {
             (ofRif.length ? ' &middot; riferimento trovato in ' + ofRif.length + ' ordin' + (ofRif.length === 1 ? 'e' : 'i')
                 : (ofMigliori.length ? ' &middot; nessun riferimento: proposto l&#39;ordine con pi&ugrave; merce uguale' : '')) +
             (nonTrovate.length ? '<br><strong>Non riconosciute (aggiungile a mano se servono):</strong><ul>' +
-                nonTrovate.map(r => '<li>' + bolEsc((r.codice ? r.codice + ' - ' : '') + (r.descrizione || '') + ' (q.t&agrave; ' + (r.quantita || 1) + ')') + '</li>').join('') + '</ul>' : '') +
+                nonTrovate.map(r => '<li>' + bolEsc((r.codice ? r.codice + ' - ' : '') + (r.descrizione || '')) + ' (q.t&agrave; ' + bolEsc(r.quantita || 1) + ')</li>').join('') + '</ul>' : '') +
             '<br><em>Controlla numero, data e spunte: &egrave; una proposta.</em></div>';
     }
 }
@@ -590,6 +591,7 @@ function bolRenderRighe() {
             '<div class="bol-riga-testa"><div>' + macNomeHtml(r.art) + '</div>' +
                 '<div class="bol-riga-qta"><label>Quantit&agrave; <input type="number" min="1" max="200" value="' + r.qta + '" data-bol-qta="' + i + '"></label>' +
                 '<button type="button" class="btn-danger mac-btn-piccolo" data-bol-togli="' + i + '">Togli</button></div></div>' +
+            (r.matricole && r.matricole.length ? '<p class="mac-aiuto">&#128290; Matricole lette sulla bolla: <strong>' + r.matricole.map(bolEsc).join(', ') + '</strong> (proposte al carico)</p>' : '') +
             '<p class="mac-aiuto">Per chi sono? Scelte <strong>' + k + ' di ' + r.qta + '</strong>' + (lib > 0 ? ' &middot; ' + lib + ' entr' + (lib === 1 ? 'a' : 'ano') + ' come disponibil' + (lib === 1 ? 'e' : 'i') : '') +
                 (r.daOrdine ? '. <strong>Togli la spunta alle macchine che NON sono arrivate</strong> (la quantit&agrave; si aggiorna da sola).</p>'
                     : (k ? '. Le spunte con <strong>proposta</strong> vengono dal riferimento o dall&#39;ordine della bolla: controllale.</p>'
@@ -718,7 +720,8 @@ async function bolSalva() {
             if (error) throw error;
             id = data.id;
         }
-        const righe = f.righe.map(r => ({ bolla_id: id, articolo_id: r.art.id, qta: r.qta, pezzi: r.pezzi }));
+        const righe = f.righe.map(r => Object.assign({ bolla_id: id, articolo_id: r.art.id, qta: r.qta, pezzi: r.pezzi },
+            r.matricole && r.matricole.length ? { matricole: r.matricole } : {}));
         const ins = await supabaseClient.from('macchine_bolle_righe').insert(righe);
         if (ins.error) throw ins.error;
         bolChiudi('bol-form-modal');
@@ -1066,7 +1069,8 @@ function bolCaricoApri(id) {
             const posti = pezzi.map(p => p.cliente || 'Senza cliente').concat(Array(Math.max(0, r.qta - pezzi.length)).fill('Disponibile'));
             return '<div class="card bol-riga"><div class="bol-riga-testa"><div><strong>' + r.qta + ' &times;</strong> ' + (a ? macNomeHtml(a) : '?') + '</div>' +
                 '<label class="bol-netto">Netto <input type="text" inputmode="decimal" data-bol-netto="' + ri + '" value="' + bolEsc(listinoNumeroPerForm(a ? macNettoProposto(a) : null)) + '"></label></div>' +
-                posti.map((nome, k) => '<div class="bol-matr"><span>' + bolEsc(nome) + '</span><input type="text" placeholder="Matricola" autocomplete="off" data-bol-matr="' + ri + ':' + k + '"></div>').join('') + '</div>';
+                posti.map((nome, k) => '<div class="bol-matr"><span>' + bolEsc(nome) + '</span><input type="text" placeholder="Matricola" autocomplete="off" data-bol-matr="' + ri + ':' + k + '" value="' +
+                    bolEsc((r.matricole || [])[k] || '') + '"></div>').join('') + '</div>';
         }).join('');
     const m = bolModal('bol-car-modal', 'Carica la merce &middot; ' + bolEsc(bolTitolo(b)), corpo,
         '<button type="button" class="btn-secondary" data-bol-x="1">Annulla</button><button type="button" class="btn-primary" id="bol-car-ok">&#128230; Carica</button>');

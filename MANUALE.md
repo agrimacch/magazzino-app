@@ -1296,3 +1296,9 @@ BOLLE_WEBHOOK_SECRET, BOLLE_CHAT_ID; bot amministratore del gruppo; in Bolle il 
 ## Bolle nel menu laterale (v9.6.0)
 Le Bolle sono una sezione a s&eacute;: voce **Bolle** nel menu laterale (con il numerino delle bolle da registrare e da controllare),
 non pi&ugrave; una scheda dell'Inventario Macchine. Il pulsante **Carico da bolla** dell'Inventario e la Scrivania portano l&igrave;.
+
+## Bolle: kit e matricole lette (v9.6.0)
+- Bolle con KIT (es. Stihl: riga 900 "MS 251" e sotto "Composto da" 901-904 con motosega, guida, catena, protezione): Claude riporta SOLO la riga principale;
+  le matricole dei componenti ("Serial-Nr") vanno alla riga principale.
+- Le matricole lette sulla bolla si vedono nella registrazione e si propongono al carico (ufficio e magazziniere): si controllano sulla macchina.
+  Database: `supabase/bolle-matricole.sql` e rieseguire `supabase/magazziniere-bolle.sql`.
