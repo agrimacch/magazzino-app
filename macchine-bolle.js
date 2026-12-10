@@ -942,6 +942,36 @@ function bolCaricaImmagine(src) {
     });
 }
 
+// Foto del telefono: bianco e nero "da fotocopia". Il foglio fotografato viene grigio: si porta il grigio chiaro al bianco
+// e si scurisce il testo (livelli calcolati sulla foto stessa). Meno toner e bolla piu' leggibile.
+function bolEffettoScanner(canvas) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    let img;
+    try { img = ctx.getImageData(0, 0, w, h); } catch (e) { return; }
+    const d = img.data;
+    const ist = new Array(256).fill(0);
+    const lum = new Uint8ClampedArray(w * h);
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+        const v = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+        lum[j] = v; ist[v]++;
+    }
+    // il "bianco" del foglio = il valore sotto cui sta il 70% dei punti; il "nero" = il 2% piu' scuro
+    const tot = w * h;
+    let acc = 0, nero = 0, bianco = 255;
+    for (let v = 0; v < 256; v++) { acc += ist[v]; if (acc >= tot * 0.02) { nero = v; break; } }
+    acc = 0;
+    for (let v = 0; v < 256; v++) { acc += ist[v]; if (acc >= tot * 0.70) { bianco = v; break; } }
+    if (bianco - nero < 40) return;   // foto strana: si lascia com'e'
+    const k = 255 / (bianco - nero);
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+        let v = (lum[j] - nero) * k;
+        v = v < 0 ? 0 : v > 255 ? 255 : v;
+        d[i] = d[i + 1] = d[i + 2] = v;
+    }
+    ctx.putImageData(img, 0, 0);
+}
+
 // Pagine della bolla ORIGINALE gia' con la filigrana (immagini). PDF: pagina per pagina con pdf.js.
 // Tutte le pagine della bolla: il file principale e le pagine in piu' arrivate da Telegram (foto_altre)
 async function bolPagineOriginale(b) {
@@ -978,6 +1008,7 @@ async function bolPagineFile(b, percorso) {
         const ctx = c.getContext('2d');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
         ctx.drawImage(im, 0, 0);
+        bolEffettoScanner(c);   // foto dal telefono: sfondo grigio -> bianco, testo piu' nero (come una fotocopia)
         pagine.push(bolFiligrana(c, piede));
     } finally { URL.revokeObjectURL(url); }
     return pagine;
@@ -1028,12 +1059,18 @@ async function bolStampa(id) {
     await Promise.all(imgs.map(im => im.complete ? null : new Promise(ok => { im.onload = ok; im.onerror = ok; })));
     document.body.classList.add('bol-stampa');
     document.documentElement.classList.add('bol-stampa-html');
+    // foglio SENZA margini solo per questa stampa (niente indirizzo e data del browser ai bordi)
+    let pagina = document.getElementById('bol-print-pagina');
+    if (!pagina) { pagina = document.createElement('style'); pagina.id = 'bol-print-pagina'; document.head.appendChild(pagina); }
+    pagina.textContent = '@page { size: A4 portrait; margin: 0; }';
     // Su iPad window.print() non aspetta: la finestra di stampa resta aperta e quando si sceglie la stampante
     // l'anteprima si rifa'. Per questo la bolla da stampare NON si toglie subito (sullo schermo non si vede):
     // si toglie al primo tocco su AGRIDESK dopo la stampa, cioe' quando la finestra di stampa e' chiusa.
     const fine = () => {
         document.body.classList.remove('bol-stampa');
         document.documentElement.classList.remove('bol-stampa-html');
+        const pg = document.getElementById('bol-print-pagina');
+        if (pg) pg.remove();
         area.remove();
         document.removeEventListener('pointerdown', fine, true);
     };
