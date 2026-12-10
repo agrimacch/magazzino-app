@@ -2967,3 +2967,7 @@
 .bol-letto ul { margin: 4px 0 0; padding-left: 18px; }
 .bol-letto-ok { background: #e6f4ea; border: 1px solid #9fd3ad; }
 .bol-letto-avviso { background: #fff3cd; border: 1px solid #f0c36d; }
+.bol-barra-btn { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bol-barra-btn .btn-primary { width: auto; }
+.bol-prova-esito { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+#bol-p-file { width: 100%; box-sizing: border-box; }

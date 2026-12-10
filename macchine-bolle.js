@@ -1112,6 +1112,61 @@ async function bolAnnulla(id) {
     bolContaScrivania();
 }
 
+// ---------- PROVA LETTURA (senza salvare): per provare Claude su bolle vecchie o di prova ----------
+function bolProvaApri() {
+    const m = bolModal('bol-prova-modal', '&#129514; Prova lettura con Claude (non salva niente)',
+        '<p class="mac-aiuto">Scegli la foto o il PDF di una bolla: Claude la legge e qui vedi cosa ha capito e quali modelli AGRIDESK riconosce nel listino. ' +
+        '<strong>Non si registra niente</strong>: serve per provare e controllare.</p>' +
+        '<input type="file" id="bol-p-file" accept="image/*,application/pdf">' +
+        '<div id="bol-p-esito"></div>', '<button type="button" class="btn-secondary" data-bol-px="1">Chiudi</button>');
+    m.querySelector('[data-bol-px]').addEventListener('click', () => m.remove());
+    m.querySelector('#bol-p-file').addEventListener('change', async e => {
+        const box = document.getElementById('bol-p-esito');
+        let file;
+        try { file = await bolLeggiFileScelto(e.target.files && e.target.files[0]); }
+        catch (err) { box.innerHTML = '<p class="car-rosso-t">' + bolEsc(err.message || err) + '</p>'; return; }
+        if (!file) return;
+        box.innerHTML = '<p>&#8987; Claude sta leggendo <strong>' + bolEsc(file.name) + '</strong>...</p>';
+        const inizio = Date.now();
+        try {
+            const pdf = /pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '');
+            if (!pdf) file = await bolComprimiFoto(file);
+            const marchi = Array.from(new Set(listinoArticoli.map(a => a.marchio).filter(Boolean)));
+            const { data, error } = await supabaseClient.functions.invoke('leggi-bolla', {
+                body: { file: await bolBase64(file), media_type: pdf ? 'application/pdf' : (file.type || 'image/jpeg'), marchi: marchi }
+            });
+            if (error || !data || !data.ok) {
+                let msg = (data && data.errore) || (error && error.message) || 'errore sconosciuto';
+                try { if (error && error.context && error.context.json) { const j = await error.context.json(); if (j && j.errore) msg = j.errore; } } catch (x) { /* niente */ }
+                throw new Error(msg);
+            }
+            const l = data.bolla || {};
+            const righe = Array.isArray(l.righe) ? l.righe : [];
+            const ofRif = bolOrdiniDaRiferimenti([].concat(l.riferimenti || [], righe.map(r => r.riferimento)));
+            const sec = Math.round((Date.now() - inizio) / 1000);
+            const u = data.uso || {};
+            const costo = u.input_tokens ? ((u.input_tokens * 2 + u.output_tokens * 10) / 1e6) : null;
+            box.innerHTML = '<div class="card bol-prova-esito">' +
+                '<div><strong>Fornitore:</strong> ' + bolEsc(l.fornitore || '-') + '</div>' +
+                '<div><strong>Numero:</strong> ' + bolEsc(l.numero || '-') + ' &middot; <strong>Data:</strong> ' + bolEsc(l.data ? macDataCorta(l.data) : '-') + '</div>' +
+                '<div><strong>Riferimenti:</strong> ' + bolEsc((l.riferimenti || []).join(', ') || '-') +
+                    (ofRif.length ? ' <span class="bol-ok">(trovati in ' + ofRif.length + ' ordini al fornitore)</span>' : '') + '</div>' +
+                '<table class="car-tabella"><thead><tr><th>Codice</th><th>Descrizione letta</th><th>Q.t&agrave;</th><th>Matricole</th><th>Nel listino AGRIDESK</th></tr></thead><tbody>' +
+                righe.map(r => {
+                    const a = bolTrovaArticolo(r);
+                    return '<tr><td>' + bolEsc(r.codice || '') + '</td><td>' + bolEsc(r.descrizione || '') + (r.riferimento ? '<br><small>rif. ' + bolEsc(r.riferimento) + '</small>' : '') + '</td>' +
+                        '<td>' + bolEsc(r.quantita || '') + '</td><td>' + bolEsc((r.matricole || []).join(', ')) + '</td>' +
+                        '<td>' + (a ? '<span class="bol-ok">&#10004; ' + bolEsc(macNome(a)) + '</span>' : '<span class="car-rosso-t">non trovato</span>') + '</td></tr>';
+                }).join('') + '</tbody></table>' +
+                '<p class="mac-aiuto">Letta in ' + sec + ' secondi' + (costo !== null ? ' &middot; costo circa ' + costo.toFixed(3) + ' $' : '') +
+                    '. Confronta con la bolla di carta: se qualcosa &egrave; sbagliato, annotalo (fornitore e cosa ha sbagliato) per migliorare le istruzioni.</p></div>';
+        } catch (err) {
+            box.innerHTML = '<p class="car-rosso-t">Lettura non riuscita: ' + bolEsc(err.message || err) + '</p>';
+        }
+        e.target.value = '';
+    });
+}
+
 // ---------- Scrivania ----------
 async function bolContaScrivania() {
     try {
@@ -1134,6 +1189,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const nuova = document.getElementById('bol-nuova');
     if (!nuova) return;
     nuova.addEventListener('click', bolNuova);
+    const prova = document.getElementById('bol-prova');
+    if (prova) prova.addEventListener('click', bolProvaApri);
     document.getElementById('bol-aggiorna').addEventListener('click', bolApri);
     document.getElementById('bol-search').addEventListener('input', () => { clearTimeout(window.bolT); window.bolT = setTimeout(bolRender, 200); });
     document.getElementById('bol-filtri').addEventListener('click', e => {
