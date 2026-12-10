@@ -136,15 +136,20 @@ async function openContanti() {
 }
 
 // ---------- Disegno ----------
+// v9.6.1: gli assegni fanno lo stesso giro dei contanti (supabase/contanti-assegni.sql, colonna metodo)
+function contTagAssegno(i) {
+    return i && i.metodo === 'ASSEGNO' ? ' <span class="cont-tag-assegno">ASSEGNO</span>' : '';
+}
+
 function contTestoIncasso(i) {
     if (i.buono_id) {
         const b = contBuoni[i.buono_id];
         return '<span class="cont-inc-ord">' + (b ? 'Buono N. ' + contEsc(String(b.numero).padStart(4, '0') + '/' + b.anno) + ' &middot; <strong>' + contEsc(b.cliente) + '</strong>' : 'Buono ' + i.buono_id) + '</span>' +
-            '<span class="cont-inc-sub">Buono macchine' + (i.data ? ' del ' + contData(i.data) : '') + ' &middot; registrato da ' + contEsc(contChi(i.registrato_da)) + '</span>';
+            '<span class="cont-inc-sub">Buono macchine' + contTagAssegno(i) + (i.data ? ' del ' + contData(i.data) : '') + ' &middot; registrato da ' + contEsc(contChi(i.registrato_da)) + '</span>';
     }
     const o = contOrdini[i.ordine_id];
     return '<span class="cont-inc-ord">' + (o ? 'N. ' + contEsc(o.numero + '/' + o.anno) + ' &middot; <strong>' + contEsc(o.cliente) + '</strong>' : 'Ordine ' + i.ordine_id) + '</span>' +
-        '<span class="cont-inc-sub">' + (i.tipo === 'SALDO' ? 'Saldo' : 'Acconto') + (i.data ? ' del ' + contData(i.data) : '') +
+        '<span class="cont-inc-sub">' + (i.tipo === 'SALDO' ? 'Saldo' : 'Acconto') + contTagAssegno(i) + (i.data ? ' del ' + contData(i.data) : '') +
         ' &middot; registrato da ' + contEsc(contChi(i.registrato_da)) + '</span>';
 }
 
@@ -171,7 +176,8 @@ function contRender() {
         '<div class="cont-mio">' +
             '<div class="cont-mio-et">&#128181; I tuoi contanti</div>' +
             '<div class="cont-mio-tot">' + contEuro(contSomma(miei)) + '</div>' +
-            '<div class="cont-mio-n">' + miei.length + (miei.length === 1 ? ' incasso' : ' incassi') + '</div>' +
+            '<div class="cont-mio-n">' + miei.length + (miei.length === 1 ? ' incasso' : ' incassi') +
+                (miei.some(i => i.metodo === 'ASSEGNO') ? ' (di cui ' + miei.filter(i => i.metodo === 'ASSEGNO').length + ' assegn' + (miei.filter(i => i.metodo === 'ASSEGNO').length === 1 ? 'o' : 'i') + ': ' + contEuro(contSomma(miei.filter(i => i.metodo === 'ASSEGNO'))) + ')' : '') + '</div>' +
             '<div class="cont-pulsanti">' +
                 '<button type="button" class="btn-primary cont-btn-dai"' + (scelti.length ? '' : ' disabled') + ' onclick="contDai()">&#128228; Dai contanti ' + contEuro(totScelti) + '</button>' +
                 '<button type="button" class="btn-primary cont-btn-ricevi" onclick="contApriLettore()">&#128229; Ricevo contanti</button>' +
@@ -572,7 +578,7 @@ async function contRepScarica() {
         const perChiave = {};
         incassi.forEach(i => { perChiave[(i.buono_id ? 'B' + i.buono_id : i.ordine_id) + '|' + i.chiave] = i; });
 
-        const titoli = ['DATA', 'CLIENTE', 'SCONTRINO / FATTURA'].concat(CONT_REP_COLONNE.map(c => c.t)).concat(['VERSAMENTO CONTANTI']);
+        const titoli = ['DATA', 'CLIENTE', 'SCONTRINO / FATTURA'].concat(CONT_REP_COLONNE.map(c => c.t)).concat(['VERSAMENTO CONTANTI / ASSEGNI']);
         const altri = righe.some(b => !CONT_REP_COLONNE.some(c => c.k === b.metodo));
         if (altri) titoli.splice(3 + CONT_REP_COLONNE.length, 0, 'ALTRO / NON INDICATO');
         const nCol = titoli.length;
@@ -582,7 +588,7 @@ async function contRepScarica() {
             CONT_REP_COLONNE.forEach(c => r.push(c.k === b.metodo ? b.importo : null));
             if (altri) r.push(CONT_REP_COLONNE.some(c => c.k === b.metodo) ? null : b.importo);
             let vers = '';
-            if (b.metodo === 'CONTANTI') {
+            if (b.metodo === 'CONTANTI' || b.metodo === 'ASSEGNO') {   // v9.6.1: anche gli assegni
                 const inc = b.chiave ? perChiave[b.o.id + '|' + b.chiave] : null;
                 if (inc && inc.versato_at) vers = 'VERSATO IL ' + contData(String(inc.versato_at).slice(0, 10)) + ' (' + contChi(inc.versato_da) + ')';
                 else if (inc) vers = 'DA VERSARE - CE L\'HA ' + contChi(inc.detentore);
@@ -632,7 +638,7 @@ async function contRepScarica() {
         rTp.font = { bold: true };
         // contanti in mano (da versare), ad oggi
         ws.addRow([]);
-        ws.addRow(['CONTANTI DA VERSARE IN MANO A (ad oggi)']).font = { bold: true };
+        ws.addRow(['CONTANTI E ASSEGNI DA VERSARE IN MANO A (ad oggi)']).font = { bold: true };
         persone.forEach(p => {
             const r = ws.addRow(['', p, '', inMano[p] || 0]);
             r.getCell(2).font = { bold: true };

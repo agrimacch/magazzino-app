@@ -117,3 +117,5 @@
 .cont-rep-campi label { display: flex; flex-direction: column; font-size: 12px; font-weight: 700; flex: 1 1 140px; }
 .cont-rep-campi input { margin-top: 4px; }
 .cont-rep-btn { width: 100%; }
+/* v9.6.1: assegni nel giro dei contanti */
+.cont-tag-assegno { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 6px; background: #e0ecff; color: #1e40af; font-size: 10px; font-weight: 700; }

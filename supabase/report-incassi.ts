@@ -124,7 +124,8 @@ function iniz(email: unknown, iniziali: Record<string, string>): string {
 // assegni -> chi li ha ricevuti
 function chiHa(metodo: string, ricevutoDa: unknown, chiave: string, iniziali: Record<string, string>, det: Detentori): string {
     if (!METODI_A_MANO.includes(metodo)) return '';
-    if (metodo === 'CONTANTI' && det[chiave]) return det[chiave].versato ? 'CASSA' : iniz(det[chiave].detentore, iniziali);
+    // v9.6.1: anche gli assegni sono nei Contanti (supabase/contanti-assegni.sql): chi li ha adesso
+    if (det[chiave]) return det[chiave].versato ? 'CASSA' : iniz(det[chiave].detentore, iniziali);
     return iniz(ricevutoDa, iniziali);
 }
 

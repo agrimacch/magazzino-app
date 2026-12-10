@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.6.2 - 2026-12-10 (PRODUZIONE)
+ok assegno fatt
+
 ## v9.6.1 - 2026-12-10 (PRODUZIONE)
 ok ass cont
 
