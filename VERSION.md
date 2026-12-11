@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.6.5 - 2026-12-11 (PRODUZIONE)
+ok magazz fix
+
 ## v9.6.4 - 2026-12-11 (PRODUZIONE)
 okok mag
 
