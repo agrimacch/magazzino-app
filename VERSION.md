@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.6.3 - 2026-12-11 (PRODUZIONE)
+ok ragrupp app magazziniere
+
 ## v9.6.2 - 2026-12-10 (PRODUZIONE)
 ok assegno fatt
 

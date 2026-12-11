@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGRIDESK - Manuale Bolle e App magazziniere</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+    --primary: #688E53; --primary-dark: #4d6a3b; --scuro: #24371B; --light: #f0fdf4; --green-light: #e8f3e0;
+    --gray: #6b7280; --bordo: #D3D9CE; --r: 16px; --r-sm: 10px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font-family: 'Roboto Mono', ui-monospace, monospace; background: var(--light); color: #111; font-size: 14px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+a { color: var(--primary-dark); }
+.pagina { max-width: 980px; margin: 0 auto; padding: 0 16px 60px; }
+
+/* testata come l'app */
+.testata { background: var(--scuro); color: #fff; padding: 28px 16px 34px; text-align: center; }
+.testata img { max-width: 260px; width: 60vw;  }
+.testata h1 { margin: 18px 0 6px; font-size: 26px; letter-spacing: .5px; }
+.testata p { margin: 0; color: #cfe3c2; font-size: 14px; }
+.testata .ver { display: inline-block; margin-top: 14px; padding: 3px 12px; border: 1px solid #6f8f5e; border-radius: 999px; font-size: 12px; color: #dfeed6; }
+
+.card { background: #fff; border-radius: var(--r); padding: 20px 22px; margin: 18px 0; box-shadow: 0 1px 3px rgba(36,55,27,.08), 0 6px 18px rgba(36,55,27,.05); border: 1px solid #e3ebdc; }
+h2.sez { display: flex; align-items: center; gap: 12px; font-size: 20px; color: var(--scuro); margin: 0 0 12px; }
+h2.sez .n { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 16px; }
+h3 { color: var(--primary-dark); font-size: 16px; margin: 20px 0 8px; }
+p { margin: 8px 0; }
+ul, ol { padding-left: 22px; margin: 8px 0; }
+li { margin: 4px 0; }
+.chi { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+.chi-uff { background: #e8f0fe; color: #1a4fa0; }
+.chi-mag { background: #fff3cd; color: #8a5a00; }
+.chi-tutti { background: var(--green-light); color: var(--scuro); }
+.chi-adm { background: #fde8e8; color: #991b1b; }
+
+/* indice */
+.indice ol { columns: 2; column-gap: 30px; padding-left: 20px; }
+.indice li { break-inside: avoid; }
+@media (max-width: 640px) { .indice ol { columns: 1; } }
+
+/* percorso */
+.percorso { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 14px 0 4px; }
+.passo { background: var(--green-light); border: 1px solid #cfe0c3; border-radius: var(--r-sm); padding: 10px 8px; text-align: center; position: relative; }
+.passo b { display: block; color: var(--scuro); font-size: 13px; }
+.passo small { color: var(--gray); font-size: 11px; display: block; margin-top: 3px; line-height: 1.35; }
+.passo .ico { font-size: 22px; }
+.passo:not(:last-child)::after { content: '\2192'; position: absolute; right: -9px; top: 50%; transform: translateY(-50%); color: var(--primary); font-weight: 700; }
+@media (max-width: 760px) { .percorso { grid-template-columns: repeat(2, 1fr); } .passo::after { display: none; } }
+
+/* pulsanti finti come nell'app */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 700; font-family: inherit; white-space: nowrap; vertical-align: middle; border: 1px solid transparent; line-height: 1.5; }
+.btn-p { background: var(--primary); color: #fff; }
+.btn-s { background: #fff; color: var(--scuro); border-color: var(--bordo); }
+.btn-r { background: #fff; color: #b91c1c; border-color: #fca5a5; }
+.btn-scuro { background: var(--scuro); color: #fff; }
+.btn-wa { background: #15803D; color: #fff; }
+.btn-big { padding: 9px 18px; font-size: 15px; }
+
+/* stati */
+.st { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+.st-bozza { background: #fde8d7; color: #9a3412; border: 1px solid #f5b48a; }
+.st-dacontr { background: #fff3cd; color: #8a5a00; border: 1px solid #f0c36d; }
+.st-contr { background: #e8f0fe; color: #1a4fa0; border: 1px solid #a8c4f0; }
+.st-car { background: #e6f4ea; color: #1e6b34; border: 1px solid #9fd3ad; }
+.st-ann { background: #eef0f3; color: #666; border: 1px solid #d0d4da; }
+
+table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e5ece0; vertical-align: top; }
+th { background: var(--green-light); color: var(--scuro); font-size: 12px; text-transform: uppercase; letter-spacing: .3px; }
+
+.nota, .attenzione, .regola { border-radius: var(--r-sm); padding: 10px 14px; margin: 12px 0; font-size: 13px; }
+.nota { background: #eef6ff; border-left: 4px solid #3b82f6; }
+.attenzione { background: #fff7e6; border-left: 4px solid #f59e0b; }
+.regola { background: var(--green-light); border-left: 4px solid var(--primary); }
+.nota b:first-child, .attenzione b:first-child, .regola b:first-child { display: block; margin-bottom: 2px; }
+
+/* schermate finte */
+.schermo { border: 1px solid #d8e2d1; border-radius: 14px; overflow: hidden; margin: 12px 0; background: #fafcf8; font-size: 12.5px; }
+.schermo .barra { background: var(--scuro); color: #fff; padding: 7px 12px; font-weight: 700; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+.schermo .barra span { opacity: .75; font-weight: 400; }
+.schermo .dentro { padding: 12px; }
+.campo { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.campo .et { min-width: 150px; color: var(--gray); font-size: 12px; }
+.campo .val { flex: 1; background: #fff; border: 1px solid var(--bordo); border-radius: 8px; padding: 4px 10px; min-height: 26px; }
+.voce { background: #fff; border: 1px solid #e1e8dc; border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
+.voce b { color: var(--scuro); }
+.voce small { color: var(--gray); display: block; }
+.grp { font-weight: 700; color: var(--scuro); margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; }
+.grp .cnt { background: var(--green-light); border-radius: 999px; padding: 0 8px; margin-left: 4px; }
+.spunta { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--primary); border-radius: 3px; vertical-align: -2px; margin-right: 6px; background: var(--primary); position: relative; }
+.spunta::after { content: ''; position: absolute; left: 3px; top: 0; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.spunta.vuota { background: #fff; }
+.spunta.vuota::after { display: none; }
+.due { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .due { grid-template-columns: 1fr; } }
+.passi { counter-reset: p; list-style: none; padding-left: 0; }
+.passi > li { counter-increment: p; position: relative; padding-left: 40px; margin: 12px 0; }
+.passi > li::before { content: counter(p); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--scuro); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.faq dt { font-weight: 700; color: var(--scuro); margin-top: 14px; }
+.faq dd { margin: 4px 0 0 0; }
+.piede { text-align: center; color: var(--gray); font-size: 12px; margin-top: 30px; }
+kbd { font-family: inherit; background: #f1f5f0; border: 1px solid var(--bordo); border-bottom-width: 2px; border-radius: 6px; padding: 0 6px; font-size: 12px; }
+
+@media (max-width: 600px) {
+    .pagina { padding: 0 10px 40px; }
+    .card { padding: 16px 14px; }
+    .btn { white-space: normal; }
+    .st { white-space: normal; }
+    .schermo .barra { flex-wrap: wrap; gap: 4px; }
+    .campo .et { min-width: 0; width: 100%; }
+    table { font-size: 12px; display: block; overflow-x: auto; }
+    th, td { padding: 6px 7px; }
+    .voce .val { display: block !important; margin: 6px 0 0 !important; }
+    .testata h1 { font-size: 21px; }
+    h2.sez { font-size: 17px; flex-wrap: wrap; }
+}
+@media print {
+    @page { size: A4; margin: 12mm; }
+    body { background: #fff; font-size: 11.5px; }
+    .testata { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .card { box-shadow: none; break-inside: auto; border-color: #ccc; }
+    h2.sez { break-after: avoid; }
+    .schermo, .nota, .attenzione, .regola, table, .percorso { break-inside: avoid; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .no-stampa { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="testata">
+    <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAiMAAABWCAYAAAAdWpbqAAAWfmNhQlgAABZ+anVtYgAAAB5qdW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoAOJtxA3VybjpjMnBhOjQ1MjRmYzUyLTk0ZjYtNDMyYi04YTkyLTYwZTJjODdkZjIzNgAAAAOTanVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIAAABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNoDJ/dLiZgdacu9t5QQEtD+gAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4LHhtcDppaWQ6ZTQ1YzA3YmYtZGJlOC00ZjlkLTk1ZGYtZWY1OGZmOGNjMmU2bHJlbGF0aW9uc2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0aW9ucy52MgAAAAAYYzJzaIpykKhIrYBm1kPF176/zFgAAAGZY2JvcqJnYWN0aW9uc4KiZmFjdGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYIDvxCIyN4nX49ra/7mJR6banpKkWW3lZ0GC1p5LuCX7PpGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRlLnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNlZ3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhlIHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRoZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25zSW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRhdGEAAAAAGGMyc2jJ3EtfNyZ2XRfNRm67qAmzAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAAAAAAAAAAAAAAAABkaGFzaFggxRlTm0Qz2PgDxa/4GD8R5CutrPNsq/ZTN4ihzqryNPlkbmFtZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVtYgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdmc2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYTo0NTI0ZmM1Mi05NGY2LTQzMmItOGE5Mi02MGUyYzg3ZGYyMzYvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgseG1wOmlpZDo5NzU2NDkyYy03NjkwLTQwNDUtOTNhYi04MGM4MzhkZTUyMTJyY3JlYXRlZF9hc3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggO/EIjI3idfj2tr/uYlHptqekqRZbeVnQYLWnku4Jfs+iY3VybHgqc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIJKoAkNKlIZak18LP0TeiLClsD6qRMWjFtfx+ptHnKruomN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYIIsi8npNfGU4rJWZMsqEYM38NsQiyun746nFVal/GtTxdGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJzaW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAAqgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIBAgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJvcGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3QgQ0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYrATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4AwFQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSBTmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wGTmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6STPfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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" alt="AGRIDESK">
+    <h1>Bolle e carico delle macchine</h1>
+    <p>Manuale per l'ufficio e per il magazzino &middot; con l'App magazziniere</p>
+    <span class="ver">AGRIDESK 9.6.3 &middot; dicembre 2026</span>
+</header>
+
+<main class="pagina">
+
+<div class="card indice">
+    <h2 class="sez">Cosa trovi in questo manuale</h2>
+    <ol>
+        <li><a href="#percorso">Il percorso in breve</a></li>
+        <li><a href="#chi">Chi fa cosa</a></li>
+        <li><a href="#arriva">Quando arriva una bolla</a></li>
+        <li><a href="#registra">Registrare la bolla</a></li>
+        <li><a href="#controlla">Controllare e stampare</a></li>
+        <li><a href="#carica">Caricare la merce</a></li>
+        <li><a href="#app">L'App magazziniere</a></li>
+        <li><a href="#scheda">La scheda della macchina</a></li>
+        <li><a href="#stati">Stati, filtri e avvisi</a></li>
+        <li><a href="#casi">Casi particolari e domande</a></li>
+        <li><a href="#regole">Le regole d'oro</a></li>
+    </ol>
+    <p class="no-stampa" style="margin-top:12px;color:var(--gray);font-size:12px">Per averlo su carta: dal browser <b>Stampa</b> &rarr; Salva come PDF o stampa direttamente.</p>
+</div>
+
+<!-- 1 -->
+<section class="card" id="percorso">
+    <h2 class="sez"><span class="n">1</span> Il percorso in breve</h2>
+    <p>Ogni macchina che arriva dal fornitore entra in magazzino <b>solo attraverso la sua bolla (DDT)</b>. Il percorso &egrave; sempre lo stesso, per tutti:</p>
+    <div class="percorso">
+        <div class="passo"><div class="ico">&#128242;</div><b>Arriva</b><small>foto della bolla nel gruppo Telegram</small></div>
+        <div class="passo"><div class="ico">&#128221;</div><b>Registrata</b><small>l'ufficio sceglie gli ordini e per chi sono</small></div>
+        <div class="passo"><div class="ico">&#10004;&#65039;</div><b>Controllata</b><small>"Confermo: controllata" e stampa automatica</small></div>
+        <div class="passo"><div class="ico">&#128230;</div><b>Caricata</b><small>il magazziniere legge le matricole</small></div>
+        <div class="passo"><div class="ico">&#128295;</div><b>Pronta</b><small>la macchina del cliente &egrave; preparata</small></div>
+        <div class="passo"><div class="ico">&#128172;</div><b>Avvisato</b><small>messaggio WhatsApp al cliente</small></div>
+    </div>
+    <div class="regola"><b>La regola pi&ugrave; importante</b>AGRIDESK <b>non decide mai da solo</b> da quali ordini arriva la merce. Pu&ograve; proporre (le spunte con scritto <i>proposta</i>), ma &egrave; sempre la persona che registra la bolla a scegliere e a confermare.</div>
+</section>
+
+<!-- 2 -->
+<section class="card" id="chi">
+    <h2 class="sez"><span class="n">2</span> Chi fa cosa</h2>
+    <table>
+        <tr><th style="width:26%">Chi</th><th>Cosa fa</th><th style="width:24%">Dove</th></tr>
+        <tr><td><b>Chi riceve la merce</b><br><small>(magazziniere, ufficio, chiunque firmi la bolla)</small></td><td>Fa una foto della bolla e la manda nel gruppo Telegram <b>AGRIDESK bolle</b>.</td><td>Telegram, dal telefono</td></tr>
+        <tr><td><b>Ufficio</b> <span class="chi chi-uff">UFFICIO</span></td><td>Registra la bolla: sceglie da quali ordini al fornitore arriva e per quali clienti sono le macchine. Poi la controlla.</td><td>AGRIDESK &rarr; menu <b>Bolle</b></td></tr>
+        <tr><td><b>Magazziniere</b> <span class="chi chi-mag">MAGAZZINO</span></td><td>Carica la bolla leggendo le matricole, sistema le macchine, le prepara, le segna PRONTA e avvisa il cliente.</td><td><b>App magazziniere</b> (PC, iPad o telefono)</td></tr>
+        <tr><td><b>Amministratore</b> <span class="chi chi-adm">ADMIN</span></td><td>Tutto quello sopra, pi&ugrave; il carico "libero" senza bolla, il collegamento Telegram e il report dei carichi.</td><td>AGRIDESK</td></tr>
+    </table>
+    <div class="nota"><b>Gli operatori non caricano pi&ugrave; "a mano"</b>In Inventario Macchine il pulsante <span class="btn btn-p">&#128230; Carico da bolla</span> porta alla sezione Bolle. I vecchi pulsanti di carico libero li vede solo l'amministratore.</div>
+</section>
+
+<!-- 3 -->
+<section class="card" id="arriva">
+    <h2 class="sez"><span class="n">3</span> Quando arriva una bolla <span class="chi chi-tutti">TUTTI</span></h2>
+    <h3>Il modo normale: Telegram</h3>
+    <ol class="passi">
+        <li>Appena firmata la bolla, apri il gruppo Telegram <b>AGRIDESK bolle</b>.</li>
+        <li>Manda la <b>foto</b> della bolla (bella dritta, tutta dentro, con buona luce) oppure il <b>PDF</b> se &egrave; arrivata per e-mail.</li>
+        <li>Se la bolla ha <b>pi&ugrave; pagine</b>, mandale una dopo l'altra: il bot le unisce nella stessa bolla.</li>
+        <li>Il bot risponde nel gruppo: <i>bolla ricevuta</i> con numero, data e fornitore che ha letto, oppure <i>gi&agrave; registrata</i> se qualcuno l'aveva gi&agrave; mandata.</li>
+    </ol>
+    <p>Dietro le quinte Claude legge la bolla e AGRIDESK prepara una <b>bozza</b>: la trovi in <b>Bolle</b> con il filtro <span class="btn btn-s">Da registrare</span> e nella <b>Scrivania</b> di tutti. Accanto alla voce <b>Bolle</b> del menu laterale compare un numerino con le bolle da sistemare.</p>
+    <div class="attenzione"><b>Nessun carico automatico</b>La bozza non tocca il magazzino e non tocca gli ordini. Finch&eacute; qualcuno non la registra, non cambia niente.</div>
+    <h3>In alternativa: a mano</h3>
+    <p>In <b>Bolle</b> premi <span class="btn btn-p">&#10133; Registra una bolla</span> e allega la foto o il PDF dal dispositivo (vedi il punto 4).</p>
+    <p><b>Prova lettura</b>: il pulsante <span class="btn btn-s">&#129514; Prova lettura</span> fa leggere una bolla a Claude senza salvare niente, ad esempio per vedere come la legge.</p>
+</section>
+
+<!-- 4 -->
+<section class="card" id="registra">
+    <h2 class="sez"><span class="n">4</span> Registrare la bolla <span class="chi chi-uff">UFFICIO</span></h2>
+    <p>Apri <b>Bolle</b> dal menu laterale (o dalla Scrivania, pulsante <span class="btn btn-s">Registra</span>) e tocca la bolla <span class="st st-bozza">Da registrare</span>. Si apre a pagina intera:</p>
+
+    <div class="schermo">
+        <div class="barra">Registra la bolla arrivata da Mario (Telegram) <span>&times;</span></div>
+        <div class="dentro">
+            <div class="campo"><span class="et">Fornitore / marchio</span><span class="val">STIHL</span></div>
+            <div class="campo"><span class="et">Numero bolla (DDT) *</span><span class="val">80412345</span></div>
+            <div class="campo"><span class="et">Data bolla</span><span class="val">09/12/2026</span></div>
+            <div class="campo"><span class="et">Foto o PDF</span><span class="val">&#9989; bolla.jpg (412 KB)</span> <span class="btn btn-s">&#10024; Leggi la bolla con Claude</span></div>
+            <div class="grp" style="margin-top:12px">Da quali ordini al fornitore arriva?</div>
+            <div class="voce"><span class="spunta"></span><b>STIHL - Prestagionale</b> <small>(3 ordini) &middot; tutta la sezione</small></div>
+            <div class="voce" style="margin-left:22px"><span class="spunta"></span><b>Ordine del 14/10/2026</b> &middot; 5 in arrivo (2 per clienti) &middot; <span style="color:#1e6b34">3 in questa bolla</span><small>2 &times; MS 182 &middot; 3 &times; FSA 57</small></div>
+            <div class="grp">Cosa c'&egrave; nella bolla</div>
+            <div class="voce"><b>2 &times; MOTOSEGA MS 182</b><small><span class="spunta"></span>ROSSI MARIO (ordine 0034/2026) &middot; <span class="spunta vuota"></span>disponibile</small></div>
+            <div style="text-align:right;margin-top:10px"><span class="btn btn-s">Chiudi</span> <span class="btn btn-p">Salva bolla</span></div>
+        </div>
+    </div>
+
+    <ol class="passi">
+        <li><b>Controlla i dati della testata</b>: fornitore, numero e data. Se la bolla arriva da Telegram li ha gi&agrave; scritti Claude: guarda che siano giusti confrontandoli con la foto.</li>
+        <li><b>Leggi la bolla con Claude</b> (se non &egrave; gi&agrave; stata letta): Claude trova i modelli, le quantit&agrave;, i riferimenti d'ordine e, dove ci sono, le matricole. Ci mette qualche secondo.</li>
+        <li><b>Scegli da quali ordini al fornitore arriva la merce.</b> Gli ordini sono raggruppati per marchio e sezione, con le note e i modelli. Spunta l'ordine (o <i>tutta la sezione</i>) e le sue macchine entrano nella bolla. Cerca con la barra <kbd>&#128269; Cerca ordine</kbd> se sono tanti.</li>
+        <li><b>Togli quello che non &egrave; arrivato.</b> Nella parte "Cosa c'&egrave; nella bolla" lascia la spunta solo sulle macchine che ci sono davvero.</li>
+        <li><b>Per chi sono le macchine.</b> Per ogni modello vedi le macchine in attesa: per un cliente (con il numero d'ordine) o <i>disponibili</i> per il magazzino. Spunta quelle che arrivano con questa bolla.</li>
+        <li>Un modello che non &egrave; in nessun ordine? Usa <kbd>&#128269; Aggiungi un modello</kbd> e scrivi marchio o modello: entra come macchina <b>disponibile</b>.</li>
+        <li>Premi <span class="btn btn-p">Salva bolla</span>. La bolla diventa <span class="st st-dacontr">Da controllare</span>.</li>
+    </ol>
+
+    <div class="regola"><b>Quando AGRIDESK propone</b>Le spunte con scritto <i>proposta</i> compaiono solo se c'&egrave; un motivo chiaro: il <b>riferimento d'ordine scritto sulla bolla</b> oppure l'<b>ordine che contiene la merce della bolla</b>. Altrimenti non c'&egrave; nessuna spunta e scegli tu. Le proposte vanno sempre guardate prima di salvare.</div>
+    <div class="attenzione"><b>Se lasci fuori qualcosa</b>Se un modello ha macchine ordinate in attesa e non ne scegli nessuna, al salvataggio AGRIDESK te lo chiede. Rispondi solo dopo aver ricontrollato la bolla.</div>
+    <div class="nota"><b>Bolla scartata</b>Se una bozza arrivata da Telegram &egrave; sbagliata (foto doppia, documento che non &egrave; una bolla...), premi <span class="btn btn-r">Scarta</span>.</div>
+</section>
+
+<!-- 5 -->
+<section class="card" id="controlla">
+    <h2 class="sez"><span class="n">5</span> Controllare e stampare <span class="chi chi-uff">UFFICIO</span></h2>
+    <p>Controllare vuol dire guardare che la bolla registrata corrisponda alla bolla vera. Lo pu&ograve; fare chi l'ha registrata o un collega.</p>
+    <ol class="passi">
+        <li>Apri la bolla <span class="st st-dacontr">Da controllare</span> (da Bolle o dalla Scrivania, pulsante <span class="btn btn-s">Controlla</span>).</li>
+        <li>Confronta righe, quantit&agrave; e clienti con la foto: <span class="btn btn-s">&#128206; Vedi foto / PDF</span>. Se c'&egrave; da correggere: <span class="btn btn-s">Modifica</span>.</li>
+        <li>Se &egrave; tutto giusto premi <span class="btn btn-p">&#10004; Confermo: controllata</span>.</li>
+    </ol>
+    <p>Cosa succede quando confermi:</p>
+    <ul>
+        <li>la bolla diventa <span class="st st-contr">Controllata, da caricare</span>, con scritto chi l'ha controllata e quando;</li>
+        <li>negli ordini al fornitore le macchine prendono l'<b>angolino "bolla ricevuta"</b>: si vede che sono in arrivo con una bolla, ma <b>non sono ancora caricate</b>;</li>
+        <li>la bolla compare al magazziniere in <b>Da caricare</b>;</li>
+        <li><b>si stampa da sola</b> sulla stampante del negozio: la bolla originale con la scritta trasparente <b>PROCESSATA CON AGRIDESK</b> su tutto il foglio. Esce entro un minuto e il PDF resta anche sul server, in <i>BOLLE &lt;anno&gt;</i>.</li>
+    </ul>
+    <div class="due">
+        <div class="nota"><b>Ristampare</b>Nel dettaglio della bolla: <span class="btn btn-s">&#128424;&#65039; Stampa in negozio</span> la rimanda alla stampante del negozio; <span class="btn btn-s">Stampa da qui</span> stampa dal dispositivo che stai usando.</div>
+        <div class="attenzione"><b>Se la stampa in negozio non va</b>(server spento, rete assente) si apre da sola la stampa dal dispositivo: la bolla non resta mai senza stampa.</div>
+    </div>
+</section>
+
+<!-- 6 -->
+<section class="card" id="carica">
+    <h2 class="sez"><span class="n">6</span> Caricare la merce</h2>
+    <p>Caricare vuol dire che le macchine <b>entrano in magazzino</b> con la loro matricola. Si fa in due modi.</p>
+    <div class="due">
+        <div>
+            <h3>Dal magazziniere <span class="chi chi-mag">MAGAZZINO</span></h3>
+            <p>Il modo normale: dall'App magazziniere, scheda <b>Da caricare</b>. Spiegato al <a href="#dacaricare">punto 7</a>.</p>
+        </div>
+        <div>
+            <h3>Dall'ufficio <span class="chi chi-uff">UFFICIO</span></h3>
+            <p>Nel dettaglio della bolla controllata: <span class="btn btn-p">&#128230; Carica la merce</span>. Per ogni macchina c'&egrave; il campo <b>Matricola</b> (con il lettore, ad ogni lettura passa da solo alla successiva) e il <b>netto</b>.</p>
+        </div>
+    </div>
+    <ul>
+        <li>Le matricole lette da Claude sulla bolla (ad esempio Stihl) sono <b>gi&agrave; scritte</b>: vanno solo controllate sulla macchina.</li>
+        <li>La matricola si pu&ograve; lasciare vuota e aggiungere dopo dalla scheda della macchina.</li>
+        <li>Il <b>netto</b> delle macchine ordinate &egrave; quello dell'ordine al fornitore; quello scritto nel carico vale per le disponibili senza prezzo d'ordine.</li>
+        <li>Dopo il carico la bolla diventa <span class="st st-car">Caricata</span> e AGRIDESK dice se gli ordini al fornitore sono <b>arrivati tutti</b>.</li>
+    </ul>
+    <div class="nota"><b>Kit (es. Stihl con batteria e caricabatteria)</b>Claude conta il kit come <b>una riga sola</b> (la macchina principale) e attacca a lei le matricole dei componenti. Non servono righe in pi&ugrave;.</div>
+</section>
+
+<!-- 7 -->
+<section class="card" id="app">
+    <h2 class="sez"><span class="n">7</span> L'App magazziniere <span class="chi chi-mag">MAGAZZINO</span></h2>
+    <p>&Egrave; la schermata del magazzino, pensata per l'<b>iPad</b> e il <b>telefono</b> (funziona anche da PC). Il magazziniere, quando entra in AGRIDESK, vede <b>solo questa</b>. Admin e operatori la trovano in <b>Magazzino &rarr; App magazziniere</b>. <b>Non ci sono prezzi.</b> Si aggiorna da sola ogni minuto.</p>
+
+    <div class="schermo">
+        <div class="barra">Magazzino <span>Gioved&igrave; 10 dicembre &middot; 4 da preparare &middot; 2 pronte</span></div>
+        <div class="dentro">
+            <span class="btn btn-scuro">Macchine</span> <span class="btn btn-s">Da caricare <b style="background:var(--green-light);border-radius:999px;padding:0 7px">2</b></span> &nbsp; <span class="btn btn-scuro">&#9635; Scansiona</span> <span class="btn btn-s">&#8635;</span>
+            <div class="campo" style="margin-top:10px"><span class="val" style="color:var(--gray)">Cerca o leggi: matricola, cliente, modello, posto</span></div>
+            <div class="grp">Da preparare <span class="cnt">4</span></div>
+            <div class="voce"><b>STIHL MS 182</b> <small>per ROSSI MARIO &middot; ordine 0034/2026 &middot; <span style="color:#b45309">montata, pronta all'uso</span></small></div>
+            <div class="grp" style="color:#15803D">Pronte, aspettano il cliente <span class="cnt">2</span></div>
+            <div class="grp" style="color:var(--gray)">Arrivate, aspettano il resto dell'ordine &middot; Mostra</div>
+            <div class="grp" style="color:var(--gray)">In arrivo per i clienti &middot; Mostra</div>
+        </div>
+    </div>
+
+    <h3>Le due schede in alto</h3>
+    <table>
+        <tr><th style="width:24%">Scheda</th><th>Cosa contiene</th></tr>
+        <tr><td><b>Macchine</b></td><td>Le macchine per i clienti da gestire, divise in quattro gruppi (sotto).</td></tr>
+        <tr><td><b>Da caricare</b></td><td>Le bolle <b>controllate dall'ufficio</b> che aspettano il carico. Il numerino dice quante sono.</td></tr>
+    </table>
+
+    <h3>I gruppi della scheda Macchine</h3>
+    <table>
+        <tr><th style="width:30%">Gruppo</th><th>Cosa vuol dire</th><th style="width:22%">Cosa fai</th></tr>
+        <tr><td><b>Da preparare</b></td><td>Macchine in casa per un ordine cliente <b>arrivato tutto</b> (o che l'ufficio ha detto di preparare lo stesso), non ancora pronte.</td><td>Preparale e segnale <b>PRONTA</b>.</td></tr>
+        <tr><td><b style="color:#15803D">Pronte, aspettano il cliente</b></td><td>Segnate PRONTA, con lo stato dell'avviso (da avvisare, avvisato il..., da richiamare).</td><td>Avvisa il cliente su WhatsApp.</td></tr>
+        <tr><td><b>Arrivate, aspettano il resto dell'ordine</b></td><td>In casa, ma all'ordine del cliente manca ancora qualcosa.</td><td>Solo da vedere.</td></tr>
+        <tr><td><b>In arrivo per i clienti</b></td><td>Ordinate al fornitore per un cliente, non ancora arrivate.</td><td>Solo da vedere.</td></tr>
+    </table>
+    <p>Le macchine per il magazzino (senza cliente) qui non ci sono: restano in casa o in esposizione.</p>
+    <div class="regola"><b>Comanda: le macchine dello stesso ordine insieme</b>In <b>Da preparare</b> e in <b>Pronte</b> le macchine dello stesso ordine stanno in un unico riquadro, la <b>comanda</b>: in testa il cliente, il numero d&#39;ordine e quante macchine sono (e quante gi&agrave; pronte o con un problema). Dentro ci sono le macchine: toccane una per aprire la sua scheda (matricola, posto, PRONTA). Il messaggio WhatsApp comprende gi&agrave; tutte le macchine pronte dello stesso ordine.</div>
+    <div class="schermo"><div class="dentro">
+        <div class="grp">Da preparare <span class="cnt">3</span></div>
+        <div class="voce" style="background:var(--green-light);border:2px solid var(--bordo)"><b>ROSSI MARIO</b><small>ordine 0034/2026 &middot; <b>2 macchine</b></small>
+            <div class="voce"><b>STIHL MS 182</b><small>Manca la matricola</small></div>
+            <div class="voce"><b>STIHL FSA 57</b><small>MATR. 1149 4567 89</small></div>
+        </div>
+        <div class="voce"><b>HONDA HRX 476</b><small>per BIANCHI LUCA &middot; ordine 0036/2026</small></div>
+    </div></div>
+
+    <h3>Cercare e scansionare</h3>
+    <p>Nella barra <kbd>Cerca o leggi</kbd> scrivi o leggi col lettore una matricola, un cliente, un modello o un posto. Con <span class="btn btn-scuro">&#9635; Scansiona</span> usi la fotocamera per leggere il codice a barre della matricola: si apre direttamente la macchina.</p>
+
+    <h3 id="dacaricare">Caricare una bolla (scheda Da caricare)</h3>
+    <div class="schermo">
+        <div class="barra">&lsaquo; Bolle &nbsp; STIHL - DDT 80412345 del 09/12/2026 <span>controllata da Giulia</span></div>
+        <div class="dentro">
+            <div class="grp">2 &times; MOTOSEGA MS 182</div>
+            <div class="voce"><span class="spunta"></span>C'&egrave; &nbsp; per <b>ROSSI MARIO</b> <small style="display:inline">ordine 0034/2026</small> <span class="val" style="display:inline-block;border:1px solid var(--bordo);border-radius:8px;padding:2px 10px;margin-left:8px">1149 4567 89</span> <span class="btn btn-s">&#128247;</span></div>
+            <div class="voce" style="background:#fff5f5"><span class="spunta vuota"></span>C'&egrave; &nbsp; Disponibile <span class="val" style="display:inline-block;border:1px solid var(--bordo);border-radius:8px;padding:2px 10px;margin-left:8px;color:#aaa">Matricola</span></div>
+            <div style="text-align:right;margin-top:10px"><span class="btn btn-p btn-big">&#10004; Caricata</span></div>
+        </div>
+    </div>
+    <ol class="passi">
+        <li>Tocca <b>Da caricare</b> e poi la bolla.</li>
+        <li>Per ogni macchina leggi la <b>matricola</b> col lettore o con la fotocamera <span class="btn btn-s">&#128247;</span>. Se Claude l'ha gi&agrave; letta sulla bolla, &egrave; gi&agrave; scritta: controlla che sia quella della macchina.</li>
+        <li>Se una macchina <b>non c'&egrave;</b>, togli la spunta <b>C'&egrave;</b>: l'ufficio viene avvisato e quella macchina resta "in arrivo".</li>
+        <li>Premi <span class="btn btn-p">&#10004; Caricata</span> e conferma. Le macchine entrano in magazzino; quelle per i clienti compaiono in <b>Da preparare</b>.</li>
+    </ol>
+    <div class="attenzione"><b>Matricola letta due volte</b>Se la stessa matricola &egrave; su due macchine, l'app non carica e te lo dice: controlla le etichette.</div>
+</section>
+
+<!-- 8 -->
+<section class="card" id="scheda">
+    <h2 class="sez"><span class="n">8</span> La scheda della macchina <span class="chi chi-mag">MAGAZZINO</span></h2>
+    <p>Tocca una macchina nell'elenco: si apre la sua scheda con per chi &egrave;, il numero d'ordine, come va consegnata (<b>in scatola</b> o <b>montata, pronta all'uso</b>), quando &egrave; arrivata e le <b>note dell'ordine</b>.</p>
+    <table>
+        <tr><th style="width:32%">Parte della scheda</th><th>A cosa serve</th></tr>
+        <tr><td><b>Matricola</b> + <span class="btn btn-s">Salva</span></td><td>Scrivila, leggila col lettore o con la fotocamera. Si pu&ograve; fare quando la macchina &egrave; in casa.</td></tr>
+        <tr><td><b>Dove la metti</b> + <span class="btn btn-s">Salva</span></td><td>Scaffale o zona (facoltativo): cos&igrave; chiunque la trova cercando il posto.</td></tr>
+        <tr><td><span class="btn btn-r">Manca un pezzo / c'&egrave; un problema</span></td><td>Scrivi cosa manca e premi <span class="btn" style="background:#B91C1C;color:#fff">Segnala all'ufficio</span>. Sulla macchina compare <i>Problema aperto</i>. Quando &egrave; sistemato: <span class="btn btn-s">Risolto</span>.</td></tr>
+        <tr><td><span class="btn btn-p">&#10004; PRONTA</span></td><td>La macchina &egrave; preparata. L'ufficio riceve subito l'avviso. Se manca la matricola, l'app chiede conferma.</td></tr>
+        <tr><td><span class="btn btn-wa">Avvisa il cliente su WhatsApp</span></td><td>Apre WhatsApp con il messaggio gi&agrave; scritto (ordine, macchine, orari del negozio). Dopo l'invio conferma e il cliente risulta <b>avvisato</b>. Dopo 5 giorni senza ritiro compare <b>da richiamare</b>.</td></tr>
+        <tr><td><span class="btn btn-s">Non &egrave; pronta (annulla)</span></td><td>Toglie PRONTA se &egrave; stata segnata per sbaglio.</td></tr>
+    </table>
+    <div class="nota"><b>Robot e antizanzare con installazione</b>Niente WhatsApp dal magazzino: con PRONTA vengono avvisati l'ufficio e l'Assistenza, che chiamano il cliente per fissare l'installazione.</div>
+    <div class="nota"><b>Ordine non ancora arrivato tutto</b>La macchina non si pu&ograve; segnare PRONTA finch&eacute; non arriva il resto, a meno che l'ufficio non dica di prepararla lo stesso (in scheda compare in arancione).</div>
+</section>
+
+<!-- 9 -->
+<section class="card" id="stati">
+    <h2 class="sez"><span class="n">9</span> Stati, filtri e avvisi <span class="chi chi-uff">UFFICIO</span></h2>
+    <table>
+        <tr><th style="width:30%">Stato della bolla</th><th>Vuol dire</th><th style="width:26%">Prossimo passo</th></tr>
+        <tr><td><span class="st st-bozza">Da registrare</span></td><td>Arrivata da Telegram, letta da Claude, nessuno l'ha ancora sistemata.</td><td>Registrarla (punto 4)</td></tr>
+        <tr><td><span class="st st-dacontr">Da controllare</span></td><td>Registrata, da confrontare con la bolla vera.</td><td>Confermo: controllata</td></tr>
+        <tr><td><span class="st st-contr">Controllata, da caricare</span></td><td>Controllata e stampata; aspetta il carico.</td><td>Carico (magazzino)</td></tr>
+        <tr><td><span class="st st-car">Caricata</span></td><td>Le macchine sono in magazzino. Finito.</td><td>-</td></tr>
+        <tr><td><span class="st st-ann">Annullata</span></td><td>Tolta: le macchine tornano semplicemente "in arrivo", gli ordini al fornitore non si toccano.</td><td>-</td></tr>
+    </table>
+    <p><b>Filtri</b> in alto in Bolle: <span class="btn btn-s">Da fare</span> (tutto quello che aspetta qualcuno), <span class="btn btn-s">Da registrare</span>, <span class="btn btn-s">Da controllare</span>, <span class="btn btn-s">Da caricare</span>, <span class="btn btn-s">Caricate</span>, <span class="btn btn-s">Annullate</span>, <span class="btn btn-s">Tutte</span>. La barra di ricerca trova numero, fornitore e modello.</p>
+    <p><b>Scrivania</b>: per tutti compaiono le voci <i>Bolla da registrare</i> e <i>Bolla da controllare</i> con i pulsanti per aprirle subito.</p>
+    <p><b>Ordini al fornitore</b>: le macchine con l'angolino "bolla ricevuta" sono quelle con la bolla controllata ma non ancora caricate.</p>
+    <h3>Report Carichi <span class="chi chi-uff">UFFICIO</span></h3>
+    <p>In Inventario Macchine, scheda <b>Carichi</b>: tutti i carichi divisi per giorno e per DDT, con gli avvisi colorati per capire se qualcosa non torna (carico senza bolla, macchina caricata prima del mese di consegna dell'ordine, sistemazioni a mano...). Quando un avviso &egrave; giusto si preme <span class="btn btn-s">Visto, &egrave; giusto</span>. Di base si vedono solo le righe da controllare. Si scarica in Excel.</p>
+</section>
+
+<!-- 10 -->
+<section class="card" id="casi">
+    <h2 class="sez"><span class="n">10</span> Casi particolari e domande</h2>
+    <dl class="faq">
+        <dt>Il bot dice "gi&agrave; registrata".</dt>
+        <dd>La bolla (stesso fornitore e numero) c'&egrave; gi&agrave;. Cercala in Bolle con il numero. Non va registrata di nuovo.</dd>
+        <dt>Dall'iPad il file della bolla risulta "vuoto (0 byte)".</dt>
+        <dd>Succede con i file presi da iCloud/File non ancora scaricati. Apri prima il file sull'iPad, oppure fai una foto della bolla. Su una bolla gi&agrave; salvata: <span class="btn btn-s">&#128247; Sostituisci foto / PDF</span>.</dd>
+        <dt>&Egrave; arrivata una macchina in meno di quelle sulla bolla.</dt>
+        <dd>Al carico togli la spunta <b>C'&egrave;</b> (magazziniere) oppure lascia fuori quella macchina (ufficio): resta "in arrivo" nel suo ordine.</dd>
+        <dt>Claude ha letto male un dato.</dt>
+        <dd>Correggilo a mano prima di salvare. Claude aiuta, ma la bolla la conferma sempre una persona.</dd>
+        <dt>Ho registrato la bolla sbagliata.</dt>
+        <dd>Prima del carico: <span class="btn btn-s">Modifica</span>, oppure <span class="btn btn-r">Annulla bolla</span> e la rifai. Dopo il carico chiedi all'amministratore.</dd>
+        <dt>La macchina non ha la matricola leggibile.</dt>
+        <dd>Si carica lo stesso senza matricola e la si aggiunge dopo dalla scheda della macchina.</dd>
+        <dt>Una bolla con pi&ugrave; pagine &egrave; arrivata in due bozze separate.</dt>
+        <dd>Registra quella giusta e <span class="btn btn-r">Scarta</span> l'altra. Da Telegram, le pagine mandate di seguito finiscono nella stessa bolla.</dd>
+        <dt>Le foto delle bolle restano per sempre?</dt>
+        <dd>No: le foto e i PDF delle bolle caricate o annullate da pi&ugrave; di un anno si cancellano da soli. La copia stampata e il PDF sul server restano.</dd>
+    </dl>
+</section>
+
+<!-- 11 -->
+<section class="card" id="regole">
+    <h2 class="sez"><span class="n">11</span> Le regole d'oro</h2>
+    <ol class="passi">
+        <li><b>Ogni bolla nel gruppo Telegram</b>, subito, appena firmata.</li>
+        <li><b>La merce entra solo dalla bolla.</b> Niente carichi "a memoria".</li>
+        <li><b>Gli ordini li sceglie una persona</b>, non AGRIDESK: le proposte si controllano sempre.</li>
+        <li><b>Controllata vuol dire confrontata con la carta</b>, non solo aperta.</li>
+        <li><b>Matricola letta dalla macchina</b>, non copiata dalla bolla.</li>
+        <li><b>Se qualcosa manca o non torna, si segnala</b> (spunta C'&egrave; tolta, problema aperto): l'ufficio viene avvisato da solo.</li>
+    </ol>
+</section>
+
+<p class="piede">AGRIDESK &middot; Agrimacch srl &middot; Manuale bolle e App magazziniere &middot; versione 9.6, dicembre 2026</p>
+</main>
+</body>
+</html>

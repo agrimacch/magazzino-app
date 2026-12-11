@@ -174,7 +174,7 @@ function magAvviaTimer() {
 }
 
 // ---------- Disegno ----------
-function magVoceHtml(x) {
+function magVoceHtml(x, inComanda) {
     const m = magMontaggio(x);
     const av = magAvviso(x);
     const etich = [];
@@ -188,16 +188,44 @@ function magVoceHtml(x) {
             (x.prepara_parziale ? 'Ordine parziale: preparala lo stesso' : 'Mancano ' + x.ordine_mancanti + ' macchine dell&#39;ordine') + '</span>');
     }
     if (x.posto) etich.push('<span class="mag-tag mag-tag-grigio">Posto ' + magEsc(x.posto) + '</span>');
-    const per = 'per <strong>' + magEsc(x.cliente || '') + '</strong>' + (magOrdine(x) ? ' &middot; ordine ' + magEsc(magOrdine(x)) : '');
-    return '<button type="button" class="mag-voce' + (x.id === magSelId ? ' mag-voce-sel' : '') + (x.problema ? ' mag-voce-problema' : '') + '" data-mag-id="' + x.id + '"' + (x.id === magSelId ? ' aria-current="true"' : '') + '>' +
+    // v9.6.3: dentro la comanda cliente e ordine sono gia' scritti in testa
+    const per = inComanda ? '' : 'per <strong>' + magEsc(x.cliente || '') + '</strong>' + (magOrdine(x) ? ' &middot; ordine ' + magEsc(magOrdine(x)) : '');
+    const perRiga = [per, x.matricola ? 'MATR. ' + magEsc(x.matricola) : ''].filter(Boolean).join(' &middot; ');
+    return '<button type="button" class="mag-voce' + (inComanda ? ' mag-voce-comanda'  : '') + (x.id === magSelId ? ' mag-voce-sel' : '') + (x.problema ? ' mag-voce-problema' : '') + '" data-mag-id="' + x.id + '"' + (x.id === magSelId ? ' aria-current="true"' : '') + '>' +
         '<span class="mag-voce-nome">' + magEsc(magNome(x)) + '</span>' +
-        '<span class="mag-voce-per">' + per + (x.matricola ? ' &middot; MATR. ' + magEsc(x.matricola) : '') + '</span>' +
+        (perRiga ? '<span class="mag-voce-per">' + perRiga + '</span>' : '') +
         (etich.length ? '<span class="mag-voce-tag">' + etich.join('') + '</span>' : '') +
         '</button>';
 }
 
+// v9.6.3: COMANDA = le macchine dello stesso ordine insieme (Da preparare e Pronte). Una macchina sola resta com'e'.
+// Ogni macchina si apre ancora con la sua scheda (matricola, posto, PRONTA...). L'ordine delle comande segue
+// la prima macchina (problemi prima, poi chi aspetta da piu' tempo).
+function magComandeHtml(lista) {
+    const gruppi = [];
+    const per = {};
+    lista.forEach(x => {
+        const k = x.ordine_id || ('m' + x.id);
+        if (!per[k]) { per[k] = []; gruppi.push(per[k]); }
+        per[k].push(x);
+    });
+    return gruppi.map(g => {
+        if (g.length === 1) return magVoceHtml(g[0]);
+        const x = g[0];
+        const prob = g.filter(y => y.problema).length;
+        const pronte = g.filter(y => y.pronta_at).length;
+        return '<div class="mag-comanda' + (prob ? ' mag-comanda-problema' : '') + (g.some(y => y.id === magSelId) ? ' mag-comanda-sel' : '') + '">' +
+            '<div class="mag-comanda-testa"><span class="mag-comanda-cli">' + magEsc(x.cliente || '') + '</span>' +
+                '<span class="mag-comanda-ord">ordine ' + magEsc(magOrdine(x)) + ' &middot; <strong>' + g.length + ' macchine</strong>' +
+                (pronte && pronte < g.length ? ' &middot; ' + pronte + ' pronte' : '') +
+                (prob ? ' &middot; <span class="mag-rosso">' + prob + ' con problema</span>' : '') + '</span></div>' +
+            g.map(y => magVoceHtml(y, true)).join('') + '</div>';
+    }).join('');
+}
+
 function magGruppoHtml(id, titolo, classe, lista, vuoto, chiuso) {
-    const corpo = lista.length ? lista.map(magVoceHtml).join('') : '<p class="mag-gruppo-vuoto">' + vuoto + '</p>';
+    const comanda = id === 'preparare' || id === 'pronte';
+    const corpo = lista.length ? (comanda ? magComandeHtml(lista) : lista.map(x => magVoceHtml(x)).join('')) : '<p class="mag-gruppo-vuoto">' + vuoto + '</p>';
     return '<section class="mag-gruppo ' + classe + '" aria-labelledby="mag-g-' + id + '">' +
         '<h3 id="mag-g-' + id + '" class="mag-gruppo-titolo">' + titolo + ' <span class="mag-conta">' + lista.length + '</span></h3>' +
         (chiuso ? '<details class="mag-arrivo"><summary>Mostra</summary>' + corpo + '</details>' : corpo) +

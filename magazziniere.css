@@ -397,3 +397,15 @@ body.ruolo-magazziniere #main-screen.active { padding-left: 0 !important; }
     .mag-bm { grid-template-columns: auto minmax(0, 1fr); }
     .mag-bm .mag-riga-campo { grid-column: 1 / -1; }
 }
+
+/* v9.6.3: COMANDA = macchine dello stesso ordine insieme (Da preparare e Pronte) */
+.mag-comanda { border: 2px solid var(--agd-bordo-forte, #D3D9CE); border-radius: 14px; background: var(--agd-tenue, #EEF3EA); padding: 8px; margin-bottom: 10px; }
+.mag-comanda-sel { border-color: var(--primary, #4D6A3B); }
+.mag-comanda-problema { border-color: #FCA5A5; }
+.mag-comanda-testa { display: flex; flex-direction: column; gap: 1px; padding: 2px 5px 8px; }
+.mag-comanda-cli { font-size: 15px; font-weight: 800; color: var(--agd-scuro, #24371B); }
+.mag-comanda-ord { font-size: 13px; color: #374151; }
+.mag-comanda .mag-voce { margin-bottom: 6px; padding: 9px 11px; }
+.mag-comanda .mag-voce:last-child { margin-bottom: 0; }
+.mag-comanda .mag-voce-sel { padding: 8px 10px; }
+.mag-comanda .mag-voce-nome { font-size: 15px; }
