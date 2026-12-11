@@ -605,7 +605,7 @@ function valRender() {
                     '<td>' + listinoVal(x.art ? x.art.marchio : '') + '</td>' +
                     '<td><strong>' + listinoVal(x.art ? (x.art.modello || x.art.note) : '') + '</strong>' + (x.art && x.art.modello && x.art.note ? ' <small>' + macEsc(x.art.note) + '</small>' : '') + '</td>' +
                     '<td>' + listinoVal(x.pezzo.matricola) + '</td>' + (v.adesso ? '<td>' + listinoVal(x.pezzo.cliente) + '</td>' : '') +
-                    '<td class="rep-num">' + (x.netto !== null ? macEuro(x.netto) : '-') + '</td></tr>'
+                    '<td class="rep-num">' + (x.netto !== null ? macEuro(x.netto) : '-') + (x.pezzo.netto_nota ? '<br><small>' + macEsc(x.pezzo.netto_nota) + '</small>' : '') + '</td></tr>'
                 ).join('') + '</tbody>' +
             '</table></div>' +
         '</details>';
@@ -638,14 +638,14 @@ function valScaricaExcel() {
         .concat([arr(g.valore), v.tot.valore > 0 ? arr(g.valore / v.tot.valore * 100) : null, g.senzaNetto])));
     riep.push(['TOTALE', v.tot.pezzi].concat(v.adesso ? [v.tot.assegnate] : []).concat([arr(v.tot.valore), 100, v.tot.senzaNetto]));
 
-    const dett = [['DATA CARICO', 'ATTREZZO', 'MARCHIO', 'MODELLO', 'NOTE', 'MATRICOLA'].concat(v.adesso ? ['CLIENTE'] : []).concat(['NETTO'])];
+    const dett = [['DATA CARICO', 'ATTREZZO', 'MARCHIO', 'MODELLO', 'NOTE', 'MATRICOLA'].concat(v.adesso ? ['CLIENTE'] : []).concat(['NETTO', 'NOTA DEL NETTO'])];
     v.righe.forEach(x => dett.push([x.carico ? ordDataIt(x.carico) : '', x.art ? x.art.attrezzo : '', x.art ? x.art.marchio : '', x.art ? x.art.modello : '',
-        x.art ? x.art.note : '', x.pezzo.matricola || ''].concat(v.adesso ? [x.pezzo.cliente || ''] : []).concat([x.netto])));
+        x.art ? x.art.note : '', x.pezzo.matricola || ''].concat(v.adesso ? [x.pezzo.cliente || ''] : []).concat([x.netto, x.pezzo.netto_nota || ''])));
 
     const ws1 = XLSX.utils.aoa_to_sheet(riep);
     ws1['!cols'] = [36, 9].concat(v.adesso ? [16] : []).concat([15, 12, 18]).map(w => ({ wch: w }));
     const ws2 = XLSX.utils.aoa_to_sheet(dett);
-    ws2['!cols'] = [12, 18, 14, 22, 26, 18].concat(v.adesso ? [22] : []).concat([12]).map(w => ({ wch: w }));
+    ws2['!cols'] = [12, 18, 14, 22, 26, 18].concat(v.adesso ? [22] : []).concat([12, 30]).map(w => ({ wch: w }));
     ws2['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: dett.length - 1, c: dett[0].length - 1 } }) };
     const euro = (ws, col, daRiga) => {
         const range = XLSX.utils.decode_range(ws['!ref']);
@@ -655,7 +655,7 @@ function valScaricaExcel() {
         }
     };
     euro(ws1, v.adesso ? 3 : 2, 4);
-    euro(ws2, dett[0].length - 1, 1);
+    euro(ws2, dett[0].length - 2, 1);   // v9.6.7: l'ultima colonna e' la nota del netto
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws1, 'RIEPILOGO');
     XLSX.utils.book_append_sheet(wb, ws2, 'DETTAGLIO');

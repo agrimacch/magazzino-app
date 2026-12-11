@@ -765,7 +765,7 @@
 .om-of-prezzi { margin-top: 12px; }
 .om-of-prezzi:empty { display: none; }
 .om-prezzi-tab { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
-.om-prezzi-riga { display: grid; grid-template-columns: minmax(0, 1fr) 150px 110px; gap: 8px; align-items: center; }
+.om-prezzi-riga { display: grid; grid-template-columns: minmax(0, 1fr) 150px 110px minmax(160px, 240px); gap: 8px; align-items: center; }
 .om-prezzi-riga input { margin: 0; }
 .om-prezzi-nome { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
 .om-prezzi-nome small { color: #6b7280; white-space: nowrap; }
@@ -776,3 +776,5 @@
     .om-prezzi-nome { grid-column: 1 / -1; }
 }
 .om-bolla-ric { display: inline-block; font-size: 12px; font-weight: 700; color: #1e6b34; background: #e6f4ea; border: 1px solid #9fd3ad; border-radius: 10px; padding: 1px 8px; margin-left: 4px; }
+/* v9.6.7: nota del netto */
+@media (max-width: 600px) { .om-prezzi-nota { grid-column: 1 / -1; } }

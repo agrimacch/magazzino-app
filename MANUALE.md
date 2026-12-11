@@ -1321,6 +1321,7 @@ prova con `node ponte.mjs stampa C:\...\file.pdf`, poi riavvio del servizio. Va 
 - **Carico EASY subito**: con Fattura il carico delle macchine verso EASY parte appena la macchina e' in casa (al salvataggio dell'ordine o al carico), senza aspettare la consegna (data = oggi, o la consegna se c'e'). Con lo scontrino resta come prima (alla consegna). File: `supabase/server-ponte.ts` (da ripubblicare).
 - **Report settimanale** (`supabase/report-incassi.ts`, da ripubblicare): per gli ordini con Fattura contano solo contanti e assegni (acconti e saldo); carte, bonifici, finanziamenti no. Per i contanti accanto al numero dell'ordine c'e' il riferimento "DDT N. ... DEL ...".
 - Report versamenti di cassa (Excel, sezione Contanti): nella colonna documento c'e' "FATTURA - DDT N. ...".
+- (v9.6.4) Anche nell'Excel versamenti di cassa gli ordini con FATTURA contano solo contanti e assegni.
 - **Assegni come i contanti** (`supabase/contanti-assegni.sql`): acconti e saldi pagati con ASSEGNO (es. "ASSEGNO BANCARIO"), di ordini e buoni MACCHINE, entrano nella sezione Contanti con l'etichetta ASSEGNO: si passano col QR e si segna "Versato in cassa / banca". Solo quelli registrati dopo lo script. Nel report settimanale e nell'Excel versamenti si vede chi li ha / quando sono stati versati.
 
 ## v9.6.3 - v9.6.4 (dic 2026)
@@ -1329,3 +1330,8 @@ prova con `node ponte.mjs stampa C:\...\file.pdf`, poi riavvio del servizio. Va 
 - **Ordine cliente - Riservato Agrimacch** (non va sul PDF): note interne (macchine_ordini.note_interne); per ogni macchina "Gia' pronta" (non compare al magazziniere) o "Da provare" (etichetta DA PROVARE nell'app magazziniere) (macchine_ordini_righe.gestione). Righe libere: "Consegnata al cliente" con la data (macchine_ordini_righe.consegnata_at), che VA sul PDF ("Consegnato il ...").
 - Script: `supabase/ordini-riservato-dotazione.sql` (colonne + mag_elenco + mag_bolle_da_caricare). Da ripubblicare: leggi-bolla e bolle-telegram.
 - Manuale bolle e App magazziniere aggiornato (manuali/manuale-bolle.html).
+
+## v9.6.7 (dic 2026)
+- **Regola dei SET**: in AGRIDESK si ragiona sempre per VOCI SINGOLE (ordini al fornitore, bolle, quaderno, valore del magazzino). Il codice del set serve a riconoscerlo e dividerlo. **Bolle**: se il codice di una riga e' quello di un set del listino (es. Stihl FA10-011-5710 FSA 30 +AS2+AL1) la riga diventa le righe dei componenti (quantita' x quantita' nel set); matricole e dotazione al componente principale. Solo codice uguale, niente somiglianze di nome.
+- **Nota del netto** (`supabase/netto-nota.sql`, colonna macchine_pezzi.netto_nota): nell'ordine al fornitore (Modifica, accanto al netto di ogni modello) si scrive perche' quel netto (prezzo set, promo...). Va sulle macchine dell'ordine e resta dopo il carico: si vede e si corregge nella scheda della macchina (quaderno) ed e' nel report Valore magazzino (dettaglio ed Excel, colonna NOTA DEL NETTO).
+- Manuale bolle aggiornato (set divisi nella bolla).

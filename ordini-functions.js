@@ -316,7 +316,7 @@ function ordHtmlRiservatoRiga(r, i) {
     if (r.articolo_id) {
         return '<div class="ord-riserv-riga"><span class="ord-riserv-et">&#128274; Agrimacch</span>' +
             '<select data-gestione="1" data-i="' + i + '" title="Solo per Agrimacch: non va sul PDF del cliente">' +
-                '<option value="">Magazziniere: normale</option>' +
+                '<option value="">Da preparare: va al magazziniere</option>' +
                 Object.keys(ORD_GESTIONE).map(k => '<option value="' + k + '"' + (r.gestione === k ? ' selected' : '') + '>' + ORD_GESTIONE[k] + '</option>').join('') +
             '</select></div>';
     }

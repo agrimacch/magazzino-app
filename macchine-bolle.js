@@ -322,6 +322,7 @@ function bolBase64(blob) {
 
 // Modello del listino per una riga letta: codice articolo uguale, poi modello uguale, poi modello contenuto nel codice/descrizione
 function bolTrovaArticolo(riga) {
+    if (riga && riga._art) return riga._art;   // v9.6.7: componente di un set gia' spacchettato
     const cod = bolNorm(riga.codice);
     const descr = bolNorm(riga.descrizione);
     const attivi = listinoArticoli.filter(a => a.attivo && !macIsSet(a.id));
@@ -333,6 +334,34 @@ function bolTrovaArticolo(riga) {
         a = cand[0];
     }
     return a || null;
+}
+
+// v9.6.7: SET sulla bolla. Regola: in AGRIDESK si ragiona sempre per VOCI SINGOLE (ordini al fornitore, quaderno,
+// valore del magazzino). Se il CODICE della riga e' quello di un set del listino (es. Stihl FA10-011-5710 = FSA 30 +AS2+AL1),
+// la riga diventa le righe dei suoi componenti (quantita' x quantita' nel set). Matricole e dotazione vanno al
+// componente principale (la macchina). Il codice deve essere uguale: niente somiglianze col nome.
+function bolTrovaSet(riga) {
+    const cod = bolNorm(riga && riga.codice);
+    if (!cod) return null;
+    return listinoArticoli.find(a => a.attivo && macIsSet(a.id) && bolNorm(a.codice_articolo) === cod) || null;
+}
+function bolSpacchettaSet(righe) {
+    const out = [], set = [];
+    righe.forEach(r => {
+        const s = bolTrovaSet(r);
+        if (!s) { out.push(r); return; }
+        const q = Math.max(1, parseInt(r.quantita, 10) || 1);
+        const princ = macComponentePrincipale(s.id);
+        const comp = macComponenti(s.id).map(c => ({ c: c, art: macArticolo(c.componente_id) })).filter(x => x.art);
+        if (!comp.length) { out.push(r); return; }
+        set.push(q + ' &times; ' + bolEsc(macNome(s)) + ' &rarr; ' + comp.map(x => (x.c.quantita * q) + ' ' + bolEsc(macNome(x.art))).join(', '));
+        comp.forEach(x => {
+            const p = princ && x.art.id === princ.id;
+            out.push({ _art: x.art, _daSet: s, codice: x.art.codice_articolo || '', descrizione: macNome(x.art), quantita: x.c.quantita * q,
+                riferimento: r.riferimento, matricole: p ? (r.matricole || []) : [], dotazione: p ? (r.dotazione || []) : [] });
+        });
+    });
+    return { righe: out, set: set };
 }
 
 // Ordini al fornitore il cui riferimento (nota) compare sulla bolla: es. "RIF COUPON N 45012963705"
@@ -381,7 +410,8 @@ function bolApplicaLettura(l) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(l.data || ''))) set('bol-f-data', l.data);
     set('bol-f-forn', listinoPulisciTesto(l.fornitore || '') || '');
     bolLeggiTesta();
-    const righe = Array.isArray(l.righe) ? l.righe : [];
+    const spac = bolSpacchettaSet(Array.isArray(l.righe) ? l.righe : []);   // v9.6.7: set -> voci singole
+    const righe = spac.righe;
     const ofRif = bolOrdiniDaRiferimenti([].concat(l.riferimenti || [], righe.map(r => r.riferimento)));
     const occ = bolPezziOccupati(bolForm.id);
     // Senza riferimenti: l'ordine (o gli ordini) che contiene PIU' merce di questa bolla (stessi modelli, quantita')
@@ -430,6 +460,7 @@ function bolApplicaLettura(l) {
         box.innerHTML = '<div class="bol-letto ' + (nonTrovate.length ? 'bol-letto-avviso' : 'bol-letto-ok') + '">' +
             '&#10024; Claude ha letto: <strong>' + bolEsc(l.numero || '?') + '</strong>' + (l.data ? ' del ' + bolEsc(macDataCorta(l.data)) : '') +
             ' &middot; ' + righe.length + ' righe, ' + aggiunte + ' riconosciute nel listino' +
+            (spac.set.length ? '<br>&#129513; <strong>Set divisi nelle voci singole:</strong> ' + spac.set.join('; ') : '') +
             (ofRif.length ? ' &middot; riferimento trovato in ' + ofRif.length + ' ordin' + (ofRif.length === 1 ? 'e' : 'i')
                 : (ofMigliori.length ? ' &middot; nessun riferimento: proposto l&#39;ordine con pi&ugrave; merce uguale' : '')) +
             (nonTrovate.length ? '<br><strong>Non riconosciute (aggiungile a mano se servono):</strong><ul>' +

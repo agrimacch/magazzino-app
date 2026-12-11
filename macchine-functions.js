@@ -1447,6 +1447,7 @@ function macApriPezzo(id) {
         ddtBox.classList.toggle('hidden', !p.ddt_numero);
     }
     document.getElementById('mac-pezzo-netto').value = listinoNumeroPerForm(p.netto_carico);
+    if (document.getElementById('mac-pezzo-netto-nota')) document.getElementById('mac-pezzo-netto-nota').value = p.netto_nota || '';   // v9.6.7
     document.getElementById('mac-pezzo-note').value = p.note || '';
     const sc = document.getElementById('mac-pezzo-sconto');
     if (sc) { sc.checked = !!p.sconto_merce; document.getElementById('mac-pezzo-sconto-box').classList.toggle('hidden', !macScontoPronto()); }
@@ -1593,6 +1594,9 @@ async function macSalvaPezzo(e) {
         } else {
             // MODIFICA
             const agg = { stato: stato, cliente: cliente, matricola: matricola, netto_carico: netto, note: note, updated_at: adesso, updated_by: utente };
+            // v9.6.7: nota del netto (solo se la colonna c'e' o se e' stata scritta)
+            const notaEl = document.getElementById('mac-pezzo-netto-nota');
+            if (notaEl) { const nv = listinoPulisciTesto(notaEl.value || '') || null; if (nv || Object.prototype.hasOwnProperty.call(p, 'netto_nota')) agg.netto_nota = nv; }
             // dic 2026: sconto merce = arrivata gratis, netto 0
             const scEl = document.getElementById('mac-pezzo-sconto');
             if (scEl && macScontoPronto()) {

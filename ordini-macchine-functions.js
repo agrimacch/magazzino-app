@@ -616,7 +616,9 @@ let omFinestraPezzi = [];
 // ---------- v8.4.0: netto d'acquisto e codice articolo per modello (nella finestra dell'ordine) ----------
 // Il netto va sulle macchine dell'ordine (macchine_pezzi.netto_ordine) e al carico viene proposto.
 // Il codice articolo, se diverso da quello del listino, aggiorna il listino dopo una conferma (doppio controllo).
-let omOfPrezzi = {};   // articolo_id -> { netto: testo, codice: testo }
+let omOfPrezzi = {};   // articolo_id -> { netto: testo, codice: testo, nota: testo }
+// v9.6.7: NOTA DEL NETTO (macchine_pezzi.netto_nota, supabase/netto-nota.sql): perche' quel netto (prezzo set, promo,
+// sconto...). Va sulle macchine dell'ordine insieme al netto e resta sulla macchina anche dopo il carico.
 
 function omNormCodice(c) { return String(c || '').toUpperCase().replace(/\s+/g, ''); }
 
@@ -628,6 +630,16 @@ function omOfArticoli() {
     if (omFinestraModo === 'modifica' && omOfInModifica) omOrdiniGruppo(omOfInModifica).forEach(o => omPezziOf(o).forEach(p => aggiungi(p.articolo_id)));
     omOfRighe.forEach(r => aggiungi(r.art.id));
     return listinoOrdina(ids.map(id => macArticolo(id)).filter(a => a && !macIsSet(a.id)));
+}
+
+// Nota del netto gia' scritta sulle macchine (ancora ordinate) di questo ordine
+function omOfNotaSalvata(articoloId) {
+    if (omFinestraModo !== 'modifica' || !omOfInModifica) return '';
+    let n = '';
+    omOrdiniGruppo(omOfInModifica).forEach(o => omPezziOf(o).forEach(p => {
+        if (!n && p.articolo_id === articoloId && p.netto_nota) n = p.netto_nota;
+    }));
+    return n;
 }
 
 // Netto gia' scritto sulle macchine (ancora ordinate) di questo ordine
@@ -649,7 +661,7 @@ function omRenderOfPrezzi() {
         if (omOfPrezzi[a.id]) return;
         const salvato = omOfNettoSalvato(a.id);
         const netto = salvato !== null ? salvato : a.netto_1;
-        omOfPrezzi[a.id] = { netto: netto === null || netto === undefined ? '' : String(netto).replace('.', ','), codice: a.codice_articolo || '' };
+        omOfPrezzi[a.id] = { netto: netto === null || netto === undefined ? '' : String(netto).replace('.', ','), codice: a.codice_articolo || '', nota: omOfNotaSalvata(a.id) };
     });
     box.innerHTML = '<label>&#128182; Netto d\'acquisto a pezzo e codice articolo <small>(proposti dal listino: cambiali se per questa consegna sono diversi)</small></label>' +
         '<div class="om-prezzi-tab">' + arts.map(a => {
@@ -662,12 +674,14 @@ function omRenderOfPrezzi() {
                     'oninput="omOfPrezzoCampo(' + a.id + ', \'codice\', this.value)" title="' + (a.codice_articolo ? 'Nel listino: ' + macEsc(a.codice_articolo) : 'Nel listino non c\'e\'') + '">' +
                 '<input type="text" class="om-prezzi-netto" inputmode="decimal" placeholder="netto &#8364;" value="' + macEsc(x.netto) + '" ' +
                     'oninput="omOfPrezzoCampo(' + a.id + ', \'netto\', this.value)">' +
+                '<input type="text" class="om-prezzi-nota" placeholder="nota del netto (es. prezzo set, promo...)" value="' + macEsc(x.nota || '') + '" autocomplete="off" ' +
+                    'oninput="omOfPrezzoCampo(' + a.id + ', \'nota\', this.value)" title="Perch&eacute; questo netto: resta sulla macchina anche dopo il carico">' +
             '</div>';
         }).join('') + '</div>';
 }
 
 function omOfPrezzoCampo(id, campo, valore) {
-    if (!omOfPrezzi[id]) omOfPrezzi[id] = { netto: '', codice: '' };
+    if (!omOfPrezzi[id]) omOfPrezzi[id] = { netto: '', codice: '', nota: '' };
     omOfPrezzi[id][campo] = valore;
     if (campo === 'codice') {
         const a = macArticolo(id);
@@ -678,7 +692,7 @@ function omOfPrezzoCampo(id, campo, valore) {
 
 // Controllo prima di salvare: { netti: {id: numero}, codici: [{ art, nuovo }], errore }
 function omOfLeggiPrezzi() {
-    const out = { netti: {}, codici: [], errore: null };
+    const out = { netti: {}, codici: [], note: {}, errore: null };
     omOfArticoli().forEach(a => {
         const x = omOfPrezzi[a.id];
         if (!x) return;
@@ -688,6 +702,7 @@ function omOfLeggiPrezzi() {
             if (typeof n !== 'number' || isNaN(n) || n < 0) { out.errore = out.errore || 'Netto non valido per ' + macEsc(macNome(a)) + ' (es. 450 o 450,50)'; return; }
             out.netti[a.id] = n;
         }
+        out.note[a.id] = listinoPulisciTesto(x.nota || '') || null;   // v9.6.7
         const c = listinoPulisciTesto(x.codice);
         if (c && omNormCodice(c) !== omNormCodice(a.codice_articolo)) out.codici.push({ art: a, nuovo: c });
     });
@@ -695,9 +710,22 @@ function omOfLeggiPrezzi() {
 }
 
 // Dopo il salvataggio: netto sulle macchine ancora ordinate dei modelli, negli ordini indicati
-async function omOfSalvaNetti(netti, ordini) {
+async function omOfSalvaNetti(netti, ordini, note) {
     const ids = [...new Set(ordini.map(o => o.id))];
     if (!ids.length) return;
+    // v9.6.7: nota del netto (anche vuota: si toglie) sulle macchine ancora ordinate di quel modello
+    const colNota = macPezzi.some(p => Object.prototype.hasOwnProperty.call(p, 'netto_nota'));
+    for (const id of Object.keys(note || {})) {
+        const v = note[id];
+        if (!v && !colNota) continue;
+        const { error } = await supabaseClient.from('macchine_pezzi').update({ netto_nota: v })
+            .eq('articolo_id', Number(id)).eq('stato', 'ORDINATA').in('ordine_fornitore_id', ids);
+        if (error) {
+            if (/netto_nota/i.test(error.message || '')) throw new Error('Manca la colonna della nota del netto: esegui su Supabase lo script supabase/netto-nota.sql');
+            throw error;
+        }
+        macPezzi.forEach(p => { if (p.articolo_id === Number(id) && p.stato === 'ORDINATA' && ids.indexOf(p.ordine_fornitore_id) !== -1) p.netto_nota = v; });
+    }
     // direttamente sul database: le righe libere appena create non sono ancora in memoria
     for (const id of Object.keys(netti)) {
         // dic 2026: le macchine in sconto merce restano a netto 0
@@ -1013,7 +1041,7 @@ async function omSalvaFinestraOf() {
             gruppo.forEach(o => ordiniFatti.push(o));
         }
         // v8.4.0: netti sulle macchine dell'ordine e codici nel listino
-        await omOfSalvaNetti(prezzi.netti, ordiniFatti);
+        await omOfSalvaNetti(prezzi.netti, ordiniFatti, prezzi.note);
         await omOfSalvaCodici(prezzi.codici);
     } catch (error) {
         console.error('Errore ordine fornitore:', error);

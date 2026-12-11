@@ -488,6 +488,11 @@ function contRepMetodo(m) {
     return t;
 }
 
+// v9.6.4: ordini con FATTURA -> solo contanti e assegni (il resto passa dalla fattura), come nel report settimanale
+function contRepConta(o, metodo) {
+    return o.documento !== 'FATTURA' || metodo === 'CONTANTI' || metodo === 'ASSEGNO';
+}
+
 // Pagamenti di un ordine (come battuteOrdine del report per e-mail), con la chiave dei contanti
 function contRepBattute(o) {
     const out = [];
@@ -495,13 +500,13 @@ function contRepBattute(o) {
     acconti.forEach(a => {
         const data = a && a.data ? String(a.data).slice(0, 10) : null;
         const imp = Math.round((Number(a && a.importo) || 0) * 100) / 100;
-        if (data && imp > 0) out.push({ o: o, data: data, metodo: contRepMetodo(a.metodo), importo: imp, chiave: a.at ? 'A:' + a.at : null });
+        if (data && imp > 0 && contRepConta(o, contRepMetodo(a.metodo))) out.push({ o: o, data: data, metodo: contRepMetodo(a.metodo), importo: imp, chiave: a.at ? 'A:' + a.at : null });
     });
     if (o.pagato && o.saldo_data) {
         const resto = Math.round(((Number(o.totale) || 0) - (Number(o.acconto) || 0)) * 100) / 100;
         if (resto > 0) {
             const metodo = Number(o.acconto) > 0 ? (o.metodo_saldo || o.metodo_pagamento) : o.metodo_pagamento;
-            out.push({ o: o, data: String(o.saldo_data).slice(0, 10), metodo: contRepMetodo(metodo), importo: resto, chiave: 'S' });
+            if (contRepConta(o, contRepMetodo(metodo))) out.push({ o: o, data: String(o.saldo_data).slice(0, 10), metodo: contRepMetodo(metodo), importo: resto, chiave: 'S' });
         }
     }
     return out;

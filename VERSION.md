@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.6.7 - 2026-12-11 (PRODUZIONE)
+ok scompatt
+
 ## v9.6.6 - 2026-12-11 (PRODUZIONE)
 ok agg ord cli
 
