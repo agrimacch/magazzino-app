@@ -1519,3 +1519,14 @@ body.ord-pad-aperto { overflow: hidden; }
     gap: 8px;
     margin: 10px 0 6px;
 }
+
+/* v9.6.4: RISERVATO AGRIMACCH (non va sul PDF) */
+.ord-riservato { margin: 8px 0 12px; padding: 10px 12px; border: 1px dashed #c7a76b; border-radius: 10px; background: #fffaf0; }
+.ord-riservato-tit { font-weight: 700; color: #7a5a1e; margin-bottom: 6px; }
+.ord-riservato-tit small { font-weight: 400; color: #8a6d3b; margin-left: 6px; }
+.ord-riservato textarea { width: 100%; margin: 0; }
+.ord-riserv-riga { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px; padding: 5px 8px; border: 1px dashed #e2c98f; border-radius: 8px; background: #fffaf0; }
+.ord-riserv-et { font-size: 12px; font-weight: 700; color: #7a5a1e; white-space: nowrap; }
+.ord-riserv-riga select { margin: 0; max-width: 100%; flex: 1 1 220px; }
+.ord-riserv-riga .ord-mont { margin: 0; }
+.ord-tag-riserv { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: #fff3d6; color: #7a5a1e; border: 1px dashed #e2c98f; }

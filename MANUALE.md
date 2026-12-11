@@ -1322,3 +1322,10 @@ prova con `node ponte.mjs stampa C:\...\file.pdf`, poi riavvio del servizio. Va 
 - **Report settimanale** (`supabase/report-incassi.ts`, da ripubblicare): per gli ordini con Fattura contano solo contanti e assegni (acconti e saldo); carte, bonifici, finanziamenti no. Per i contanti accanto al numero dell'ordine c'e' il riferimento "DDT N. ... DEL ...".
 - Report versamenti di cassa (Excel, sezione Contanti): nella colonna documento c'e' "FATTURA - DDT N. ...".
 - **Assegni come i contanti** (`supabase/contanti-assegni.sql`): acconti e saldi pagati con ASSEGNO (es. "ASSEGNO BANCARIO"), di ordini e buoni MACCHINE, entrano nella sezione Contanti con l'etichetta ASSEGNO: si passano col QR e si segna "Versato in cassa / banca". Solo quelli registrati dopo lo script. Nel report settimanale e nell'Excel versamenti si vede chi li ha / quando sono stati versati.
+
+## v9.6.3 - v9.6.4 (dic 2026)
+- **App magazziniere - comande**: in Da preparare e Pronte le macchine dello stesso ordine stanno in un unico riquadro (comanda); ogni macchina si apre ancora con la sua scheda. L'elenco non torna piu' in cima aprendo una macchina. La scritta in basso ("PRONTA...", "Segnalato all'ufficio") sparisce del tutto dopo 2,5 secondi.
+- **Dotazione dalla bolla**: nei kit (es. motoseghe Stihl) Claude legge gli accessori (guida, catena, copribarra...) in "dotazione" della riga; si corregge nel modulo della bolla e la vede il magazziniere (Da caricare e scheda della macchina, anche nella ricerca). Colonna macchine_bolle_righe.dotazione.
+- **Ordine cliente - Riservato Agrimacch** (non va sul PDF): note interne (macchine_ordini.note_interne); per ogni macchina "Gia' pronta" (non compare al magazziniere) o "Da provare" (etichetta DA PROVARE nell'app magazziniere) (macchine_ordini_righe.gestione). Righe libere: "Consegnata al cliente" con la data (macchine_ordini_righe.consegnata_at), che VA sul PDF ("Consegnato il ...").
+- Script: `supabase/ordini-riservato-dotazione.sql` (colonne + mag_elenco + mag_bolle_da_caricare). Da ripubblicare: leggi-bolla e bolle-telegram.
+- Manuale bolle e App magazziniere aggiornato (manuali/manuale-bolle.html).

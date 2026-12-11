@@ -2988,3 +2988,7 @@
 /* la finestrella "Prova lettura" e "Telegram" restano piccole */
 #bol-prova-modal .bol-modal-content, #bol-tg-modal .bol-modal-content { width: 96vw !important; max-width: 900px !important; height: auto; max-height: 92vh !important; margin: auto !important; border-radius: 16px !important; }
 #bol-prova-modal, #bol-tg-modal { align-items: center !important; justify-content: center !important; }
+/* v9.6.4: dotazione del kit (dalla bolla) */
+.bol-dotazione { display: block; margin: 6px 0 8px; font-size: 13px; font-weight: 600; color: #374151; }
+.bol-dotazione small { font-weight: 400; color: #6b7280; }
+.bol-dotazione input { display: block; width: 100%; margin-top: 4px; }

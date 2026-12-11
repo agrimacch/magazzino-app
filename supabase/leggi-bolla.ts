@@ -38,7 +38,8 @@ Ti do un DOCUMENTO DI TRASPORTO (DDT, "bolla") di un fornitore. Leggilo e rispon
   "riferimenti": ["riferimenti a ordini scritti sul documento, es. numeri d'ordine, 'rif coupon n 45012963705'"],
   "righe": [
     { "codice": "codice articolo del fornitore", "descrizione": "descrizione della riga", "quantita": 1,
-      "riferimento": "riferimento d'ordine scritto vicino a questa riga, se c'e'", "matricole": ["numeri di serie/matricole della riga, se ci sono"] }
+      "riferimento": "riferimento d'ordine scritto vicino a questa riga, se c'e'", "matricole": ["numeri di serie/matricole della riga, se ci sono"],
+      "dotazione": ["accessori/componenti del kit che accompagnano la macchina, se ci sono"] }
   ]
 }
 Regole:
@@ -49,7 +50,11 @@ Regole:
 - KIT / SET: se una riga e' seguita da "Composto da" (o da righe che nella colonna "Ref. Pos." rimandano a quella riga, es. 901, 902... con Ref. 900),
   riporta SOLO la riga principale (es. 900 "MS 251 Motosega") con la sua quantita'. Le righe dei componenti NON vanno riportate,
   ma i loro numeri di serie ("Serial-Nr", "Matricola", "S/N") vanno messi in "matricole" della riga principale.
-- I numeri di serie scritti sotto una riga ("Serial-Nr", "S/N", "Matricola") vanno in "matricole" di quella riga.`;
+- I numeri di serie scritti sotto una riga ("Serial-Nr", "S/N", "Matricola") vanno in "matricole" di quella riga.
+- DOTAZIONE: nei kit metti in "dotazione" della riga principale la descrizione dei componenti che ACCOMPAGNANO la macchina
+  (es. guida/barra, catena, protezione/copribarra, batteria, caricabatteria), con le misure come sono scritte
+  (es. "Guida L04 45cm/18\" 1,3mm/0.050\" .325\"", "23 RM Pro Rapid Micro Catena", "Protezione Lama 40/45cm").
+  NON mettere il componente che e' la macchina stessa (es. "Motosega MS 251 .325\""), ne' codici e codici a barre.`;
 
 Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });

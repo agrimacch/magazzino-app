@@ -127,7 +127,7 @@ function magFiltra(lista) {
     if (!f) return lista;
     const parti = f.split(/\s+/);
     return lista.filter(x => {
-        const t = [magNome(x), x.cliente, x.matricola, x.posto, magOrdine(x), x.riga_descrizione].filter(Boolean).join(' ').toUpperCase();
+        const t = [magNome(x), x.cliente, x.matricola, x.posto, magOrdine(x), x.riga_descrizione, x.dotazione].filter(Boolean).join(' ').toUpperCase();
         return parti.every(p => t.indexOf(p) !== -1);
     });
 }
@@ -179,6 +179,7 @@ function magVoceHtml(x, inComanda) {
     const av = magAvviso(x);
     const etich = [];
     if (x.problema) etich.push('<span class="mag-tag mag-tag-rosso">Problema</span>');
+    if (x.gestione === 'DA_PROVARE' && !x.pronta_at) etich.push('<span class="mag-tag mag-tag-arancio">DA PROVARE</span>');   // v9.6.4
     if (x.stato === 'IN_CASA' && !x.matricola) etich.push('<span class="mag-tag mag-tag-blu">Manca la matricola</span>');
     if (m && !x.pronta_at && x.stato === 'IN_CASA') etich.push('<span class="mag-tag ' + (m.cod === 'MONTARE' ? 'mag-tag-arancio' : 'mag-tag-grigio') + '">' + m.testo + '</span>');
     if (av) etich.push('<span class="mag-tag ' + (av.cod === 'AVVISATO' ? 'mag-tag-verde' : (av.cod === 'RICHIAMARE' ? 'mag-tag-rosso' : (/^ASSISTENZA/.test(av.cod) ? 'mag-tag-blu' : 'mag-tag-arancio'))) + '">' + magEsc(av.testo) + '</span>');
@@ -311,6 +312,8 @@ function magSchedaHtml(x) {
     if (inst) righe.push(['Installazione', 'S&igrave;: il cliente lo avvisa l&#39;Assistenza']);
     righe.push(['Stato', x.stato === 'ORDINATA' ? 'In arrivo dal fornitore' : (x.pronta_at ? 'PRONTA dal ' + magEsc(magDataOra(x.pronta_at)) + (x.pronta_by ? ' (' + magEsc(x.pronta_by) + ')' : '') : 'In casa')]);
     if (m) righe.push(['Come va consegnata', m.cod === 'MONTARE' ? '<strong class="mag-arancio">Montata, pronta all&#39;uso</strong>' : 'In scatola']);
+    if (x.gestione === 'DA_PROVARE') righe.push(['Prova', '<strong class="mag-arancio">Da provare prima di segnarla PRONTA</strong>']);   // v9.6.4
+    if (x.dotazione) righe.push(['Dotazione', '<strong>' + magEsc(x.dotazione) + '</strong>']);   // v9.6.4: dalla bolla (barra, catena...)
     if (x.data_carico) righe.push(['Arrivata il', magEsc(magData(x.data_carico))]);
 
     let h = '<div class="mag-scheda-testa">' +
@@ -432,7 +435,8 @@ function magBollaSchedaHtml(b) {
         '<p class="mag-scheda-riga">Controllata da ' + magEsc(b.controllata_by || '') + (b.controllata_at ? ' il ' + magEsc(magDataOra(b.controllata_at)) : '') + '</p></div>' +
         '<p class="mag-nota">Per ogni macchina leggi la <strong>matricola</strong> (lettore o fotocamera). Se una macchina <strong>non c&#39;&egrave;</strong>, togli la spunta: l&#39;ufficio viene avvisato.</p>';
     (b.righe || []).forEach((r, ri) => {
-        h += '<section class="mag-box"><h4>' + r.qta + ' &times; ' + magEsc(magRigaNome(r)) + '</h4>';
+        h += '<section class="mag-box"><h4>' + r.qta + ' &times; ' + magEsc(magRigaNome(r)) + '</h4>' +
+            (r.dotazione ? '<p class="mag-nota">&#128295; Dotazione: <strong>' + magEsc(r.dotazione) + '</strong></p>' : '');   // v9.6.4
         magPostiRiga(r).forEach((p, k) => {
             const key = b.id + ':' + ri + ':' + k;
             // matricola letta sulla bolla (es. Stihl): proposta, si controlla sulla macchina

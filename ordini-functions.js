@@ -290,6 +290,40 @@ function ordCampoMontaggio(r) {
     return ordColonnaMontaggio() ? { montaggio: null } : {};
 }
 
+// ---------- v9.6.4: RISERVATO AGRIMACCH (supabase/ordini-riservato-dotazione.sql) ----------
+// Note interne dell'ordine e, per ogni macchina, GIA' PRONTA (non passa dal magazziniere) o DA PROVARE: NON vanno sul PDF.
+// Righe libere: "consegnata al cliente" (questa SI' va sul PDF). In scatola / montata restano come prima (sul PDF).
+const ORD_GESTIONE = {
+    GIA_PRONTA: 'Gi&agrave; pronta: non va al magazziniere',
+    DA_PROVARE: 'Da provare: il magazziniere la prova'
+};
+function ordColonnaGestione() {
+    return ordRighe.some(r => Object.prototype.hasOwnProperty.call(r, 'gestione'));
+}
+function ordCampoGestione(r) {
+    const c = ordColonnaGestione();
+    if (r.articolo_id) return (r.gestione || c) ? { gestione: ORD_GESTIONE[r.gestione] ? r.gestione : null } : {};
+    return (r.consegnataAt || c) ? { consegnata_at: r.consegnataAt || null } : {};
+}
+function ordCampiNoteInterne(prima) {
+    const el = document.getElementById('ord-note-interne');
+    const v = el ? String(el.value || '').trim() : '';
+    if (v || (prima && prima.note_interne)) return { note_interne: v || null };
+    return {};
+}
+// Riquadrino "Riservato Agrimacch" sotto ogni riga del modulo
+function ordHtmlRiservatoRiga(r, i) {
+    if (r.articolo_id) {
+        return '<div class="ord-riserv-riga"><span class="ord-riserv-et">&#128274; Agrimacch</span>' +
+            '<select data-gestione="1" data-i="' + i + '" title="Solo per Agrimacch: non va sul PDF del cliente">' +
+                '<option value="">Magazziniere: normale</option>' +
+                Object.keys(ORD_GESTIONE).map(k => '<option value="' + k + '"' + (r.gestione === k ? ' selected' : '') + '>' + ORD_GESTIONE[k] + '</option>').join('') +
+            '</select></div>';
+    }
+    return '<div class="ord-riserv-riga"><label class="ord-mont' + (r.consegnataAt ? ' scelta' : '') + '"><input type="checkbox" data-consegnata="1" data-i="' + i + '"' + (r.consegnataAt ? ' checked' : '') + '> ' +
+        'Consegnata al cliente' + (r.consegnataAt ? ' il ' + ordDataIt(ordDataLocaleISO(r.consegnataAt)) : '') + '</label></div>';
+}
+
 function ordDescrizioneArticolo(a) {
     return [a.attrezzo, a.marchio, a.modello, a.note].filter(Boolean).join(' ');
 }
@@ -707,6 +741,7 @@ function ordNuovoModulo() {
     ordFirmaPulisci();
     ordFatture = [];
     ordImpostaDocumento(null);
+    if (document.getElementById('ord-note-interne')) document.getElementById('ord-note-interne').value = '';   // v9.6.4
     document.getElementById('ord-senza-installazione').checked = false;
     if (document.getElementById('ord-privacy')) document.getElementById('ord-privacy').checked = false;   // v9.6.0
     document.getElementById('ord-sconto').value = '';
@@ -1190,7 +1225,7 @@ function ordRenderFormRighe() {
                       '<div class="ord-campo ord-campo-disp"><label>P. totale &#8364;</label>' +
                         '<input type="text" inputmode="decimal" data-campo="prezzo_totale" data-i="' + i + '" value="' + listinoNumeroPerForm(r.prezzo_totale) + '" autocomplete="off" title="Si calcola da solo: quantit&agrave; x prezzo a pezzo"></div>') +
                 '<button type="button" class="mac-set-togli ord-togli" data-togli="' + i + '" title="Togli riga">&times;</button>' +
-            '</div>' + ordHtmlMontaggio(r, i) + ordConsRigaHtml(r, i) + giaHtml + info +
+            '</div>' + ordHtmlMontaggio(r, i) + ordHtmlRiservatoRiga(r, i) + ordConsRigaHtml(r, i) + giaHtml + info +
         '</div>';
     }).join('');
     ordAggiornaTotale();
@@ -1412,6 +1447,20 @@ function ordCampoRigaCambiato(e) {
     if (el.dataset && el.dataset.campo === 'provenienza') {
         const rc = ordFormRighe[parseInt(el.dataset.i, 10)];
         if (rc) rc.provenienza = el.value === 'ESPOSTO' ? 'ESPOSTO' : 'SCORTA';
+        return;
+    }
+    // v9.6.4: riservato Agrimacch
+    if (el.dataset && el.dataset.gestione !== undefined) {
+        const r = ordFormRighe[parseInt(el.dataset.i, 10)];
+        if (r) r.gestione = el.value || null;
+        return;
+    }
+    if (el.dataset && el.dataset.consegnata !== undefined) {
+        if (e.type !== 'change') return;
+        const r = ordFormRighe[parseInt(el.dataset.i, 10)];
+        if (!r) return;
+        r.consegnataAt = el.checked ? (r.consegnataAtOrig || new Date().toISOString()) : null;
+        ordRidisegnaRighe();
         return;
     }
     // Riquadrini montata / in scatola (uno solo dei due)
@@ -2373,7 +2422,7 @@ async function ordSalva() {
         for (let tentativo = 0; tentativo < 3 && !ordine; tentativo++) {
             const numero = await ordProssimoNumero(anno);
             const riga = Object.assign({}, testa, {
-                anno: anno, numero: numero, totale: ordAggiornaTotale(), firma: ordFirmaDati(), ...ordCampiInstallazione(null), ...ordCampiSconto(null), ...ordCampiPagamento(null), ...ordCampiFatture(null),
+                anno: anno, numero: numero, totale: ordAggiornaTotale(), firma: ordFirmaDati(), ...ordCampiInstallazione(null), ...ordCampiSconto(null), ...ordCampiPagamento(null), ...ordCampiFatture(null), ...ordCampiNoteInterne(null),
                 created_by: utente, updated_by: utente, updated_at: adesso
             });
             const { data, error } = await supabaseClient.from('macchine_ordini').insert([riga]).select('*').single();
@@ -2396,7 +2445,7 @@ async function ordSalva() {
             prezzo_totale: r.prezzo_totale,
             // "In arrivo" sul documento e' come "da ordinare" (la macchina non e' ancora in casa)
             disponibilita: r.articolo_id ? (r.disponibilita === 'IN_ARRIVO' ? 'DA_ORDINARE' : r.disponibilita) : 'LIBERA',
-            ...ordCampoMontaggio(r), ...ordConsCampi(r)
+            ...ordCampoMontaggio(r), ...ordConsCampi(r), ...ordCampoGestione(r)
         }));
         const { data: righeSalvate, error: errRighe } = await supabaseClient.from('macchine_ordini_righe').insert(righeDb).select('*');
         if (errRighe) throw errRighe;
@@ -2527,6 +2576,7 @@ function ordApriModifica(id) {
         prezzo_totale: r.prezzo_totale, disponibilita: r.disponibilita === 'LIBERA' ? 'LIBERA' : (r.disponibilita || 'DA_ORDINARE'),
         disponibilitaDb: r.disponibilita, prezzoManuale: true, prezzoOrig: r.prezzo_totale,
         montaggio: r.montaggio || null,
+        gestione: r.gestione || null, consegnataAt: r.consegnata_at || null, consegnataAtOrig: r.consegnata_at || null,   // v9.6.4
         // v8.14.0: riga dall'Inventario Consumabili
         consumabile_id: r.consumabile_id || null, provenienza: r.consumabile_provenienza || (r.consumabile_id ? 'SCORTA' : null),
         scaricati: Number(r.consumabile_scaricati) || 0,
@@ -2548,6 +2598,7 @@ function ordApriModifica(id) {
     document.getElementById('ord-cf').value = o.codice_fiscale || '';
     document.getElementById('ord-piva').value = o.partita_iva || '';
     document.getElementById('ord-note').value = o.note || '';
+    if (document.getElementById('ord-note-interne')) document.getElementById('ord-note-interne').value = o.note_interne || '';   // v9.6.4
     ordFatture = (Array.isArray(o.fatture) ? o.fatture : []).map(f => ({ tipo: f.tipo || 'DDT', numero: f.numero || '', data: f.data || '' }));
     ordImpostaDocumento(o.documento || null);
     ordCliImpostaModo(o.cliente ? 'scheda' : 'cerca');   // v8.10.0
@@ -2666,7 +2717,7 @@ async function ordSalvaModifica() {
     const log = [];
     try {
         const agg = Object.assign({}, testa, { firma: ordFirmaDati(), totale: ordAggiornaTotale(), updated_at: adesso, updated_by: utente },
-            ordCampiInstallazione(o), ordCampiSconto(o), ordCampiPagamento(o), ordCampiFatture(o));
+            ordCampiInstallazione(o), ordCampiSconto(o), ordCampiPagamento(o), ordCampiFatture(o), ordCampiNoteInterne(o));
         const { error } = await supabaseClient.from('macchine_ordini').update(agg).eq('id', o.id);
         if (error) throw error;
         // Cliente cambiato: aggiorna anche il nome nel quaderno
@@ -2699,7 +2750,7 @@ async function ordSalvaModifica() {
                 // riga salvata: "da ordinare" sul documento se c'e' qualcosa da ordinare o in arrivo
                 disponibilita: r.rigaId && nuove === 0 ? (r.disponibilitaDb || dispDb)
                     : (r.rigaId && r.disponibilitaDb === 'DA_ORDINARE' ? 'DA_ORDINARE' : dispDb),
-                ...ordCampoMontaggio(r), ...ordConsCampi(r)
+                ...ordCampoMontaggio(r), ...ordConsCampi(r), ...ordCampoGestione(r)
             };
             let rigaDb = null;
             if (r.rigaId) {
@@ -2764,7 +2815,7 @@ function ordApriDettaglio(id, senzaAggiornareEasy) {
 
     const dati = [
         ['Data', ordDataIt(o.data)], ['Operatore', o.operatore], ['Indirizzo', o.indirizzo], ['Tel / Cell', o.telefono], ['E-mail', o.email],
-        ['C.F.', o.codice_fiscale], ['P.IVA', o.partita_iva], ['Documento', (ORD_DOCUMENTI[o.documento] || '') + (o.documento === 'FATTURA' && ordFattureTesto(o) ? ': ' + ordFattureTesto(o) : '')], ['Pagamento', o.pagamento], ['Note', o.note],
+        ['C.F.', o.codice_fiscale], ['P.IVA', o.partita_iva], ['Documento', (ORD_DOCUMENTI[o.documento] || '') + (o.documento === 'FATTURA' && ordFattureTesto(o) ? ': ' + ordFattureTesto(o) : '')], ['Pagamento', o.pagamento], ['Note', o.note], ['Note interne (solo Agrimacch)', o.note_interne],
         ['Privacy', o.privacy_consenso ? 'Consenso dato' + (o.privacy_data ? ' il ' + ordDataIt(o.privacy_data) : '') : '']
     ].filter(d => d[1]);
 
@@ -2788,6 +2839,8 @@ function ordApriDettaglio(id, senzaAggiornareEasy) {
             return '<div class="ord-det-riga">' +
                 '<div class="ord-det-riga-testa"><span>' + (r.quantita > 1 ? '<strong>' + r.quantita + ' x</strong> ' : '') + macEsc(r.descrizione) +
                     (r.montaggio && MAC_MONTAGGIO[r.montaggio] ? ' <span class="ord-tag-mont ord-tag-' + r.montaggio.toLowerCase() + '">' + MAC_MONTAGGIO[r.montaggio].testo + '</span>' : '') +
+                    (r.gestione && ORD_GESTIONE[r.gestione] ? ' <span class="ord-tag-riserv">&#128274; ' + ORD_GESTIONE[r.gestione] + '</span>' : '') +
+                    (!r.articolo_id && r.consegnata_at ? ' <span class="ord-tag-mont ord-tag-scatola">Consegnata il ' + ordDataIt(ordDataLocaleISO(r.consegnata_at)) + '</span>' : '') +
                     (r.codice ? ' <small>' + macEsc(r.codice) + '</small>' : '') +
                     (ordComponentiSetTesto(r, pezzi) ? '<br><small class="ord-det-comp">Comprende: ' + macEsc(ordComponentiSetTesto(r, pezzi)) + '</small>' : '') +
                     '</span><strong>' + macEuro(r.prezzo_totale) + '</strong></div>' +
@@ -3622,6 +3675,7 @@ function ordHtmlStampa(o, righeTotali) {
         const comp = ordComponentiSetTesto(r, pezzi);   // dic 2026: componenti del set (con le loro matricole)
         return '<tr><td>' + macEsc(r.descrizione) +
                 (r.montaggio && MAC_MONTAGGIO[r.montaggio] ? '<div class="ordd-matr">' + MAC_MONTAGGIO[r.montaggio].testo + '</div>' : '') +
+                (!r.articolo_id && r.consegnata_at ? '<div class="ordd-matr">Consegnato il ' + ordDataIt(ordDataLocaleISO(r.consegnata_at)) + '</div>' : '') +
                 (comp ? '<div class="ordd-matr">Comprende: ' + macEsc(comp) + '</div>'
                     : (matricole.length ? '<div class="ordd-matr">Matr. ' + matricole.map(macEsc).join(', ') + '</div>' : '')) + '</td>' +
             '<td>' + macEsc(r.codice || '') + '</td>' +

@@ -76,12 +76,15 @@ async function rispondi(chat: number | string, msgId: number, testo: string) {
 const ISTRUZIONI = `Sei l'assistente di un negozio di macchine agricole e da giardino (Agrimacch, Italia).
 Ti do un DOCUMENTO DI TRASPORTO (DDT, "bolla") di un fornitore. Leggilo e rispondi SOLO con un oggetto JSON, senza altro testo, con questa forma:
 {"fornitore": "", "numero": "", "data": "AAAA-MM-GG", "riferimenti": [""],
- "righe": [{"codice": "", "descrizione": "", "quantita": 1, "riferimento": "", "matricole": [""]}]}
+ "righe": [{"codice": "", "descrizione": "", "quantita": 1, "riferimento": "", "matricole": [""], "dotazione": [""]}]}
 Regole: solo le righe di merce (niente trasporto, imballi, contributi, totali); "quantita" intero; se un dato non c'e' usa "" o []; non inventare niente.
 Il numero del DDT e la data sono di solito in alto (es. "DOCUMENTO DI TRASPORTO N.", "DDT N.", "Numero", "Data").
 KIT / SET: se una riga e' seguita da "Composto da" (o da righe che nella colonna "Ref. Pos." rimandano a quella riga, es. 901, 902... con Ref. 900),
 riporta SOLO la riga principale con la sua quantita'; le righe dei componenti NON vanno riportate, ma i loro numeri di serie ("Serial-Nr", "Matricola", "S/N")
-vanno in "matricole" della riga principale. I numeri di serie scritti sotto una riga vanno in "matricole" di quella riga.`;
+vanno in "matricole" della riga principale. I numeri di serie scritti sotto una riga vanno in "matricole" di quella riga.
+DOTAZIONE: nei kit metti in "dotazione" della riga principale la descrizione dei componenti che ACCOMPAGNANO la macchina (guida/barra, catena,
+protezione/copribarra, batteria, caricabatteria...) con le misure come sono scritte (es. "Guida L04 45cm/18\" 1,3mm/0.050\" .325\"", "23 RM Pro Rapid Micro Catena",
+"Protezione Lama 40/45cm"); NON il componente che e' la macchina stessa (es. "Motosega MS 251 .325\""), niente codici ne' codici a barre.`;
 
 async function leggiConClaude(b64: string, tipo: string, marchi: string): Promise<any> {
     const chiave = Deno.env.get('ANTHROPIC_API_KEY');
