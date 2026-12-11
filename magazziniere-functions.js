@@ -232,7 +232,24 @@ function magGruppoHtml(id, titolo, classe, lista, vuoto, chiuso) {
         '</section>';
 }
 
+let magVistaDisegnata = null;
+// v9.6.3: ridisegnando, l'elenco resta dove era (prima tornava in cima ogni volta che si apriva una macchina)
 function magDisegna() {
+    const box = document.getElementById('mag-app');
+    const el0 = box ? box.querySelector('.mag-elenco') : null;
+    const vista0 = magVistaDisegnata;
+    const scElenco = el0 ? el0.scrollTop : 0;
+    const scPagina = window.scrollY || 0;
+    magDisegnaTutto();
+    magVistaDisegnata = magVista;
+    if (vista0 !== magVista) return;
+    const el1 = box ? box.querySelector('.mag-elenco') : null;
+    if (el1 && scElenco) el1.scrollTop = scElenco;
+    // sul telefono la scheda si apre sopra l'elenco: la pagina sotto non si sposta
+    if (Math.abs((window.scrollY || 0) - scPagina) > 2) window.scrollTo(0, scPagina);
+}
+
+function magDisegnaTutto() {
     const box = document.getElementById('mag-app');
     if (!box) return;
     if (magNonPronto) {
