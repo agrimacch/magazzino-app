@@ -596,9 +596,15 @@ function magToast(testo) {
         document.body.appendChild(t);
     }
     t.textContent = testo;
+    t.hidden = false;
     t.classList.add('mag-toast-on');
     clearTimeout(t._timer);
-    t._timer = setTimeout(() => t.classList.remove('mag-toast-on'), 2500);
+    clearTimeout(t._via);
+    // v9.6.3: dopo la dissolvenza la scritta si TOGLIE del tutto (su iPad a volte restava sopra la pagina)
+    t._timer = setTimeout(() => {
+        t.classList.remove('mag-toast-on');
+        t._via = setTimeout(() => { if (!t.classList.contains('mag-toast-on')) t.remove(); }, 400);
+    }, 2500);
 }
 
 // ---------- Fotocamera (codici a barre delle matricole) ----------

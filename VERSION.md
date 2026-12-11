@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.6.4 - 2026-12-11 (PRODUZIONE)
+okok mag
+
 ## v9.6.3 - 2026-12-11 (PRODUZIONE)
 ok ragrupp app magazziniere
 
