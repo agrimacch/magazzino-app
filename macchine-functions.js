@@ -1141,7 +1141,8 @@ function macRenderQuaderno() {
         const titolo = [(primo.attrezzo || 'SENZA ATTREZZO'), primo.marchio].filter(Boolean).join(' ');
         html += '<div class="mac-q-attrezzo"><h3 class="mac-evidenziatore">' + macEsc(titolo) + '</h3>';
         lista.forEach(a => {
-            const pezzi = perArticolo[a.id].slice().sort((x, y) => x.id - y.id);
+            // v9.6.8: ordine dei quadratini: consegnate, assegnate, disponibili, poi quelle in arrivo (dentro ogni gruppo: come prima)
+            const pezzi = perArticolo[a.id].slice().sort((x, y) => macOrdineQuaderno(x) - macOrdineQuaderno(y) || x.id - y.id);
             const c = macConteggi(a.id);
             const chips = [];
             if (c.disponibili) chips.push('<span class="mac-chip mac-chip-disp">' + c.disponibili + ' disp.</span>');
@@ -1170,6 +1171,14 @@ function macRenderQuaderno() {
         html += '</div>';
     });
     pagina.innerHTML = html;
+}
+
+function macOrdineQuaderno(p) {
+    if (p.stato === 'CONSEGNATA') return 0;
+    if (p.stato === 'IN_CASA') return p.cliente ? 1 : 2;
+    if (p.stato === 'ORDINATA') return p.cliente ? 3 : 4;
+    if (p.stato === 'DA_ORDINARE') return 5;
+    return 6;
 }
 
 function macSlotHtml(p) {

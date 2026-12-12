@@ -2992,3 +2992,9 @@
 .bol-dotazione { display: block; margin: 6px 0 8px; font-size: 13px; font-weight: 600; color: #374151; }
 .bol-dotazione small { font-weight: 400; color: #6b7280; }
 .bol-dotazione input { display: block; width: 100%; margin-top: 4px; }
+
+/* v9.6.8: le colonne del quaderno restano tutte uguali e dentro la pagina (nomi lunghi + SET + # uscivano a destra su iPad) */
+.mac-q-griglia { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 769px) { .mac-q-griglia { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.mac-slot { min-width: 0; }
+.mac-nome { min-width: 0; overflow: hidden; }

@@ -1343,10 +1343,26 @@ function bolProvaApri() {
                     (ofRif.length ? ' <span class="bol-ok">(trovati in ' + ofRif.length + ' ordini al fornitore)</span>' : '') + '</div>' +
                 '<table class="car-tabella"><thead><tr><th>Codice</th><th>Descrizione letta</th><th>Q.t&agrave;</th><th>Matricole</th><th>Nel listino AGRIDESK</th></tr></thead><tbody>' +
                 righe.map(r => {
-                    const a = bolTrovaArticolo(r);
-                    return '<tr><td>' + bolEsc(r.codice || '') + '</td><td>' + bolEsc(r.descrizione || '') + (r.riferimento ? '<br><small>rif. ' + bolEsc(r.riferimento) + '</small>' : '') + '</td>' +
+                    // v9.6.7: come nella registrazione. Codice di un SET del listino -> le sue voci singole
+                    const s = bolTrovaSet(r);
+                    const q = Math.max(1, parseInt(r.quantita, 10) || 1);
+                    const dot = (Array.isArray(r.dotazione) ? r.dotazione : [r.dotazione]).filter(Boolean);
+                    let nel;
+                    if (s) {
+                        const comp = macComponenti(s.id).map(c => ({ c: c, art: macArticolo(c.componente_id) })).filter(x => x.art);
+                        nel = '<span class="bol-ok">&#129513; SET ' + bolEsc(macNome(s)) + '</span><br><small>diviso in: ' +
+                            comp.map(x => (x.c.quantita * q) + ' &times; ' + bolEsc(macNome(x.art))).join(', ') + '</small>';
+                    } else {
+                        const a = bolTrovaArticolo(r);
+                        // sembra un set (es. "+AS2+AL1") ma nel listino non c'e' un set con quel codice
+                        const pareSet = /\+\s*\d*\s*x?\s*A[KLSP]|\bSET\b|\bKIT\b/i.test(String(r.descrizione || ''));
+                        nel = (a ? '<span class="bol-ok">&#10004; ' + bolEsc(macNome(a)) + '</span>' : '<span class="car-rosso-t">non trovato</span>') +
+                            (pareSet ? '<br><small class="car-rosso-t">&#9888;&#65039; sembra un set: nel listino non c&#39;&egrave; un set con codice ' + bolEsc(r.codice || '?') + ' (entrerebbe solo la macchina)</small>' : '');
+                    }
+                    return '<tr><td>' + bolEsc(r.codice || '') + '</td><td>' + bolEsc(r.descrizione || '') + (r.riferimento ? '<br><small>rif. ' + bolEsc(r.riferimento) + '</small>' : '') +
+                        (dot.length ? '<br><small>&#128295; ' + dot.map(bolEsc).join(' &middot; ') + '</small>' : '') + '</td>' +
                         '<td>' + bolEsc(r.quantita || '') + '</td><td>' + bolEsc((r.matricole || []).join(', ')) + '</td>' +
-                        '<td>' + (a ? '<span class="bol-ok">&#10004; ' + bolEsc(macNome(a)) + '</span>' : '<span class="car-rosso-t">non trovato</span>') + '</td></tr>';
+                        '<td>' + nel + '</td></tr>';
                 }).join('') + '</tbody></table>' +
                 '<p class="mac-aiuto">Letta in ' + sec + ' secondi' + (costo !== null ? ' &middot; costo circa ' + costo.toFixed(3) + ' $' : '') +
                     '. Confronta con la bolla di carta: se qualcosa &egrave; sbagliato, annotalo (fornitore e cosa ha sbagliato) per migliorare le istruzioni.</p></div>';

@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.6.8 - 2026-12-12 (PRODUZIONE)
+ok sistem quaderno
+
 ## v9.6.7 - 2026-12-11 (PRODUZIONE)
 ok scompatt
 
