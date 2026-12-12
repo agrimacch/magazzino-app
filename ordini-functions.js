@@ -2846,6 +2846,7 @@ function ordApriDettaglio(id, senzaAggiornareEasy) {
                     '</span><strong>' + macEuro(r.prezzo_totale) + '</strong></div>' +
                 (r.disponibilita === 'LIBERA' ? '<div class="ord-det-libera">Riga libera (non tocca il magazzino)</div>'
                     : '<div class="ord-det-pezzi">' + (quadri || '<em>nessuna macchina collegata</em>') + '</div>') +
+                (ordPuoCambiareModello(o, r) ? '<div class="ord-det-cambia"><button type="button" class="btn-back mac-btn-piccolo" data-ord-azione="cambia-modello" data-riga="' + r.id + '">&#128260; Cambia modello (es. nuova versione)</button></div>' : '') +
             '</div>';
         }).join('') + '</div>' +
         ordEasyBoxHtml(o) +
@@ -3154,6 +3155,80 @@ async function ordEasyMacchineVendute(ordineId, primaIds) {
 }
 
 // v8.9.0: ordini vecchi - manda a EASY il carico delle macchine gia' arrivate (una richiesta per macchina, niente doppioni)
+// ---------- v9.6.8: CAMBIA MODELLO di una riga (es. arriva la nuova versione) ----------
+// Solo righe con un articolo (non set) le cui macchine sono ancora DA ORDINARE o ORDINATE (non arrivate, nessuna bolla).
+// Cambia la riga dell'ordine cliente (articolo, descrizione, codice: il prezzo al cliente resta) e le sue macchine
+// (articolo): restano per lo stesso cliente e nello stesso ordine al fornitore, quindi quaderno, ordini al fornitore,
+// bolle e magazziniere vedono subito il modello nuovo. Il netto d'acquisto torna quello del listino del modello nuovo
+// (le macchine in sconto merce restano a 0). Nei movimenti resta scritto il cambio.
+function ordPuoCambiareModello(o, r) {
+    if (o.annullato_at || !r || !r.articolo_id || r.disponibilita === 'LIBERA' || macIsSet(r.articolo_id)) return false;
+    const pz = ordPezziOrdine(o).filter(p => p.ordine_riga_id === r.id);
+    return pz.length > 0 && pz.every(p => (p.stato === 'DA_ORDINARE' || p.stato === 'ORDINATA') && !p.bolla_id && !p.set_id);
+}
+
+function ordCambiaModelloApri(o, rigaId) {
+    const r = ordRigheOrdine(o).find(x => x.id === rigaId);
+    if (!r || !ordPuoCambiareModello(o, r)) {
+        showCustomAlert('Questa riga non si pu&ograve; cambiare: le macchine sono gi&agrave; arrivate (o hanno una bolla), oppure &egrave; un set.<br><br>Per un set: Modifica, togli la riga e aggiungi quella giusta.', 'Cambia modello', '&#9888;&#65039;');
+        return;
+    }
+    const vecchio = macArticolo(r.articolo_id);
+    const m = bolModal('ord-cambia-modal', '&#128260; Cambia modello',
+        '<p>Riga: <strong>' + (r.quantita > 1 ? r.quantita + ' &times; ' : '') + macEsc(r.descrizione || (vecchio ? macNome(vecchio) : '')) + '</strong></p>' +
+        '<p class="mac-aiuto">Scegli il modello nuovo (es. la nuova versione). Le macchine restano per questo cliente e nello stesso ordine al fornitore; il prezzo al cliente non cambia.</p>' +
+        '<div class="mac-picker"><input type="text" id="ord-cambia-cerca" placeholder="&#128269; Cerca il modello nuovo (marchio o modello)..." autocomplete="off">' +
+        '<div id="ord-cambia-lista" class="mac-picker-lista hidden"></div></div>',
+        '<button type="button" class="btn-secondary" id="ord-cambia-annulla">Annulla</button>');
+    m.querySelector('#ord-cambia-annulla').addEventListener('click', () => m.remove());
+    macPickerImposta('ord-cambia-cerca', 'ord-cambia-lista', a => a.attivo && !macIsSet(a.id) && a.id !== r.articolo_id, nuovo => ordCambiaModelloEsegui(o, r, nuovo));
+    setTimeout(() => { const x = document.getElementById('ord-cambia-cerca'); if (x) x.focus(); }, 50);
+}
+
+async function ordCambiaModelloEsegui(o, r, nuovo) {
+    const vecchio = macArticolo(r.articolo_id);
+    const pz = ordPezziOrdine(o).filter(p => p.ordine_riga_id === r.id);
+    const ord = pz.filter(p => p.stato === 'ORDINATA');
+    const of = [...new Set(ord.map(p => p.ordine_fornitore_id).filter(Boolean))];
+    const msg = 'Ordine ' + ordNumero(o) + ': cambiare\n\n' + (vecchio ? macNome(vecchio) : r.descrizione) + '\n  ->  ' + macNome(nuovo) + '\n\n' +
+        pz.length + (pz.length === 1 ? ' macchina' : ' macchine') + ' (' + (ord.length ? ord.length + ' gia\' ordinate al fornitore' : 'da ordinare') + ').\n' +
+        (ord.length ? 'Restano nello stesso ordine al fornitore (' + of.length + '): avvisa il fornitore del modello nuovo. ' : '') +
+        'Il netto d\'acquisto diventa quello del listino del modello nuovo' + (nuovo.netto_1 !== null && nuovo.netto_1 !== undefined ? ' (' + String(nuovo.netto_1).replace('.', ',') + ')' : '') +
+        ': controllalo nell\'ordine al fornitore.\nIl prezzo al cliente NON cambia (se serve: Modifica).';
+    if (!window.confirm(msg)) return;
+    const adesso = new Date().toISOString();
+    const utente = macUtente();
+    try {
+        const { error: e1 } = await supabaseClient.from('macchine_ordini_righe')
+            .update({ articolo_id: nuovo.id, descrizione: ordDescrizioneArticolo(nuovo), codice: nuovo.modello || null }).eq('id', r.id);
+        if (e1) throw e1;
+        const normali = pz.filter(p => !p.sconto_merce).map(p => p.id);
+        const sconto = pz.filter(p => p.sconto_merce).map(p => p.id);
+        if (normali.length) {
+            const agg = { articolo_id: nuovo.id, netto_ordine: null, updated_at: adesso, updated_by: utente };
+            if (pz.some(p => Object.prototype.hasOwnProperty.call(p, 'netto_nota'))) agg.netto_nota = null;
+            const { error } = await supabaseClient.from('macchine_pezzi').update(agg).in('id', normali);
+            if (error) throw error;
+        }
+        if (sconto.length) {
+            const { error } = await supabaseClient.from('macchine_pezzi').update({ articolo_id: nuovo.id, updated_at: adesso, updated_by: utente }).in('id', sconto);
+            if (error) throw error;
+        }
+        await macRegistra(pz.map(p => ({ pezzo_id: p.id, articolo_id: nuovo.id, tipo: 'MODIFICA', stato_prima: p.stato, stato_dopo: p.stato,
+            cliente: p.cliente, matricola: null, netto: null,
+            dettaglio: 'ORDINE ' + ordNumero(o) + ' - MODELLO CAMBIATO: ' + (vecchio ? macNome(vecchio) : '-') + ' -> ' + macNome(nuovo) })));
+    } catch (err) {
+        await showCustomAlert('Modello non cambiato:<br>' + macEsc(err.message || err), 'Errore', '&#10060;');
+        return;
+    }
+    const m = document.getElementById('ord-cambia-modal');
+    if (m) m.remove();
+    await ordRicarica();
+    ordApriDettaglio(o.id);
+    await showCustomAlert('Modello cambiato in <strong>' + macEsc(macNome(nuovo)) + '</strong>.' +
+        (of.length ? '<br><br>Le macchine restano nell&#39;ordine al fornitore: <strong>avvisa il fornitore</strong> e controlla il netto (Ordini Fornitore &rarr; modifica).' : ''), 'Cambia modello', '&#10004;');
+}
+
 async function ordMandaCaricoEasy(o) {
     const pezzi = ordPezziOrdine(o).filter(p => p.stato === 'IN_CASA' || p.stato === 'CONSEGNATA');
     if (!pezzi.length) return;
@@ -3225,9 +3300,10 @@ async function ordPreparaParziale(o, si) {
     if (typeof magContaAvvisi === 'function') magContaAvvisi();
 }
 
-async function ordAzione(azione) {
+async function ordAzione(azione, el) {
     const o = ordOrdini.find(x => x.id === ordDettaglioId);
     if (!o) return;
+    if (azione === 'cambia-modello') return ordCambiaModelloApri(o, Number(el && el.dataset.riga));   // v9.6.8
     if (azione === 'stampa') return ordStampa(o);
     if (azione === 'modifica') return ordApriModifica(o.id);
     if (azione === 'drive') return ordSalvaSuDrive(o.id);
@@ -4456,7 +4532,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('ord-dettaglio-chiudi').addEventListener('click', ordChiudiDettaglio);
     document.getElementById('ord-dettaglio-modal').addEventListener('click', (e) => {
         const b = e.target.closest('[data-ord-azione]');
-        if (b) ordAzione(b.dataset.ordAzione);
+        if (b) ordAzione(b.dataset.ordAzione, b);
     });
 });
 

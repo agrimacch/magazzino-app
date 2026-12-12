@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.7.0 - 2026-12-12 (PRODUZIONE)
+ok cambio modello da ordine
+
 ## v9.6.9 - 2026-12-12 (PRODUZIONE)
 okok maga
 
