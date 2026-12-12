@@ -2997,4 +2997,7 @@
 .mac-q-griglia { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 769px) { .mac-q-griglia { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .mac-slot { min-width: 0; }
-.mac-nome { min-width: 0; overflow: hidden; }
+.mac-nome { min-width: 0; overflow: visible; white-space: normal; flex-wrap: wrap; overflow-wrap: anywhere; text-overflow: clip; padding-top: 3px; padding-bottom: 3px; }
+/* v9.6.8: avvisi sui set configurati */
+.mac-set-avviso { border-color: #f0c36d !important; background: #fffbeb; }
+.mac-set-avviso-testo { font-size: 12px; color: #8a5a00; margin-bottom: 6px; }

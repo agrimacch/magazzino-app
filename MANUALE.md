@@ -1335,3 +1335,8 @@ prova con `node ponte.mjs stampa C:\...\file.pdf`, poi riavvio del servizio. Va 
 - **Regola dei SET**: in AGRIDESK si ragiona sempre per VOCI SINGOLE (ordini al fornitore, bolle, quaderno, valore del magazzino). Il codice del set serve a riconoscerlo e dividerlo. **Bolle**: se il codice di una riga e' quello di un set del listino (es. Stihl FA10-011-5710 FSA 30 +AS2+AL1) la riga diventa le righe dei componenti (quantita' x quantita' nel set); matricole e dotazione al componente principale. Solo codice uguale, niente somiglianze di nome.
 - **Nota del netto** (`supabase/netto-nota.sql`, colonna macchine_pezzi.netto_nota): nell'ordine al fornitore (Modifica, accanto al netto di ogni modello) si scrive perche' quel netto (prezzo set, promo...). Va sulle macchine dell'ordine e resta dopo il carico: si vede e si corregge nella scheda della macchina (quaderno) ed e' nel report Valore magazzino (dettaglio ed Excel, colonna NOTA DEL NETTO).
 - Manuale bolle aggiornato (set divisi nella bolla).
+
+## v9.6.8 (dic 2026)
+- **Quaderno**: in ogni modello i quadratini sono in ordine: consegnate, assegnate, disponibili, poi in arrivo / da ordinare (dentro ogni gruppo come prima). Le 4 colonne restano uguali e dentro la pagina; i nomi lunghi vanno a capo (si vedono SET e #).
+- **Set da configurare** (Inventario Macchine > Set): riconosce anche batterie/caricatori nel nome (es. "+AS2+AL1", "+2xAS2") e K2 / K4 in fondo al modello. I set configurati senza codice articolo (non riconosciuti sulla bolla) o con un solo componente hanno un avviso arancione. Stessa regola nella Prova lettura delle bolle.
+- **Prova lettura bolle**: mostra i set divisi nelle voci singole e la dotazione.

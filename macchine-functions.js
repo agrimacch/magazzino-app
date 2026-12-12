@@ -72,6 +72,12 @@ function macEspNome(p) {
 
 // Parole che fanno pensare a un set nel listino
 const MAC_REGEX_SET = /\b(SET|KIT|CPL|COMPLET[AOE])\b/;
+// v9.6.8: anche "+AS2+AL1", "+2xAK20", "+AP300" (batterie/caricatori nel nome, es. Stihl) e K2 / K4 in fondo al modello (altri fornitori)
+const MAC_REGEX_SET_ALTRO = /\+\s*\d*\s*X?\s*A[KLSPR]\s*\d|(^|[\s\d])K[2-9]\b/i;
+function macSembraSet(testo) {
+    const t = String(testo || '').toUpperCase();
+    return MAC_REGEX_SET.test(t) || MAC_REGEX_SET_ALTRO.test(t);
+}
 
 // ========================================
 // PERMESSI E UTILITA'
@@ -3316,7 +3322,7 @@ function macRenderSet() {
     const configurati = listinoOrdina(idSet.map(macArticolo).filter(Boolean));
     const daConfigurare = listinoOrdina(listinoArticoli.filter(a =>
         a.attivo && idSet.indexOf(a.id) === -1 &&
-        MAC_REGEX_SET.test([a.modello, a.note].filter(Boolean).join(' '))
+        macSembraSet([a.modello, a.note].filter(Boolean).join(' '))
     ));
 
     let html = '<div class="card"><h2>&#129513; Set configurati (' + configurati.length + ')</h2>';
@@ -3325,7 +3331,12 @@ function macRenderSet() {
     } else {
         html += '<div class="mac-set-lista">' + configurati.map(a => {
             const n = macSetComponibili(a.id);
-            return '<div class="mac-set-voce">' +
+            // v9.6.8: controlli: senza codice articolo la bolla non lo riconosce; con un solo componente non e' un set
+            const avvisi = [];
+            if (!String(a.codice_articolo || '').trim()) avvisi.push('senza <strong>codice articolo</strong>: sulla bolla non viene riconosciuto (entrerebbe solo la macchina)');
+            if (macComponenti(a.id).length < 2) avvisi.push('ha un solo componente');
+            return '<div class="mac-set-voce' + (avvisi.length ? ' mac-set-avviso' : '') + '">' +
+                (avvisi.length ? '<div class="mac-set-avviso-testo">&#9888;&#65039; ' + avvisi.join(' &middot; ') + '</div>' : '') +
                 '<div class="mac-set-voce-testa">' +
                     '<div><span class="mac-picker-attrezzo">' + listinoVal(a.attrezzo) + '</span>' + macNomeHtml(a) + '</div>' +
                     '<button type="button" class="btn-back mac-btn-piccolo" data-set-modifica="' + a.id + '">&#9997;&#65039; Modifica</button>' +
@@ -3343,7 +3354,7 @@ function macRenderSet() {
     html += '</div>';
 
     html += '<div class="card"><h2>&#128269; Set del listino da configurare (' + daConfigurare.length + ')</h2>' +
-        '<p class="mac-aiuto">Articoli con SET, KIT, CPL o COMPLETA nel modello o nelle note. Nelle note del listino trovi di cosa sono composti.</p>';
+        '<p class="mac-aiuto">Articoli con SET, KIT, CPL o COMPLETA, batterie/caricatori nel nome (es. +AS2+AL1) o K2 / K4 in fondo al modello. Nelle note del listino trovi di cosa sono composti. Se uno non &egrave; un set, ignoralo.</p>';
     if (daConfigurare.length === 0) {
         html += '<p class="mac-aiuto">Nessuno: tutti i set riconosciuti sono gi&agrave; configurati.</p>';
     } else {

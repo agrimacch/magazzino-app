@@ -1355,7 +1355,7 @@ function bolProvaApri() {
                     } else {
                         const a = bolTrovaArticolo(r);
                         // sembra un set (es. "+AS2+AL1") ma nel listino non c'e' un set con quel codice
-                        const pareSet = /\+\s*\d*\s*x?\s*A[KLSP]|\bSET\b|\bKIT\b/i.test(String(r.descrizione || ''));
+                        const pareSet = macSembraSet(r.descrizione);   // v9.6.8: stessa regola della scheda Set
                         nel = (a ? '<span class="bol-ok">&#10004; ' + bolEsc(macNome(a)) + '</span>' : '<span class="car-rosso-t">non trovato</span>') +
                             (pareSet ? '<br><small class="car-rosso-t">&#9888;&#65039; sembra un set: nel listino non c&#39;&egrave; un set con codice ' + bolEsc(r.codice || '?') + ' (entrerebbe solo la macchina)</small>' : '');
                     }
