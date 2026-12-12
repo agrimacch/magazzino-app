@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.6.9 - 2026-12-12 (PRODUZIONE)
+okok maga
+
 ## v9.6.8 - 2026-12-12 (PRODUZIONE)
 ok sistem quaderno
 
