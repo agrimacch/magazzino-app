@@ -171,20 +171,48 @@ function omOfArrivato(of) {
 // Riga: { codice, descrizione, qta, netto, lf_id, fornitore, arrivati, arrivati_at, arrivati_by }
 // ========================================
 let omOfAccessori = [];
+// v9.7.2: accessori DA ORDINARE (Da ordinare > Aggiungi riga), tabella macchine_of_acc_dao
+let omAccDao = [];          // righe da ordinare
+let omAccDaoSel = {};       // id -> true (spuntate per "Segna come ordinate")
+let omDaoAcc = [];          // accessori scelti nella finestra "Aggiungi riga" (prima di salvare)
+
+async function omAccDaoCarica() {
+    try {
+        const { data, error } = await supabaseClient.from('macchine_of_acc_dao').select('*').order('id', { ascending: true });
+        omAccDao = error ? [] : (data || []);
+    } catch (e) { omAccDao = []; }
+    Object.keys(omAccDaoSel).forEach(id => { if (!omAccDao.some(r => r.id === Number(id))) delete omAccDaoSel[id]; });
+}
+function omAccDaoPagina(k) {
+    const pg = omPaginaCorrente();
+    return omAccDao.filter(r => omInPagina(r.marchio, k) && (Number(r.sezione_id) || null) === pg);
+}
+async function omAccDaoTogli(id) {
+    const r = omAccDao.find(x => x.id === id);
+    if (!r || !window.confirm('Togliere ' + (r.descrizione || r.codice) + ' dagli accessori da ordinare?')) return;
+    const { error } = await supabaseClient.from('macchine_of_acc_dao').delete().eq('id', id);
+    if (error) { await showCustomAlert(macEsc(error.message), 'Errore', '&#10060;'); return; }
+    await omRicarica();
+}
+
+function omAccDaoSelezionati() {
+    return omAccDao.filter(r => omAccDaoSel[r.id]);
+}
+// riga "da ordinare" -> riga accessorio dell'ordine (si ricorda da dove viene, per cancellarla dopo il salvataggio)
+function omAccDaoInOrdine(r) {
+    return { codice: r.codice, descrizione: r.descrizione || r.codice, qta: r.qta, netto: r.netto === null || r.netto === undefined ? null : Number(r.netto),
+        lf_id: r.lf_id || null, fornitore: r.fornitore || null, nota: r.nota || null, arrivati: 0, _dao: r.id };
+}
 
 function omAccDi(of) { return of && Array.isArray(of.accessori) ? of.accessori : []; }
 
 function omAccImposta() {
-    const inp = document.getElementById('om-of-acc-cerca');
+    const inp = document.getElementById('om-of-art-search');
     if (!inp || inp.dataset.omAcc) return;
     inp.dataset.omAcc = '1';
+    // i listini fornitori servono alla ricerca degli accessori: li carico la prima volta
     inp.addEventListener('focus', () => {
-        if (typeof lfCaricaDati === 'function' && typeof lfCaricato !== 'undefined' && !lfCaricato) lfCaricaDati().then(omAccCerca).catch(() => null);
-    });
-    inp.addEventListener('input', omAccCerca);
-    document.getElementById('om-of-acc-risultati').addEventListener('click', e => {
-        const b = e.target.closest('[data-om-acc-lf]');
-        if (b) omAccAggiungi(Number(b.dataset.omAccLf));
+        if (typeof lfCaricaDati === 'function' && typeof lfCaricato !== 'undefined' && !lfCaricato) lfCaricaDati().catch(() => null);
     });
     const box = document.getElementById('om-of-acc-righe');
     box.addEventListener('input', e => {
@@ -238,24 +266,22 @@ function omAccAggiungi(lfId) {
         const netto = p && p.netto_escl !== null && p.netto_escl !== undefined ? Math.round(Number(p.netto_escl) * 1.22 * 100) / 100 : null;
         omOfAccessori.push({ codice: x.codice, descrizione: x.descrizione || x.codice, qta: 1, netto: netto, lf_id: x.id, fornitore: lfNomeFornitore(x), arrivati: 0 });
     }
-    const inp = document.getElementById('om-of-acc-cerca');
+    const inp = document.getElementById('om-of-art-search');
     if (inp) inp.value = '';
-    const out = document.getElementById('om-of-acc-risultati');
-    if (out) { out.innerHTML = ''; out.classList.add('hidden'); }
     omAccRender();
 }
 
 function omAccRender() {
     const box = document.getElementById('om-of-acc-righe');
     if (!box) return;
-    box.innerHTML = omOfAccessori.length ? omOfAccessori.map((r, i) =>
+    box.innerHTML = omOfAccessori.length ? '<div class="om-acc-tit">&#128295; Accessori <small>(dai listini fornitori: solo righe d\'ordine, non entrano in magazzino)</small></div>' + omOfAccessori.map((r, i) =>
         '<div class="om-acc-riga">' +
             '<input type="number" min="1" max="9999" inputmode="numeric" value="' + Number(r.qta || 1) + '" data-om-acc-qta="1" data-i="' + i + '" title="Quantit&agrave;">' +
             '<span class="om-acc-nome">' + macEsc(r.descrizione) + ' <small>' + macEsc(r.codice) + (Number(r.arrivati) ? ' &middot; arrivati ' + Number(r.arrivati) : '') + '</small></span>' +
             '<input type="text" inputmode="decimal" placeholder="netto &#8364;" value="' + macEsc(r.nettoTesto !== undefined ? r.nettoTesto : (r.netto === null || r.netto === undefined ? '' : String(r.netto).replace('.', ','))) + '" data-om-acc-netto="1" data-i="' + i + '" title="Netto a pezzo IVA inclusa">' +
             '<button type="button" class="mac-set-togli" data-om-acc-togli="' + i + '" title="Togli">&times;</button>' +
             '<input type="text" class="om-acc-nota" placeholder="nota (es. per ROSSI MARIO, ordine 34/2026)" value="' + macEsc(r.nota || '') + '" data-om-acc-nota="1" data-i="' + i + '" autocomplete="off">' +
-        '</div>').join('') : '<p class="mac-aiuto">Nessun accessorio.</p>';
+        '</div>').join('') : '';
 }
 
 // Righe pronte da salvare (null = errore gia' mostrato)
@@ -273,19 +299,27 @@ function omAccLeggi() {
             }
         }
         out.push({ codice: r.codice, descrizione: r.descrizione, qta: Math.max(1, parseInt(r.qta, 10) || 1), netto: netto, lf_id: r.lf_id || null,
-            fornitore: r.fornitore || null, nota: listinoPulisciTesto(r.nota || '') || null, arrivati: Math.min(Number(r.arrivati || 0), Math.max(1, parseInt(r.qta, 10) || 1)),
+            fornitore: r.fornitore || null, nota: listinoPulisciTesto(r.nota || '') || null, _dao: r._dao || null, arrivati: Math.min(Number(r.arrivati || 0), Math.max(1, parseInt(r.qta, 10) || 1)),
             arrivati_at: r.arrivati_at || null, arrivati_by: r.arrivati_by || null });
     }
     return { righe: out };
 }
 
 async function omAccSalva(of, righe) {
+    // v9.7.2: le righe che venivano da "Da ordinare" si tolgono da li'
+    const dao = righe.map(r => r._dao).filter(Boolean);
+    righe = righe.map(r => { const x = Object.assign({}, r); delete x._dao; return x; });
     const { error } = await supabaseClient.from('macchine_of_ordini').update({ accessori: righe }).eq('id', of.id);
     if (error) {
         if (/accessori/i.test(error.message || '')) throw new Error('Manca la colonna degli accessori: esegui su Supabase lo script supabase/of-accessori.sql');
         throw error;
     }
     of.accessori = righe;
+    if (dao.length) {
+        await supabaseClient.from('macchine_of_acc_dao').delete().in('id', dao);
+        omAccDao = omAccDao.filter(r => dao.indexOf(r.id) === -1);
+        dao.forEach(id => { delete omAccDaoSel[id]; });
+    }
 }
 
 // Nell'ordine: tocca la riga per segnarla arrivata (o non arrivata)
@@ -411,6 +445,7 @@ async function openOrdiniMacchine() {
             listinoArticoliAggiorna(),   // v8.8.2: sempre gli articoli aggiornati
             macCaricaDati(),
             macProposteCarica(),         // v9.7.2: modelli finiti da riordinare
+            omAccDaoCarica(),            // v9.7.2: accessori da ordinare
             omCaricaFornitori(),
             (typeof loadAllUsers === 'function' && Object.keys(userInitials || {}).length === 0) ? loadAllUsers() : Promise.resolve()
         ]);
@@ -425,7 +460,7 @@ async function openOrdiniMacchine() {
 }
 
 async function omRicarica() {
-    try { await Promise.all([macCaricaDati(), macProposteCarica()]); } catch (e) { console.error('Errore ricarica ordini macchine:', e); }
+    try { await Promise.all([macCaricaDati(), macProposteCarica(), omAccDaoCarica()]); } catch (e) { console.error('Errore ricarica ordini macchine:', e); }
     omRender();
 }
 
@@ -558,7 +593,8 @@ function omHtmlMarchio(marchio) {
 
 // ---------- Righe da ordinare (macchine DA ORDINARE dei clienti) ----------
 function omHtmlDaOrdinare(pezzi, sezione) {
-    if (pezzi.length === 0) {
+    const accDao = omAccDaoPagina(omChiave());   // v9.7.2
+    if (pezzi.length === 0 && !accDao.length) {
         if (sezione && sezione.chiusa) return '';
         return '<div class="om-blocco om-blocco-daord"><div class="om-blocco-titolo">&#9989; Niente da ordinare ' + (sezione ? 'in questa sezione' : (omEFornitore(omChiave()) ? 'per questo fornitore' : 'per questo marchio')) +
             (macOfPronto ? '<button type="button" class="btn-back mac-btn-piccolo om-dao-btn" data-om-azione="aggiungi-dao">&#10133; Aggiungi riga</button>' : '') + '</div></div>';
@@ -566,11 +602,11 @@ function omHtmlDaOrdinare(pezzi, sezione) {
     const gruppi = omPerArticolo(pezzi);
     // tolgo dalla selezione articoli che non ci sono piu'
     Object.keys(omSelezione).forEach(id => { if (!gruppi.some(g => g.art && String(g.art.id) === id)) delete omSelezione[id]; });
-    const totSel = Object.keys(omSelezione).reduce((t, id) => t + omSelezione[id], 0);
+    const totSel = Object.keys(omSelezione).reduce((t, id) => t + omSelezione[id], 0) + accDao.filter(r => omAccDaoSel[r.id]).length;
     let html = '<div class="om-blocco om-blocco-daord">' +
         '<div class="om-blocco-titolo">&#128203; Da ordinare <small>(' + (sezione ? 'spostate in questa sezione' : 'dagli ordini clienti') + ', dal pi&ugrave; vecchio)</small>' +
             (macOfPronto ? '<button type="button" class="btn-back mac-btn-piccolo om-dao-btn" data-om-azione="aggiungi-dao" title="Aggiungi un modello da ordinare per il magazzino">&#10133; Aggiungi riga</button>' : '') +
-            '<label class="mac-check om-tutte"><input type="checkbox" id="om-sel-tutte"' + (gruppi.every(g => g.art && omSelezione[g.art.id]) ? ' checked' : '') + '> tutte</label></div>';
+            '<label class="mac-check om-tutte"><input type="checkbox" id="om-sel-tutte"' + (gruppi.every(g => g.art && omSelezione[g.art.id]) && accDao.every(r => omAccDaoSel[r.id]) ? ' checked' : '') + '> tutte</label></div>';
     gruppi.forEach(g => {
         const lista = g.pezzi.slice().sort(omConfrontaDaOrd);
         const a = g.art;
@@ -591,6 +627,16 @@ function omHtmlDaOrdinare(pezzi, sezione) {
                 MAC_MAX_QTA + '" value="' + omSelezione[id] + '" data-om-quante="' + id + '" inputmode="numeric">' +
                 (extra ? '<small class="om-extra">+' + extra + ' per il magazzino</small>' : '') + '</label>' : '') +
         '</div>';
+    });
+    // v9.7.2: accessori da ordinare (dai listini fornitori, non entrano in magazzino)
+    accDao.forEach(r => {
+        const sel = !!omAccDaoSel[r.id];
+        html += '<div class="om-riga om-riga-acc' + (sel ? ' om-riga-sel' : '') + '">' +
+            '<label class="om-riga-check"><input type="checkbox" data-om-accdao-sel="' + r.id + '"' + (sel ? ' checked' : '') + '><span class="mac-quadro st-daordinare"></span></label>' +
+            '<div class="om-riga-testo"><strong class="om-qta">' + r.qta + '</strong> ' + macEsc(r.descrizione || r.codice) + ' <span class="om-codart">' + macEsc(r.codice) + '</span>' +
+                ' <span class="om-tag-acc">accessorio</span>' + (r.netto !== null && r.netto !== undefined ? ' <span class="om-prezzo-riga">' + macEuro(r.netto) + ' cad.</span>' : '') +
+                '<div class="om-clienti">' + (r.nota ? macEsc(r.nota) + ' &middot; ' : '') + '<em>da ordinare</em>' +
+                    ' <button type="button" class="mac-link" data-om-accdao-togli="' + r.id + '" title="Togli questo accessorio da ordinare">togli</button></div></div></div>';
     });
     html += '<div class="om-blocco-piede">' +
         '<button type="button" class="btn-primary" data-om-azione="segna-ordinate"' + (totSel && macOfPronto ? '' : ' disabled') + '>&#9745;&#65039; Segna come ordinate' +
@@ -802,7 +848,7 @@ function omPezziSelezionati(marchio) {
 function omApriSegna() {
     const marchio = omSessione('omMarchio');
     const pezzi = omPezziSelezionati(marchio);
-    if (!pezzi.length) return;
+    if (!pezzi.length && !omAccDaoSelezionati().length) return;   // v9.7.2: anche solo accessori
     omOfInModifica = null;
     omOfRighe = [];
     omApriFinestraOf('segna', marchio, pezzi);
@@ -1053,9 +1099,8 @@ function omApriFinestraOf(modo, marchio, pezzi) {
     omRenderOfRighe();
     omRenderOfPrezzi();
     // v9.7.1: accessori (in modifica: quelli dell'ordine aperto)
-    omOfAccessori = modo === 'modifica' ? omAccDi(of).map(x => Object.assign({}, x)) : [];
-    const accIn = document.getElementById('om-of-acc-cerca');
-    if (accIn) accIn.value = '';
+    omOfAccessori = modo === 'modifica' ? omAccDi(of).map(x => Object.assign({}, x))
+        : (modo === 'segna' ? omAccDaoSelezionati().map(omAccDaoInOrdine) : []);   // v9.7.2
     omAccRender();
     document.getElementById('om-of-elimina').classList.toggle('hidden', modo !== 'modifica');
     document.getElementById('om-of-salva').disabled = false;
@@ -1286,6 +1331,7 @@ let omDaoRighe = [];
 
 function omApriDao() {
     omDaoRighe = [];
+    omDaoAcc = [];   // v9.7.2
     document.getElementById('om-dao-titolo').innerHTML = '&#10133; Da ordinare per il magazzino - ' + macEsc(omNomePagina(omChiave()));
     document.getElementById('om-dao-search').value = '';
     omRenderDao();
@@ -1297,11 +1343,12 @@ function omChiudiDao() {
     document.getElementById('om-dao-modal').classList.add('hidden');
     macPickerChiudi('om-dao-search');
     omDaoRighe = [];
+    omDaoAcc = [];
 }
 
 function omRenderDao() {
     const box = document.getElementById('om-dao-righe');
-    if (!omDaoRighe.length) {
+    if (!omDaoRighe.length && !omDaoAcc.length) {
         box.innerHTML = '<p class="mac-aiuto">Cerca qui sotto il modello: si aggiunge alle righe <strong>Da ordinare</strong> e lo ordini insieme alle altre.</p>';
         return;
     }
@@ -1310,7 +1357,31 @@ function omRenderDao() {
             '<input type="number" class="mac-set-qta" min="1" max="' + MAC_MAX_QTA + '" value="' + r.n + '" data-om-dao-qta="' + i + '" inputmode="numeric">' +
             '<span class="mac-set-riga-nome">' + macNomeHtml(r.art) + '</span>' +
             '<button type="button" class="mac-set-togli" data-om-dao-x="' + i + '" title="Togli">&times;</button>' +
+        '</div>').join('') +
+        // v9.7.2: accessori dai listini fornitori
+        omDaoAcc.map((r, i) =>
+        '<div class="mac-set-riga om-acc-riga">' +
+            '<input type="number" class="mac-set-qta" min="1" max="9999" value="' + r.qta + '" data-om-daoacc-qta="' + i + '" inputmode="numeric">' +
+            '<span class="om-acc-nome">' + macEsc(r.descrizione) + ' <small>' + macEsc(r.codice) + '</small> <span class="om-tag-acc">accessorio</span></span>' +
+            '<input type="text" inputmode="decimal" placeholder="netto &#8364;" value="' + (r.netto === null || r.netto === undefined ? '' : String(r.netto).replace('.', ',')) + '" data-om-daoacc-netto="' + i + '" title="Netto a pezzo IVA inclusa">' +
+            '<button type="button" class="mac-set-togli" data-om-daoacc-x="' + i + '" title="Togli">&times;</button>' +
+            '<input type="text" class="om-acc-nota" placeholder="nota (es. per ROSSI MARIO, ordine 34/2026)" value="' + macEsc(r.nota || '') + '" data-om-daoacc-nota="' + i + '" autocomplete="off">' +
         '</div>').join('');
+}
+
+function omDaoAggiungiAcc(lfId) {
+    const x = (typeof lfArticoli !== 'undefined' ? lfArticoli : []).find(a => a.id === lfId);
+    if (!x) return;
+    document.getElementById('om-dao-search').value = '';
+    macPickerChiudi('om-dao-search');
+    const gia = omDaoAcc.find(r => r.codice === x.codice);
+    if (gia) gia.qta++;
+    else {
+        const p = lfPrezzoMigliore(x);
+        omDaoAcc.push({ codice: x.codice, descrizione: x.descrizione || x.codice, qta: 1, lf_id: x.id, fornitore: lfNomeFornitore(x), nota: '',
+            netto: p && p.netto_escl !== null && p.netto_escl !== undefined ? Math.round(Number(p.netto_escl) * 1.22 * 100) / 100 : null });
+    }
+    omRenderDao();
 }
 
 function omDaoAggiungi(a) {
@@ -1321,7 +1392,20 @@ function omDaoAggiungi(a) {
 }
 
 async function omSalvaDao() {
-    if (!omDaoRighe.length) { await showCustomAlert('Cerca e aggiungi almeno un modello.', 'Da ordinare', '&#9888;&#65039;'); return; }
+    if (!omDaoRighe.length && !omDaoAcc.length) { await showCustomAlert('Cerca e aggiungi almeno un modello o un accessorio.', 'Da ordinare', '&#9888;&#65039;'); return; }
+    // v9.7.2: accessori da ordinare (dai listini fornitori)
+    const accNuovi = [];
+    for (const r of omDaoAcc) {
+        let netto = r.netto;
+        if (r.nettoTesto !== undefined) {
+            const tt = String(r.nettoTesto || '').trim();
+            netto = tt ? listinoParseNumero(tt) : null;
+            if (netto !== null && (typeof netto !== 'number' || isNaN(netto) || netto < 0)) { await showCustomAlert('Netto non valido per ' + macEsc(r.descrizione), 'Da ordinare', '&#9888;&#65039;'); return; }
+        }
+        accNuovi.push({ marchio: omMarchiDi(omChiave())[0] || omNomePagina(omChiave()), sezione_id: omPaginaCorrente(), codice: r.codice, descrizione: r.descrizione,
+            qta: Math.max(1, parseInt(r.qta, 10) || 1), netto: netto, nota: listinoPulisciTesto(r.nota || '') || null, lf_id: r.lf_id || null,
+            fornitore: r.fornitore || null, created_by: macUtente() });
+    }
     const btn = document.getElementById('om-dao-salva');
     btn.disabled = true;
     const adesso = new Date().toISOString();
@@ -1340,6 +1424,11 @@ async function omSalvaDao() {
         });
     });
     try {
+        if (accNuovi.length) {
+            const { error: eA } = await supabaseClient.from('macchine_of_acc_dao').insert(accNuovi);
+            if (eA) throw new Error(/macchine_of_acc_dao/.test(eA.message || '') ? 'Manca la tabella degli accessori da ordinare: esegui su Supabase lo script supabase/of-accessori.sql' : eA.message);
+        }
+        if (!nuovi.length) { btn.disabled = false; omChiudiDao(); await omRicarica(); return; }
         const { data, error } = await supabaseClient.from('macchine_pezzi').insert(nuovi).select('*');
         if (error) throw error;
         await macRegistra((data || []).map(p => ({
@@ -2285,6 +2374,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (bcs) { e.preventDefault(); omApriComeSet(Number(bcs.dataset.omComeSet)); return; }
         const bt = e.target.closest('[data-om-dao-togli]');
         if (bt) { e.preventDefault(); omTogliDao(Number(bt.dataset.omDaoTogli)); return; }
+        const bat = e.target.closest('[data-om-accdao-togli]');   // v9.7.2: togli accessorio da ordinare
+        if (bat) { e.preventDefault(); omAccDaoTogli(Number(bat.dataset.omAccdaoTogli)); return; }
         const bpr = e.target.closest('[data-om-prop]');   // v9.7.2: proposta d'ordine (modello finito)
         if (bpr) { const [id, az] = bpr.dataset.omProp.split('|'); omPropostaAzione(Number(id), az === 'si'); return; }
         const bacc = e.target.closest('[data-om-acc-arr]');   // v9.7.1: accessorio arrivato
@@ -2329,7 +2420,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (el.id === 'om-sel-tutte') {
             const marchio = omSessione('omMarchio');
             omSelezione = {};
-            if (el.checked) omPerArticolo(omDaOrdinare(marchio)).forEach(g => { if (g.art) omSelezione[g.art.id] = g.pezzi.length; });
+            omAccDaoSel = {};
+            if (el.checked) {
+                omPerArticolo(omDaOrdinare(marchio)).forEach(g => { if (g.art) omSelezione[g.art.id] = g.pezzi.length; });
+                omAccDaoPagina(marchio).forEach(r => { omAccDaoSel[r.id] = true; });   // v9.7.2
+            }
+            omRender();
+            return;
+        }
+        if (el.dataset.omAccdaoSel !== undefined) {   // v9.7.2: accessorio da ordinare spuntato
+            const id = Number(el.dataset.omAccdaoSel);
+            if (el.checked) omAccDaoSel[id] = true; else delete omAccDaoSel[id];
             omRender();
             return;
         }
@@ -2356,7 +2457,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Finestra ordine
     // v9.7.1: anche i codici dei LISTINI FORNITORI non ancora nel Listino Agrimacch (es. accessori ECHO): scelto uno,
     // AGRIDESK lo crea nel Listino Agrimacch (con i dati del fornitore, si controlla prima di salvare), lo collega e lo mette nell'ordine
-    macPickerImposta('om-of-art-search', 'om-of-art-results', a => omInPagina(a.marchio, omChiave()), omOfAggiungiArticolo);
+    // v9.7.1: nella stessa ricerca anche gli ACCESSORI dei listini fornitori (sezione "Dai listini fornitori"): diventano
+    // righe accessorio dell'ordine, senza creare niente nel Listino Agrimacch
+    macPickerImposta('om-of-art-search', 'om-of-art-results', a => omInPagina(a.marchio, omChiave()), omOfAggiungiArticolo, {
+        onFornitore: id => { omAccAggiungi(id); macPickerChiudi('om-of-art-search'); }
+    });
     omAccImposta();   // v9.7.1: accessori dal listino fornitore (righe d'ordine, non vanno in magazzino)
     document.getElementById('om-of-close').addEventListener('click', omChiudiFinestraOf);
     document.getElementById('om-of-annulla').addEventListener('click', omChiudiFinestraOf);
@@ -2415,7 +2520,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('om-sez-elimina').addEventListener('click', omEliminaSezione);
 
     // Righe da ordinare per il magazzino
-    macPickerImposta('om-dao-search', 'om-dao-results', a => omInPagina(a.marchio, omChiave()), omDaoAggiungi);
+    // v9.7.2: anche gli accessori dei listini fornitori (sezione "Dai listini fornitori")
+    macPickerImposta('om-dao-search', 'om-dao-results', a => omInPagina(a.marchio, omChiave()), omDaoAggiungi, { onFornitore: omDaoAggiungiAcc });
+    const daoIn = document.getElementById('om-dao-search');
+    if (daoIn) daoIn.addEventListener('focus', () => {
+        if (typeof lfCaricaDati === 'function' && typeof lfCaricato !== 'undefined' && !lfCaricato) lfCaricaDati().catch(() => null);
+    });
 
     // Fornitori e marchi
     const fm = document.getElementById('om-forn-modal');
@@ -2430,6 +2540,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('om-dao-annulla').addEventListener('click', omChiudiDao);
     document.getElementById('om-dao-salva').addEventListener('click', omSalvaDao);
     const dao = document.getElementById('om-dao-righe');
+    dao.addEventListener('input', (e) => {   // v9.7.2: accessori nella finestra "Aggiungi riga"
+        const t = e.target;
+        if (t.dataset.omDaoaccQta !== undefined) { const r = omDaoAcc[Number(t.dataset.omDaoaccQta)]; if (r) r.qta = Math.max(1, parseInt(t.value, 10) || 1); }
+        if (t.dataset.omDaoaccNetto !== undefined) { const r = omDaoAcc[Number(t.dataset.omDaoaccNetto)]; if (r) r.nettoTesto = t.value; }
+        if (t.dataset.omDaoaccNota !== undefined) { const r = omDaoAcc[Number(t.dataset.omDaoaccNota)]; if (r) r.nota = t.value; }
+    });
     dao.addEventListener('change', (e) => {
         const i = e.target.dataset.omDaoQta;
         if (i === undefined) return;
@@ -2439,6 +2555,8 @@ document.addEventListener('DOMContentLoaded', () => {
         omRenderDao();
     });
     dao.addEventListener('click', (e) => {
+        const ba = e.target.closest('[data-om-daoacc-x]');
+        if (ba) { omDaoAcc.splice(Number(ba.dataset.omDaoaccX), 1); omRenderDao(); return; }
         const b = e.target.closest('[data-om-dao-x]');
         if (!b) return;
         omDaoRighe.splice(parseInt(b.dataset.omDaoX, 10), 1);

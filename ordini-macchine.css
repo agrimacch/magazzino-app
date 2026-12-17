@@ -796,3 +796,14 @@
 .om-proposta input { margin: 0; }
 .om-proposta-testo small { color: #6b7280; }
 @media (max-width: 600px) { .om-proposta { grid-template-columns: 1fr 70px; } }
+/* v9.7.2: finestra ordine al fornitore piu' ordinata */
+.om-acc-tit { font-weight: 700; font-size: 13px; color: #6b4e16; margin: 10px 0 2px; }
+.om-acc-tit small { font-weight: 400; color: #8a6d3b; }
+.om-of-acc { margin: 0 0 8px; }
+@media (max-width: 1000px) {
+    .om-prezzi-riga { grid-template-columns: minmax(0, 1fr) 150px 110px; }
+    .om-prezzi-riga .om-prezzi-nota { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+    .om-prezzi-riga { grid-template-columns: 1fr 1fr; }
+}

@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.7.3 - 2026-12-17 (PRODUZIONE)
+OK ORDINI ACC
+
 ## v9.7.2 - 2026-12-17 (PRODUZIONE)
 proposta ordine fornitore
 
