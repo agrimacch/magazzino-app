@@ -2345,3 +2345,16 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 
 /* v9.7.1: "Esiste gia' nel Listino Agrimacch?" si apre anche dalla finestra a pagina intera dell'ordine al fornitore (z-index 10000): sopra */
 #lf-simili-modal { z-index: 10030; }
+
+/* v9.7.2: finestre a pagina intera: anche i campi messi direttamente nella finestra (es. Sezione, Consegna, Note
+   dell'ordine al fornitore) restano allineati e centrati come le etichette (prima partivano dal bordo sinistro) */
+.modal.modal-intera > .modal-content > input,
+.modal.modal-intera > .modal-content > select,
+.modal.modal-intera > .modal-content > textarea {
+    display: block;
+    width: 100%;
+    max-width: 1100px;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    box-sizing: border-box;
+}

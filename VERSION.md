@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.7.4 - 2026-12-17 (PRODUZIONE)
+css ord ok
+
 ## v9.7.3 - 2026-12-17 (PRODUZIONE)
 OK ORDINI ACC
 
