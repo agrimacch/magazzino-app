@@ -2382,6 +2382,7 @@ function ordControllaMacchine(errori) {
 
 async function ordSalva() {
     if (ordInModifica) return ordSalvaModifica();
+    const dispPrima = macDisponibiliPrima(ordFormRighe.map(r => r.articolo_id));   // v9.7.2: proposte delle macchine finite
     const testa = ordLeggiTesta();
     const errori = [];
     if (!testa.cliente) errori.push('Scegli il cliente');
@@ -2496,6 +2497,7 @@ async function ordSalva() {
     }
     ordNuovoModulo();
     await ordRicarica();
+    await macProponiFiniti(dispPrima, 'VENDUTA CON L\'ORDINE ' + ordNumero(ordine) + ' (' + (ordine.cliente || '') + ')');   // v9.7.2
     await ordEasyMacchineVendute(ordine.id, []);   // v8.9.1: macchine gia' in casa vendute con l'ordine -> EASY
     ordSwitchTab('elenco');
     ordApriDettaglio(ordine.id);
@@ -2673,6 +2675,7 @@ async function ordLiberaPezzi(pezzi, numeroTesto, motivo, adesso, utente, log) {
 
 async function ordSalvaModifica() {
     const o = ordInModifica;
+    const dispPrima = macDisponibiliPrima(ordFormRighe.map(r => r.articolo_id));   // v9.7.2
     const primaIds = ordPezziOrdine(o).map(p => p.id);   // v8.9.1: per mandare a EASY solo le macchine aggiunte ora
     const testa = ordLeggiTesta();
     const errori = [];
@@ -2780,6 +2783,7 @@ async function ordSalvaModifica() {
     const id = o.id;
     ordNuovoModulo();
     await ordRicarica();
+    await macProponiFiniti(dispPrima, 'VENDUTA CON L\'ORDINE ' + ordNumero(o) + ' (' + (o.cliente || '') + ')');   // v9.7.2
     await ordEasyMacchineVendute(id, primaIds);   // v8.9.1: macchine in casa aggiunte con la modifica -> EASY
     ordSwitchTab('elenco');
     ordApriDettaglio(id);

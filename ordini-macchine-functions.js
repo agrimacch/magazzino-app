@@ -310,6 +310,46 @@ async function omAccArrivato(ofId, i) {
     omRender();
 }
 
+// ---------- v9.7.2: PROPOSTE D'ORDINE delle macchine finite (macchine-functions.js, macProposte) ----------
+function omHtmlProposte(marchio) {
+    if (typeof macProposte === 'undefined') return '';
+    const lista = macProposte.filter(x => { const a = macArticolo(x.articolo_id); return a && omInPagina(a.marchio, marchio); });
+    if (!lista.length) return '';
+    return '<div class="om-proposte"><div class="om-proposte-tit">&#128276; Modelli finiti: proposta d&#39;ordine <small>(venduta l&#39;ultima disponibile)</small></div>' +
+        lista.map(x => {
+            const a = macArticolo(x.articolo_id);
+            const c = macConteggi(x.articolo_id);
+            return '<div class="om-proposta">' +
+                '<span class="om-proposta-testo"><strong>' + macEsc(macNome(a)) + '</strong>' + (a.codice_articolo ? ' <span class="om-codart">' + macEsc(a.codice_articolo) + '</span>' : '') +
+                    '<br><small>' + macEsc(x.motivo || '') + ' &middot; ' + macDataCorta(x.created_at) + ' &middot; ora: ' + c.disponibili + ' disp., ' + c.ordinate + ' ordinate, ' + c.daOrdinare + ' da ordinare</small></span>' +
+                '<input type="number" min="1" max="' + MAC_MAX_QTA + '" value="' + (x.quantita || 1) + '" id="om-prop-q-' + x.id + '" title="Quante da ordinare">' +
+                '<button type="button" class="btn-primary mac-btn-piccolo" data-om-prop="' + x.id + '|si">&#10004; Da ordinare</button>' +
+                '<button type="button" class="btn-back mac-btn-piccolo" data-om-prop="' + x.id + '|no">Scarta</button>' +
+            '</div>';
+        }).join('') + '</div>';
+}
+
+async function omPropostaAzione(id, conferma) {
+    const q = document.getElementById('om-prop-q-' + id);
+    const n = q ? parseInt(q.value, 10) || 1 : 1;
+    const pr = macProposte.find(x => x.id === id);
+    const a = pr ? macArticolo(pr.articolo_id) : null;
+    if (!conferma && !window.confirm('Scartare la proposta per ' + (a ? macNome(a) : 'questo modello') + '?\n\n(Per esempio: non lo teniamo piu\' a magazzino o c\'e\' gia\' una consegna programmata)')) return;
+    try { await macPropostaChiudi(id, conferma, n); }
+    catch (e) { await showCustomAlert(macEsc(e.message || e), 'Errore', '&#10060;'); return; }
+    await omRicarica();
+    if (conferma) await showCustomAlert(n + ' &times; <strong>' + macEsc(a ? macNome(a) : '') + '</strong> in &quot;da ordinare per il magazzino&quot;: lo ordini come sempre (spunta e Segna come ordinate).', 'Proposta confermata', '&#10004;');
+}
+
+// Dalla Scrivania: apre Ordini Fornitore sulla pagina del marchio della prima proposta
+function omApriProposte() {
+    const pr = (typeof macProposte !== 'undefined' ? macProposte : [])[0];
+    const a = pr ? macArticolo(pr.articolo_id) : null;
+    if (a && typeof omChiaveDi === 'function') { omSessione('omMarchio', omChiaveDi(a.marchio)); omSessione('omSezione', OM_NORMALE); }
+    if (typeof openSection === 'function') openSection('ordini-macchine');
+}
+window.omApriProposte = omApriProposte;
+
 function omSessione(nome, valore) {
     return macSessione(nome, valore);
 }
@@ -370,6 +410,7 @@ async function openOrdiniMacchine() {
         await Promise.all([
             listinoArticoliAggiorna(),   // v8.8.2: sempre gli articoli aggiornati
             macCaricaDati(),
+            macProposteCarica(),         // v9.7.2: modelli finiti da riordinare
             omCaricaFornitori(),
             (typeof loadAllUsers === 'function' && Object.keys(userInitials || {}).length === 0) ? loadAllUsers() : Promise.resolve()
         ]);
@@ -384,7 +425,7 @@ async function openOrdiniMacchine() {
 }
 
 async function omRicarica() {
-    try { await macCaricaDati(); } catch (e) { console.error('Errore ricarica ordini macchine:', e); }
+    try { await Promise.all([macCaricaDati(), macProposteCarica()]); } catch (e) { console.error('Errore ricarica ordini macchine:', e); }
     omRender();
 }
 
@@ -476,6 +517,7 @@ function omHtmlMarchio(marchio) {
             : (omFornPronto && omVista() === 'fornitore' && !omFornitoreDi(marchio)
                 ? '<div class="om-forn-marchi"><button type="button" class="mac-link" data-om-azione="assegna-fornitore">&#127970; Assegna a un fornitore</button></div>' : '')) +
         '</div>';
+    html += omHtmlProposte(marchio);   // v9.7.2: modelli finiti da riordinare
     // Pagine del marchio (come le pagine di OneNote)
     html += '<div class="om-pagine">' +
         '<button type="button" class="om-pagina-btn' + (sezione === OM_NORMALE ? ' active' : '') + '" data-om-sezione="' + OM_NORMALE + '">ORDINI NORMALE' +
@@ -2243,6 +2285,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (bcs) { e.preventDefault(); omApriComeSet(Number(bcs.dataset.omComeSet)); return; }
         const bt = e.target.closest('[data-om-dao-togli]');
         if (bt) { e.preventDefault(); omTogliDao(Number(bt.dataset.omDaoTogli)); return; }
+        const bpr = e.target.closest('[data-om-prop]');   // v9.7.2: proposta d'ordine (modello finito)
+        if (bpr) { const [id, az] = bpr.dataset.omProp.split('|'); omPropostaAzione(Number(id), az === 'si'); return; }
         const bacc = e.target.closest('[data-om-acc-arr]');   // v9.7.1: accessorio arrivato
         if (bacc) { const [ofId, i] = bacc.dataset.omAccArr.split('|').map(Number); omAccArrivato(ofId, i); return; }
         const br = e.target.closest('[data-om-riga]');

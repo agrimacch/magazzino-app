@@ -787,3 +787,12 @@
 .om-tag-acc { display: inline-block; font-size: 11px; font-weight: 700; color: #6b4e16; background: #fff3d6; border: 1px solid #e2c98f; border-radius: 6px; padding: 0 6px; margin-left: 4px; }
 @media (max-width: 600px) { .om-acc-riga { grid-template-columns: 60px 1fr auto; } .om-acc-riga input[data-om-acc-netto] { grid-column: 2 / 3; } }
 .om-acc-nota { grid-column: 1 / -1; }
+/* v9.7.2: proposte d'ordine dei modelli finiti */
+.om-proposte { margin: 8px 0 12px; padding: 10px 12px; border: 1px solid #f0c36d; border-radius: 12px; background: #fffbeb; }
+.om-proposte-tit { font-weight: 700; color: #8a5a00; margin-bottom: 6px; }
+.om-proposte-tit small { font-weight: 400; color: #8a6d3b; }
+.om-proposta { display: grid; grid-template-columns: minmax(0, 1fr) 70px auto auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px dashed #f0d79a; }
+.om-proposta:first-of-type { border-top: none; }
+.om-proposta input { margin: 0; }
+.om-proposta-testo small { color: #6b7280; }
+@media (max-width: 600px) { .om-proposta { grid-template-columns: 1fr 70px; } }

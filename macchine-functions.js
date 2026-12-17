@@ -667,6 +667,83 @@ function macConteggi(articoloId) {
     return c;
 }
 
+// ---------- v9.7.2: PROPOSTE D'ORDINE delle macchine FINITE (supabase/macchine-proposte.sql) ----------
+// Come per i consumabili: quando un modello passa da 1 o piu' disponibili a 0 perche' venduto (ordine cliente, assegnazione
+// nel quaderno) nasce una proposta. Niente proposta se ce n'e' gia' una aperta o se il modello e' gia' "da ordinare" /
+// ordinato per il magazzino. I modelli gia' a zero prima non contano (si guarda il PRIMA e il DOPO).
+let macProposte = [];          // proposte aperte (stato PROPOSTA)
+let macProposteOk = false;     // false = tabella non ancora creata
+
+async function macProposteCarica() {
+    if (typeof supabaseClient === 'undefined') return;
+    try {
+        const { data, error } = await supabaseClient.from('macchine_proposte').select('*').eq('stato', 'PROPOSTA').order('created_at', { ascending: true });
+        if (error) { macProposteOk = false; macProposte = []; }
+        else { macProposteOk = true; macProposte = data || []; }
+    } catch (e) { macProposteOk = false; macProposte = []; }
+    window.macProposteConteggio = macProposte.length;
+    if (window.agdScrivaniaAggiorna) window.agdScrivaniaAggiorna();
+}
+
+// Disponibili PRIMA di una vendita: { articolo_id: quante } (i set: i loro componenti)
+function macDisponibiliPrima(artIds) {
+    const out = {};
+    (artIds || []).forEach(id => {
+        if (!id) return;
+        const ids = macIsSet(id) ? macComponenti(id).map(c => c.componente_id) : [id];
+        ids.forEach(x => { if (out[x] === undefined) out[x] = macConteggi(x).disponibili; });
+    });
+    return out;
+}
+
+// DOPO la vendita (dati gia' ricaricati): per i modelli passati da >0 a 0 crea la proposta
+async function macProponiFiniti(prima, motivo) {
+    try {
+        if (!prima || typeof supabaseClient === 'undefined' || (typeof currentUserRole !== 'undefined' && currentUserRole === 'magazziniere')) return;
+        if (!macProposteOk) await macProposteCarica();
+        if (!macProposteOk) return;
+        const nuove = [];
+        Object.keys(prima).forEach(k => {
+            const id = Number(k);
+            if (!(prima[k] > 0)) return;                      // era gia' a zero: non conta
+            const a = macArticolo(id);
+            if (!a || a.attivo === false || macIsSet(id)) return;
+            if (macConteggi(id).disponibili > 0) return;
+            const perMagazzino = macPezzi.some(p => p.articolo_id === id && !p.cliente && (p.stato === 'ORDINATA' || p.stato === 'DA_ORDINARE'));
+            if (perMagazzino) return;                         // gia' ordinata / da ordinare per il magazzino
+            if (macProposte.some(x => x.articolo_id === id)) return;
+            nuove.push({ articolo_id: id, quantita: 1, motivo: motivo || null, created_by: macUtente() });
+        });
+        if (!nuove.length) return;
+        for (const n of nuove) {
+            const { error } = await supabaseClient.from('macchine_proposte').insert([n]);
+            if (error && error.code !== '23505') console.log('Proposta macchina non creata:', error.message);
+        }
+        await macProposteCarica();
+    } catch (e) { console.log('Proposte macchine:', e && e.message ? e.message : e); }
+}
+
+// Conferma = una riga "da ordinare per il magazzino" (quantita' scelta); scarta = chiusa
+async function macPropostaChiudi(id, conferma, quantita) {
+    const pr = macProposte.find(x => x.id === id);
+    if (!pr) return false;
+    const adesso = new Date().toISOString();
+    const utente = macUtente();
+    if (conferma) {
+        const n = Math.max(1, Math.min(MAC_MAX_QTA, parseInt(quantita, 10) || 1));
+        const righe = Array.from({ length: n }, () => ({ articolo_id: pr.articolo_id, stato: 'DA_ORDINARE', cliente: null, updated_at: adesso, updated_by: utente }));
+        const { data, error } = await supabaseClient.from('macchine_pezzi').insert(righe).select('*');
+        if (error) throw error;
+        await macRegistra((data || []).map(p => ({ pezzo_id: p.id, articolo_id: p.articolo_id, tipo: 'ORDINE', stato_prima: null, stato_dopo: 'DA_ORDINARE',
+            cliente: null, matricola: null, netto: null, dettaglio: 'DA ORDINARE PER IL MAGAZZINO (PROPOSTA: MODELLO FINITO)' })));
+    }
+    const { error: e2 } = await supabaseClient.from('macchine_proposte').update({ stato: conferma ? 'CONFERMATA' : 'SCARTATA', quantita: conferma ? Math.max(1, parseInt(quantita, 10) || 1) : pr.quantita,
+        chiusa_at: adesso, chiusa_by: utente }).eq('id', id);
+    if (e2) throw e2;
+    await macProposteCarica();
+    return true;
+}
+
 function macComponenti(setId) {
     return macComposizione.filter(r => r.set_id === setId);
 }
@@ -1545,6 +1622,7 @@ async function macSalvaPezzo(e) {
     if (e) e.preventDefault();
     const a = macPezzoArticolo;
     const p = macPezzoInModifica;
+    const dispPrima = p ? macDisponibiliPrima([p.articolo_id]) : null;   // v9.7.2: proposte delle macchine finite
     const errori = [];
     if (!a) errori.push('Scegli l\'articolo dal listino');
 
@@ -1657,6 +1735,8 @@ async function macSalvaPezzo(e) {
     btn.disabled = false;
     macChiudiPezzo();
     await macRicarica();
+    const pDopo = p ? macPezzi.find(x => x.id === p.id) : null;
+    if (dispPrima && pDopo && pDopo.cliente) await macProponiFiniti(dispPrima, 'ASSEGNATA A ' + pDopo.cliente + ' (QUADERNO)');   // v9.7.2
 }
 
 async function macEliminaPezzo() {

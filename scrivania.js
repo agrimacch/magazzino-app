@@ -189,6 +189,17 @@
                 azione: function () { if (typeof orApriProposte === 'function') orApriProposte(); }
             });
         }
+        // 5) v9.7.2: macchine finite (venduta l'ultima disponibile): proposte d'ordine (macchine-functions.js, macProposteCarica)
+        const mp = window.macProposteConteggio;
+        if (mp && mp > 0 && (typeof sezioneConsentita !== 'function' || sezioneConsentita('ordini-macchine'))) {
+            lista.push({
+                ico: 'box', tono: 'giallo',
+                titolo: (mp === 1 ? '1 modello finito' : mp + ' modelli finiti') + ': proposta d\'ordine',
+                dettaglio: 'Venduta l\'ultima disponibile: da ordinare o scartare in Ordini Fornitore',
+                bottone: 'Apri',
+                azione: function () { if (typeof omApriProposte === 'function') omApriProposte(); }
+            });
+        }
         return lista;
     }
 

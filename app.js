@@ -11,7 +11,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // ========================================
 // VARIABILI GLOBALI
 // ========================================
-const CURRENT_VERSION = '9.7.1';
+const CURRENT_VERSION = '9.7.2';
 const SHOW_WHATS_NEW_POPUP = false;
 
 let currentUser = null;
@@ -868,6 +868,8 @@ async function loadUserRole() {
         if (window.agdScrivaniaAggiorna) window.agdScrivaniaAggiorna();
         // Ordini Ricambi fase 4: proposte sotto soglia da confermare (Scrivania > Da fare)
         if (typeof orContaProposte === 'function') orContaProposte();
+        // v9.7.2: macchine finite da riordinare (Scrivania > Da fare, Ordini Fornitore)
+        if (typeof macProposteCarica === 'function' && typeof omPuoVedere === 'function' && omPuoVedere()) macProposteCarica();
         // v9.6.0: macchine pronte da avvisare, problemi, clienti da richiamare (app magazziniere)
         if (typeof magContaAvvisi === 'function') magContaAvvisi();
     }

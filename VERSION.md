@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.7.2 - 2026-12-17 (PRODUZIONE)
+proposta ordine fornitore
+
 ## v9.7.1 - 2026-12-17 (PRODUZIONE)
 carico listino fornitore echo
 
