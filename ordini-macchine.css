@@ -778,3 +778,12 @@
 .om-bolla-ric { display: inline-block; font-size: 12px; font-weight: 700; color: #1e6b34; background: #e6f4ea; border: 1px solid #9fd3ad; border-radius: 10px; padding: 1px 8px; margin-left: 4px; }
 /* v9.6.7: nota del netto */
 @media (max-width: 600px) { .om-prezzi-nota { grid-column: 1 / -1; } }
+/* v9.7.1: accessori nell'ordine al fornitore */
+.om-of-acc { margin-top: 12px; }
+.om-acc-riga { display: grid; grid-template-columns: 70px minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; margin-top: 6px; }
+.om-acc-riga input { margin: 0; }
+.om-acc-nome { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.om-acc-nome small { color: #6b7280; }
+.om-tag-acc { display: inline-block; font-size: 11px; font-weight: 700; color: #6b4e16; background: #fff3d6; border: 1px solid #e2c98f; border-radius: 6px; padding: 0 6px; margin-left: 4px; }
+@media (max-width: 600px) { .om-acc-riga { grid-template-columns: 60px 1fr auto; } .om-acc-riga input[data-om-acc-netto] { grid-column: 2 / 3; } }
+.om-acc-nota { grid-column: 1 / -1; }

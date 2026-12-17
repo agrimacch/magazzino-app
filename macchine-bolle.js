@@ -189,7 +189,7 @@ function bolBozzaRighe(b) {
 function bolApriBozza(b) {
     bolForm = {
         id: b.id, fornitore: b.fornitore || '', numero: /^DA VERIFICARE/.test(b.numero || '') ? '' : (b.numero || ''), data: b.data || '',
-        note: b.note || '', foto_path: b.foto_path, file: null, righe: [], bozza: true, inviata_da: b.inviata_da || ''
+        note: b.note || '', foto_path: b.foto_path, file: null, righe: [], bozza: true, inviata_da: b.inviata_da || '', acc: {}
     };
     bolChiudi('bol-det-modal');
     bolFormApri();
@@ -200,7 +200,7 @@ function bolApriBozza(b) {
 // ---------- registrazione / modifica ----------
 function bolNuova() {
     if (!bolOk) { showCustomAlert('Esegui prima lo script <strong>supabase/bolle-setup.sql</strong> su Supabase.', 'Bolle', '&#9888;&#65039;'); return; }
-    bolForm = { id: null, fornitore: '', numero: '', data: '', note: '', foto_path: null, file: null, righe: [] };
+    bolForm = { id: null, fornitore: '', numero: '', data: '', note: '', foto_path: null, file: null, righe: [], acc: {} };
     bolFormApri();
 }
 
@@ -209,7 +209,8 @@ function bolModifica(id) {
     if (!b) return;
     bolForm = {
         id: b.id, fornitore: b.fornitore || '', numero: b.numero || '', data: b.data || '', note: b.note || '', foto_path: b.foto_path, file: null,
-        righe: (bolRighe[b.id] || []).map(r => ({ art: macArticolo(r.articolo_id), qta: r.qta, pezzi: (r.pezzi || []).slice(), proposti: [], matricole: (r.matricole || []).slice(), dotazione: r.dotazione || '' })).filter(r => r.art)
+        righe: (bolRighe[b.id] || []).map(r => ({ art: macArticolo(r.articolo_id), qta: r.qta, pezzi: (r.pezzi || []).slice(), proposti: [], matricole: (r.matricole || []).slice(), dotazione: r.dotazione || '' })).filter(r => r.art),
+        acc: bolAccMappa(b)
     };
     bolChiudi('bol-det-modal');
     bolFormApri();
@@ -254,7 +255,8 @@ function bolFormApri() {
         '<div class="mac-aiuto bol-oppure">oppure aggiungi un modello a mano:</div>' +
         '<div class="mac-picker bol-picker"><input type="text" id="bol-f-art" placeholder="&#128269; Aggiungi un modello (scrivi marchio o modello)..." autocomplete="off">' +
             '<div id="bol-f-art-res" class="mac-picker-lista hidden"></div></div>' +
-        '<div id="bol-f-righe"></div>';
+        '<div id="bol-f-righe"></div>' +
+        '<div id="bol-f-acc"></div>';   // v9.7.1: accessori ordinati al fornitore
     const m = bolModal('bol-form-modal', f.bozza ? 'Registra la bolla arrivata' + (f.inviata_da ? ' da ' + bolEsc(f.inviata_da) : '') + ' (Telegram)' : (f.id ? 'Modifica bolla' : 'Registra una bolla'), corpo,
         (f.bozza ? '<button type="button" class="btn-danger" id="bol-f-scarta">Scarta</button>' : '') +
         '<button type="button" class="btn-secondary" data-bol-chiudi2="1">Chiudi</button><button type="button" class="btn-primary" id="bol-f-salva">Salva bolla</button>');
@@ -294,6 +296,8 @@ function bolFormApri() {
     m.addEventListener('input', e => { if (e.target.matches('[data-bol-dot]')) bolFormCambio(e); });
     m.addEventListener('click', bolFormClick);
     bolRenderRighe();
+    if (!f.acc) f.acc = {};
+    bolAccRender();
     setTimeout(() => { const x = document.getElementById(f.id ? 'bol-f-art' : 'bol-f-num'); if (x) x.focus(); }, 50);
 }
 
@@ -364,6 +368,100 @@ function bolSpacchettaSet(righe) {
     return { righe: out, set: set };
 }
 
+// Segna (segno = +1) o toglie (segno = -1) gli accessori della bolla come arrivati negli ordini al fornitore
+async function bolAccApplica(b, segno) {
+    const lista = Array.isArray(b && b.accessori) ? b.accessori : [];
+    if (!lista.length) return;
+    const adesso = new Date().toISOString();
+    const perOf = {};
+    lista.forEach(x => { (perOf[x.of_id] = perOf[x.of_id] || []).push(x); });
+    for (const ofId of Object.keys(perOf)) {
+        const o = macOrdiniFornitore.find(x => x.id === Number(ofId));
+        if (!o || !Array.isArray(o.accessori)) continue;
+        const nuovi = o.accessori.map(a => {
+            const m = perOf[ofId].find(x => x.codice === a.codice);
+            if (!m) return a;
+            const arr = Math.max(0, Math.min(Number(a.qta || 0), Number(a.arrivati || 0) + segno * Number(m.qta || 0)));
+            return Object.assign({}, a, { arrivati: arr, arrivati_at: segno > 0 ? adesso : (arr ? a.arrivati_at : null),
+                arrivati_by: segno > 0 ? bolChiSono() : (arr ? a.arrivati_by : null), bolla: segno > 0 ? bolTitolo(b) : (arr ? a.bolla : null) });
+        });
+        const { error } = await supabaseClient.from('macchine_of_ordini').update({ accessori: nuovi }).eq('id', o.id);
+        if (error) throw error;
+        o.accessori = nuovi;
+    }
+}
+
+// ---------- v9.7.1: ACCESSORI nelle bolle ----------
+// Gli accessori ordinati al fornitore (righe "accessorio" di macchine_of_ordini.accessori, NON nel magazzino) arrivano
+// con le bolle delle macchine. Nella registrazione si spuntano quelli arrivati (proposti se il codice e' sulla bolla);
+// con "Confermo: controllata" risultano ARRIVATI nell'ordine al fornitore (annullando la bolla tornano in arrivo).
+// bolla.accessori = [{ of_id, codice, descrizione, qta }]   bolForm.acc = { 'of_id|codice': qta }
+function bolAccAperti() {
+    const out = [];
+    (typeof macOrdiniFornitore !== 'undefined' ? macOrdiniFornitore : []).forEach(o => (Array.isArray(o.accessori) ? o.accessori : []).forEach(x => {
+        const resto = Number(x.qta || 0) - Number(x.arrivati || 0);
+        if (resto > 0) out.push({ of: o, codice: x.codice, descrizione: x.descrizione, nota: x.nota || '', resto: resto, chiave: o.id + '|' + x.codice });
+    }));
+    return out;
+}
+function bolAccMappa(b) {
+    const m = {};
+    (Array.isArray(b && b.accessori) ? b.accessori : []).forEach(x => { m[x.of_id + '|' + x.codice] = Number(x.qta || 0); });
+    return m;
+}
+function bolAccScelti(f) {
+    const out = [];
+    Object.keys((f && f.acc) || {}).forEach(k => {
+        const q = Number(f.acc[k] || 0);
+        if (!(q > 0)) return;
+        const i = k.indexOf('|');
+        const ofId = Number(k.slice(0, i)), codice = k.slice(i + 1);
+        const o = macOrdiniFornitore.find(x => x.id === ofId);
+        const x = o && Array.isArray(o.accessori) ? o.accessori.find(a => a.codice === codice) : null;
+        out.push({ of_id: ofId, codice: codice, descrizione: x ? x.descrizione : codice, qta: q });
+    });
+    return out;
+}
+// Righe lette sulla bolla che sono accessori ordinati: le spunto (stesso codice), non vanno tra le "non riconosciute"
+function bolAccDaLettura(righe) {
+    const usate = new Set();
+    const aperti = bolAccAperti();
+    righe.forEach((r, n) => {
+        const cod = bolNorm(r.codice);
+        if (!cod) return;
+        let q = Math.max(1, parseInt(r.quantita, 10) || 1);
+        aperti.filter(a => bolNorm(a.codice) === cod).forEach(a => {
+            if (q <= 0) return;
+            const gia = Number(bolForm.acc[a.chiave] || 0);
+            const metti = Math.min(q, a.resto - gia);
+            if (metti > 0) { bolForm.acc[a.chiave] = gia + metti; q -= metti; usate.add(n); }
+        });
+    });
+    return usate;
+}
+function bolAccHtml() {
+    const aperti = bolAccAperti();
+    // anche quelli gia' scelti in questa bolla (in modifica)
+    Object.keys(bolForm.acc || {}).forEach(k => { if (!aperti.some(a => a.chiave === k)) {
+        const s = bolAccScelti({ acc: { [k]: bolForm.acc[k] } })[0];
+        if (s) aperti.push({ of: macOrdiniFornitore.find(o => o.id === s.of_id) || { id: s.of_id }, codice: s.codice, descrizione: s.descrizione, nota: '', resto: s.qta, chiave: k });
+    } });
+    if (!aperti.length) return '';
+    aperti.sort((x, y) => (bolForm.acc[y.chiave] ? 1 : 0) - (bolForm.acc[x.chiave] ? 1 : 0) || String(x.of.marchio || '').localeCompare(String(y.of.marchio || '')));
+    return '<h4 class="bol-sotto">&#128295; Accessori ordinati al fornitore <small>(non entrano in magazzino: spunta quelli arrivati con questa bolla)</small></h4>' +
+        '<div class="bol-acc">' + aperti.map(a => {
+            const q = Number(bolForm.acc[a.chiave] || 0);
+            return '<label class="bol-acc-riga' + (q ? ' bol-acc-si' : '') + '"><input type="checkbox" data-bol-acc="' + bolEsc(a.chiave) + '"' + (q ? ' checked' : '') + '>' +
+                '<span><strong>' + bolEsc(a.descrizione) + '</strong> <small>' + bolEsc(a.codice) + ' &middot; ordine ' + bolEsc(a.of.marchio || '') + ' del ' + (a.of.data ? macDataCorta(a.of.data) : '?') +
+                ' &middot; in arrivo ' + a.resto + (a.nota ? ' &middot; ' + bolEsc(a.nota) : '') + '</small></span>' +
+                '<input type="number" min="0" max="' + a.resto + '" value="' + (q || a.resto) + '" data-bol-acc-qta="' + bolEsc(a.chiave) + '" title="Quanti ne sono arrivati"' + (q ? '' : ' disabled') + '></label>';
+        }).join('') + '</div>';
+}
+function bolAccRender() {
+    const box = document.getElementById('bol-f-acc');
+    if (box) box.innerHTML = bolAccHtml();
+}
+
 // Ordini al fornitore il cui riferimento (nota) compare sulla bolla: es. "RIF COUPON N 45012963705"
 function bolOrdiniDaRiferimenti(testi) {
     const numeri = [];
@@ -411,7 +509,11 @@ function bolApplicaLettura(l) {
     set('bol-f-forn', listinoPulisciTesto(l.fornitore || '') || '');
     bolLeggiTesta();
     const spac = bolSpacchettaSet(Array.isArray(l.righe) ? l.righe : []);   // v9.6.7: set -> voci singole
-    const righe = spac.righe;
+    // v9.7.1: righe che sono ACCESSORI ordinati al fornitore (stesso codice): spuntati tra gli accessori, non tra i modelli
+    if (!bolForm.acc) bolForm.acc = {};
+    const accUsate = bolAccDaLettura(spac.righe);
+    const nAcc = accUsate.size;
+    const righe = spac.righe.filter((r, n) => !accUsate.has(n));
     const ofRif = bolOrdiniDaRiferimenti([].concat(l.riferimenti || [], righe.map(r => r.riferimento)));
     const occ = bolPezziOccupati(bolForm.id);
     // Senza riferimenti: l'ordine (o gli ordini) che contiene PIU' merce di questa bolla (stessi modelli, quantita')
@@ -455,12 +557,14 @@ function bolApplicaLettura(l) {
     });
     bolOfTendina();
     bolRenderRighe();
+    bolAccRender();
     const box = document.getElementById('bol-f-letto');
     if (box) {
         box.innerHTML = '<div class="bol-letto ' + (nonTrovate.length ? 'bol-letto-avviso' : 'bol-letto-ok') + '">' +
             '&#10024; Claude ha letto: <strong>' + bolEsc(l.numero || '?') + '</strong>' + (l.data ? ' del ' + bolEsc(macDataCorta(l.data)) : '') +
             ' &middot; ' + righe.length + ' righe, ' + aggiunte + ' riconosciute nel listino' +
             (spac.set.length ? '<br>&#129513; <strong>Set divisi nelle voci singole:</strong> ' + spac.set.join('; ') : '') +
+            (nAcc ? '<br>&#128295; <strong>' + nAcc + ' accessori</strong> ordinati al fornitore riconosciuti: spuntati in fondo (controlla le quantit&agrave;).' : '') +
             (ofRif.length ? ' &middot; riferimento trovato in ' + ofRif.length + ' ordin' + (ofRif.length === 1 ? 'e' : 'i')
                 : (ofMigliori.length ? ' &middot; nessun riferimento: proposto l&#39;ordine con pi&ugrave; merce uguale' : '')) +
             (nonTrovate.length ? '<br><strong>Non riconosciute (aggiungile a mano se servono):</strong><ul>' +
@@ -639,6 +743,19 @@ function bolRenderRighe() {
 
 function bolFormCambio(e) {
     const t = e.target;
+    if (t.matches('[data-bol-acc]')) {   // v9.7.1: accessorio arrivato si / no
+        const k = t.dataset.bolAcc;
+        const q = document.querySelector('[data-bol-acc-qta="' + CSS.escape(k) + '"]');
+        bolForm.acc[k] = t.checked ? Math.max(1, parseInt(q && q.value, 10) || 1) : 0;
+        bolAccRender();
+        return;
+    }
+    if (t.matches('[data-bol-acc-qta]')) {
+        const k = t.dataset.bolAccQta;
+        const max = parseInt(t.max, 10) || 9999;
+        bolForm.acc[k] = Math.max(0, Math.min(max, parseInt(t.value, 10) || 0));
+        return;
+    }
     if (t.matches('[data-bol-dot]')) {   // v9.6.4: dotazione scritta o corretta a mano
         const r = bolForm.righe[Number(t.dataset.bolDot)];
         if (r) r.dotazione = String(t.value || '').trim();
@@ -737,7 +854,7 @@ async function bolSalva() {
     bolLeggiTesta();
     const f = bolForm;
     if (!f.numero) { showCustomAlert('Scrivi il numero della bolla.', 'Manca il numero', '&#9888;&#65039;'); return; }
-    if (!f.righe.length) { showCustomAlert('Aggiungi almeno un modello.', 'Bolla vuota', '&#9888;&#65039;'); return; }
+    if (!f.righe.length && !bolAccScelti(f).length) { showCustomAlert('Aggiungi almeno un modello o un accessorio.', 'Bolla vuota', '&#9888;&#65039;'); return; }
     // modelli con macchine ordinate in attesa ma nessuna scelta: chiedo conferma (entrerebbero come disponibili)
     const senzaScelta = f.righe.filter(r => r.pezzi.length < r.qta && bolCandidati(r.art.id).some(p => p.stato === 'ORDINATA'));
     if (senzaScelta.length && !window.confirm('Per questi modelli ci sono macchine ordinate in attesa ma non ne hai scelte tutte:\n\n' +
@@ -751,6 +868,9 @@ async function bolSalva() {
         const testa = { fornitore: f.fornitore || null, numero: f.numero, data: f.data || null, note: f.note || null, foto_path: foto,
             updated_at: new Date().toISOString(), updated_by: macUtente() };
         if (f.bozza) { testa.bozza = false; testa.created_by = macUtente(); }   // registrata: diventa "da controllare"
+        // v9.7.1: accessori degli ordini al fornitore arrivati con questa bolla (colonna accessori, supabase/of-accessori.sql)
+        const accB = bolAccScelti(f);
+        if (accB.length || bolElenco.some(x => Object.prototype.hasOwnProperty.call(x, 'accessori'))) testa.accessori = accB;
         let id = f.id;
         if (id) {
             const { error } = await supabaseClient.from('macchine_bolle').update(testa).eq('id', id);
@@ -829,6 +949,11 @@ function bolDettaglio(id) {
             '<ul class="bol-pezzi">' + pezzi.map(p => '<li>' + bolPezzoTesto(p) + '</li>').join('') +
             (lib > 0 ? '<li>&#9989; ' + lib + ' disponibil' + (lib === 1 ? 'e' : 'i') + ' alla vendita</li>' : '') + '</ul></div>';
     }).join('');
+    if (Array.isArray(b.accessori) && b.accessori.length) {   // v9.7.1
+        corpo += '<div class="card bol-riga"><strong>&#128295; Accessori ordinati al fornitore</strong> <small>(non entrano in magazzino)</small><ul class="bol-pezzi">' +
+            b.accessori.map(x => '<li>' + Number(x.qta) + ' &times; ' + bolEsc(x.descrizione) + ' <small>' + bolEsc(x.codice) + '</small>' +
+                (b.stato === 'CONTROLLATA' || b.stato === 'CARICATA' ? ' <span class="bol-ok">&#10004; arrivati</span>' : '') + '</li>').join('') + '</ul></div>';
+    }
     if (ordini.length && b.stato !== 'ANNULLATA') {
         corpo += '<div class="card bol-ordini"><strong>Ordini al fornitore' + (b.stato === 'CARICATA' ? '' : ' (dopo questa bolla)') + '</strong><ul>' + ordini.map(o =>
             '<li>Ordine del ' + (o.of ? macDataCorta(o.of.data) + (o.of.operatore ? ' ' + bolEsc(o.of.operatore) : '') + (o.of.consegna ? ' &middot; ' + bolEsc(o.of.consegna) : '') : o.id) + ': ' +
@@ -916,8 +1041,12 @@ async function bolControlla(id) {
             const { error } = await supabaseClient.from('macchine_pezzi').update({ bolla_id: id, updated_at: adesso, updated_by: macUtente() }).in('id', ids);
             if (error) throw error;
         }
-        const { error } = await supabaseClient.from('macchine_bolle').update({ stato: 'CONTROLLATA', controllata_at: adesso, controllata_by: bolChiSono(), updated_at: adesso, updated_by: macUtente() }).eq('id', id);
+        // v9.7.1: bolla con soli accessori = non c'e' niente da caricare in magazzino: finisce subito
+        const soloAcc = !(bolRighe[id] || []).length;
+        const st = soloAcc ? { stato: 'CARICATA', caricata_at: adesso, caricata_by: macUtente() } : { stato: 'CONTROLLATA' };
+        const { error } = await supabaseClient.from('macchine_bolle').update(Object.assign(st, { controllata_at: adesso, controllata_by: bolChiSono(), updated_at: adesso, updated_by: macUtente() })).eq('id', id);
         if (error) throw error;
+        await bolAccApplica(b, +1);   // v9.7.1: accessori arrivati negli ordini al fornitore
         const ddt = 'DDT ' + b.numero + (b.data ? ' DEL ' + bolDataIt(b.data) : '');
         await macRegistra(ids.map(pid => {
             const p = macPezzi.find(x => x.id === pid);
@@ -1291,6 +1420,7 @@ async function bolAnnulla(id) {
         if (p.error) throw p.error;
         const { error } = await supabaseClient.from('macchine_bolle').update({ stato: 'ANNULLATA', annullata_at: adesso, annullata_by: macUtente(), updated_at: adesso, updated_by: macUtente() }).eq('id', id);
         if (error) throw error;
+        if (b.stato === 'CONTROLLATA') await bolAccApplica(b, -1);   // v9.7.1: gli accessori tornano in arrivo
     } catch (error) {
         showCustomAlert('Non annullata:<br>' + bolEsc(error.message || error), 'Errore', '&#10060;');
         return;
@@ -1356,7 +1486,9 @@ function bolProvaApri() {
                         const a = bolTrovaArticolo(r);
                         // sembra un set (es. "+AS2+AL1") ma nel listino non c'e' un set con quel codice
                         const pareSet = macSembraSet(r.descrizione);   // v9.6.8: stessa regola della scheda Set
-                        nel = (a ? '<span class="bol-ok">&#10004; ' + bolEsc(macNome(a)) + '</span>' : '<span class="car-rosso-t">non trovato</span>') +
+                        const acc = bolAccAperti().find(x => bolNorm(x.codice) === bolNorm(r.codice));   // v9.7.1
+                        nel = (acc ? '<span class="bol-ok">&#128295; accessorio ordinato (' + bolEsc(acc.of.marchio || '') + ')</span>'
+                            : a ? '<span class="bol-ok">&#10004; ' + bolEsc(macNome(a)) + '</span>' : '<span class="car-rosso-t">non trovato</span>') +
                             (pareSet ? '<br><small class="car-rosso-t">&#9888;&#65039; sembra un set: nel listino non c&#39;&egrave; un set con codice ' + bolEsc(r.codice || '?') + ' (entrerebbe solo la macchina)</small>' : '');
                     }
                     return '<tr><td>' + bolEsc(r.codice || '') + '</td><td>' + bolEsc(r.descrizione || '') + (r.riferimento ? '<br><small>rif. ' + bolEsc(r.riferimento) + '</small>' : '') +

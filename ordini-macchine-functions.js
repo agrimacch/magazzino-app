@@ -158,7 +158,156 @@ function omPezziOf(of) {
 // Ordine completamente arrivato (nessuna macchina ancora ordinata)
 function omOfArrivato(of) {
     const pezzi = omPezziOf(of);
-    return pezzi.length > 0 && pezzi.every(omArrivato);
+    const acc = omAccDi(of);
+    if (!pezzi.length && !acc.length) return false;
+    return pezzi.every(omArrivato) && acc.every(x => Number(x.arrivati || 0) >= Number(x.qta || 0));
+}
+
+// ========================================
+// v9.7.1: ACCESSORI nell'ordine al fornitore (colonna macchine_of_ordini.accessori, supabase/of-accessori.sql)
+// Righe prese dai LISTINI FORNITORI (codice, descrizione, quantita', netto) SENZA creare l'articolo nel Listino Agrimacch:
+// vanno nell'ordine e si segnano "arrivati", ma NON entrano nel quaderno / magazzino macchine.
+// Il netto e' IVA inclusa come quello delle macchine (netto del listino fornitore x 1,22).
+// Riga: { codice, descrizione, qta, netto, lf_id, fornitore, arrivati, arrivati_at, arrivati_by }
+// ========================================
+let omOfAccessori = [];
+
+function omAccDi(of) { return of && Array.isArray(of.accessori) ? of.accessori : []; }
+
+function omAccImposta() {
+    const inp = document.getElementById('om-of-acc-cerca');
+    if (!inp || inp.dataset.omAcc) return;
+    inp.dataset.omAcc = '1';
+    inp.addEventListener('focus', () => {
+        if (typeof lfCaricaDati === 'function' && typeof lfCaricato !== 'undefined' && !lfCaricato) lfCaricaDati().then(omAccCerca).catch(() => null);
+    });
+    inp.addEventListener('input', omAccCerca);
+    document.getElementById('om-of-acc-risultati').addEventListener('click', e => {
+        const b = e.target.closest('[data-om-acc-lf]');
+        if (b) omAccAggiungi(Number(b.dataset.omAccLf));
+    });
+    const box = document.getElementById('om-of-acc-righe');
+    box.addEventListener('input', e => {
+        const t = e.target;
+        const r = omOfAccessori[Number(t.dataset.i)];
+        if (!r) return;
+        if (t.matches('[data-om-acc-qta]')) r.qta = Math.max(1, parseInt(t.value, 10) || 1);
+        if (t.matches('[data-om-acc-netto]')) r.nettoTesto = t.value;
+        if (t.matches('[data-om-acc-nota]')) r.nota = t.value;
+    });
+    box.addEventListener('click', e => {
+        const b = e.target.closest('[data-om-acc-togli]');
+        if (!b) return;
+        omOfAccessori.splice(Number(b.dataset.omAccTogli), 1);
+        omAccRender();
+    });
+}
+
+function omAccCerca() {
+    const inp = document.getElementById('om-of-acc-cerca');
+    const out = document.getElementById('om-of-acc-risultati');
+    if (!inp || !out) return;
+    const parole = String(inp.value || '').toUpperCase().split(/\s+/).filter(Boolean);
+    if (!parole.length) { out.innerHTML = ''; out.classList.add('hidden'); return; }
+    if (typeof lfArticoli === 'undefined' || typeof lfCaricato === 'undefined' || !lfCaricato) {
+        out.innerHTML = '<div class="mac-picker-vuoto">&#8987; Carico i listini fornitori...</div>'; out.classList.remove('hidden'); return;
+    }
+    const trovati = lfArticoli.filter(x => {
+        if (!(lfPrezziDi[x.id] || []).length) return false;
+        const testo = String((x.descrizione || '') + ' ' + (x.codice || '') + ' ' + lfNomeFornitore(x)).toUpperCase();
+        const compatto = testo.replace(/[^A-Z0-9]/g, '');
+        return parole.every(p => testo.indexOf(p) !== -1 || compatto.indexOf(p.replace(/[^A-Z0-9]/g, '')) !== -1);
+    }).slice(0, 12);
+    out.innerHTML = trovati.length ? trovati.map(x => {
+        const p = lfPrezzoMigliore(x);
+        const netto = p && p.netto_escl !== null && p.netto_escl !== undefined ? Math.round(Number(p.netto_escl) * 1.22 * 100) / 100 : null;
+        return '<button type="button" class="mac-picker-voce" data-om-acc-lf="' + x.id + '"><span class="mac-picker-attrezzo">' + macEsc(lfNomeFornitore(x)) + '</span>' +
+            '<span>' + macEsc(x.descrizione || x.codice) + ' <small>' + macEsc(x.codice) + '</small></span>' +
+            (netto !== null ? '<span class="mac-picker-disp">netto ' + macEuro(netto) + '</span>' : '') + '</button>';
+    }).join('') : '<div class="mac-picker-vuoto">Nessun articolo nei listini fornitori.</div>';
+    out.classList.remove('hidden');
+}
+
+function omAccAggiungi(lfId) {
+    const x = lfArticoli.find(a => a.id === lfId);
+    if (!x) return;
+    const gia = omOfAccessori.find(r => r.codice === x.codice);
+    if (gia) gia.qta = Number(gia.qta || 0) + 1;
+    else {
+        const p = lfPrezzoMigliore(x);
+        const netto = p && p.netto_escl !== null && p.netto_escl !== undefined ? Math.round(Number(p.netto_escl) * 1.22 * 100) / 100 : null;
+        omOfAccessori.push({ codice: x.codice, descrizione: x.descrizione || x.codice, qta: 1, netto: netto, lf_id: x.id, fornitore: lfNomeFornitore(x), arrivati: 0 });
+    }
+    const inp = document.getElementById('om-of-acc-cerca');
+    if (inp) inp.value = '';
+    const out = document.getElementById('om-of-acc-risultati');
+    if (out) { out.innerHTML = ''; out.classList.add('hidden'); }
+    omAccRender();
+}
+
+function omAccRender() {
+    const box = document.getElementById('om-of-acc-righe');
+    if (!box) return;
+    box.innerHTML = omOfAccessori.length ? omOfAccessori.map((r, i) =>
+        '<div class="om-acc-riga">' +
+            '<input type="number" min="1" max="9999" inputmode="numeric" value="' + Number(r.qta || 1) + '" data-om-acc-qta="1" data-i="' + i + '" title="Quantit&agrave;">' +
+            '<span class="om-acc-nome">' + macEsc(r.descrizione) + ' <small>' + macEsc(r.codice) + (Number(r.arrivati) ? ' &middot; arrivati ' + Number(r.arrivati) : '') + '</small></span>' +
+            '<input type="text" inputmode="decimal" placeholder="netto &#8364;" value="' + macEsc(r.nettoTesto !== undefined ? r.nettoTesto : (r.netto === null || r.netto === undefined ? '' : String(r.netto).replace('.', ','))) + '" data-om-acc-netto="1" data-i="' + i + '" title="Netto a pezzo IVA inclusa">' +
+            '<button type="button" class="mac-set-togli" data-om-acc-togli="' + i + '" title="Togli">&times;</button>' +
+            '<input type="text" class="om-acc-nota" placeholder="nota (es. per ROSSI MARIO, ordine 34/2026)" value="' + macEsc(r.nota || '') + '" data-om-acc-nota="1" data-i="' + i + '" autocomplete="off">' +
+        '</div>').join('') : '<p class="mac-aiuto">Nessun accessorio.</p>';
+}
+
+// Righe pronte da salvare (null = errore gia' mostrato)
+function omAccLeggi() {
+    const out = [];
+    for (const r of omOfAccessori) {
+        let netto = r.netto === undefined ? null : r.netto;
+        if (r.nettoTesto !== undefined) {
+            const t = String(r.nettoTesto || '').trim();
+            if (!t) netto = null;
+            else {
+                const n = listinoParseNumero(t);
+                if (typeof n !== 'number' || isNaN(n) || n < 0) return { errore: 'Netto non valido per ' + macEsc(r.descrizione) };
+                netto = n;
+            }
+        }
+        out.push({ codice: r.codice, descrizione: r.descrizione, qta: Math.max(1, parseInt(r.qta, 10) || 1), netto: netto, lf_id: r.lf_id || null,
+            fornitore: r.fornitore || null, nota: listinoPulisciTesto(r.nota || '') || null, arrivati: Math.min(Number(r.arrivati || 0), Math.max(1, parseInt(r.qta, 10) || 1)),
+            arrivati_at: r.arrivati_at || null, arrivati_by: r.arrivati_by || null });
+    }
+    return { righe: out };
+}
+
+async function omAccSalva(of, righe) {
+    const { error } = await supabaseClient.from('macchine_of_ordini').update({ accessori: righe }).eq('id', of.id);
+    if (error) {
+        if (/accessori/i.test(error.message || '')) throw new Error('Manca la colonna degli accessori: esegui su Supabase lo script supabase/of-accessori.sql');
+        throw error;
+    }
+    of.accessori = righe;
+}
+
+// Nell'ordine: tocca la riga per segnarla arrivata (o non arrivata)
+async function omAccArrivato(ofId, i) {
+    const of = macOrdiniFornitore.find(o => o.id === ofId);
+    const lista = omAccDi(of).map(x => Object.assign({}, x));
+    const r = lista[i];
+    if (!r) return;
+    const tutti = Number(r.arrivati || 0) >= Number(r.qta || 0);
+    if (tutti) {
+        if (!window.confirm('Segnare ' + r.descrizione + ' come NON arrivato?')) return;
+        r.arrivati = 0; r.arrivati_at = null; r.arrivati_by = null;
+    } else {
+        const v = window.prompt('Quanti ne sono arrivati di ' + r.descrizione + '? (ordinati ' + r.qta + ')', String(r.qta));
+        if (v === null) return;
+        const n = parseInt(v, 10);
+        if (isNaN(n) || n < 0) return;
+        r.arrivati = Math.min(n, Number(r.qta)); r.arrivati_at = new Date().toISOString(); r.arrivati_by = macUtente();
+    }
+    try { await omAccSalva(of, lista); }
+    catch (e) { await showCustomAlert(macEsc(e.message || e), 'Errore', '&#10060;'); return; }
+    omRender();
 }
 
 function omSessione(nome, valore) {
@@ -573,6 +722,19 @@ function omHtmlOf(lista) {
         '</button>';
     });
     });
+    // v9.7.1: accessori (non vanno in magazzino)
+    lista.forEach(o => omAccDi(o).forEach((x, i) => {
+        nRighe++;
+        const arr = Number(x.arrivati || 0), q = Number(x.qta || 0);
+        html += '<button type="button" class="om-riga om-riga-of om-riga-acc" data-om-acc-arr="' + o.id + '|' + i + '" title="Tocca per segnarlo arrivato">' +
+            '<span class="om-riga-check">' + (arr >= q ? '<span class="mac-quadro om-quadro-ok">&#10003;</span>' : '<span class="mac-quadro st-ordinata"></span>') + '</span>' +
+            '<span class="om-riga-testo"><strong class="om-qta">' + q + '</strong> ' + macEsc(x.descrizione) + ' <span class="om-codart">' + macEsc(x.codice) + '</span>' +
+                ' <span class="om-tag-acc">accessorio</span>' +
+                (x.nota ? '<span class="om-clienti">' + macEsc(x.nota) + '</span>' : '') +
+                (arr && arr < q ? ' <span class="om-arrivate">(arrivati ' + arr + ' su ' + q + ')</span>' : '') +
+                (x.netto !== null && x.netto !== undefined ? ' <span class="om-prezzo-riga">' + macEuro(x.netto) + ' cad.</span>' : '') +
+            '</span></button>';
+    }));
     if (nRighe === 0) html += '<p class="mac-aiuto">Nessuna riga.</p>';
     html += '<div class="om-firma"><span class="om-firma-data">' + macDataCorta(of.data) + ' ' + macEsc(of.operatore || '') + '</span>' +
         (lista.length > 1 ? ' <span class="om-of-marchi">' + lista.map(o => macEsc(o.marchio)).join(' + ') + '</span>' : '') +
@@ -848,6 +1010,11 @@ function omApriFinestraOf(modo, marchio, pezzi) {
     if (veloce) veloce.value = '';
     omRenderOfRighe();
     omRenderOfPrezzi();
+    // v9.7.1: accessori (in modifica: quelli dell'ordine aperto)
+    omOfAccessori = modo === 'modifica' ? omAccDi(of).map(x => Object.assign({}, x)) : [];
+    const accIn = document.getElementById('om-of-acc-cerca');
+    if (accIn) accIn.value = '';
+    omAccRender();
     document.getElementById('om-of-elimina').classList.toggle('hidden', modo !== 'modifica');
     document.getElementById('om-of-salva').disabled = false;
     document.getElementById('om-of-modal').classList.remove('hidden');
@@ -861,6 +1028,7 @@ function omChiudiFinestraOf() {
     omOfRighe = [];
     omFinestraPezzi = [];
     omOfPrezzi = {};
+    omOfAccessori = [];
     const bp = document.getElementById('om-of-prezzi');
     if (bp) bp.innerHTML = '';
 }
@@ -972,9 +1140,11 @@ async function omSalvaFinestraOf() {
     const errori = [];
     if (!data) errori.push('Scegli la data dell\'ordine');
     if (!operatore) errori.push('Scrivi le iniziali di chi ha fatto l\'ordine');
-    if (omFinestraModo === 'nuovo' && omOfRighe.length === 0) errori.push('Aggiungi almeno una riga');
+    if (omFinestraModo === 'nuovo' && omOfRighe.length === 0 && omOfAccessori.length === 0) errori.push('Aggiungi almeno una riga (o un accessorio)');
     const prezzi = omOfLeggiPrezzi();
     if (prezzi.errore) errori.push(prezzi.errore);
+    const acc = omAccLeggi();   // v9.7.1
+    if (acc.errore) errori.push(acc.errore);
     if (errori.length) { await showCustomAlert(errori.join('<br>'), 'Controlla', '&#9888;&#65039;'); return; }
     // v8.4.0: doppio controllo dei codici articolo che vanno nel listino (errori di battitura)
     if (prezzi.codici.length && !window.confirm('Controlla i CODICI ARTICOLO: verranno scritti nel listino.\n\n' +
@@ -1039,6 +1209,19 @@ async function omSalvaFinestraOf() {
             }
             await omOfSalvaSconti();
             gruppo.forEach(o => ordiniFatti.push(o));
+        }
+        // v9.7.1: accessori. In modifica: sull'ordine aperto. Nuovo / segna: sull'ordine del marchio del fornitore
+        // (o il primo fatto); se l'ordine ha solo accessori lo creo per il marchio della pagina.
+        if (omFinestraModo === 'modifica') {
+            if (acc.righe.length || omAccDi(omOfInModifica).length) await omAccSalva(omOfInModifica, acc.righe);
+        } else if (acc.righe.length) {
+            const marchiPagina = omMarchiDi(marchio);
+            let dest = ordiniFatti.find(o => marchiPagina.indexOf(o.marchio) !== -1) || ordiniFatti[0];
+            if (!dest) {
+                dest = await omCreaOf(marchiPagina[0] || omNomePagina(marchio) || 'SENZA MARCHIO', base.sezioneId, base.data, base.operatore, base.consegna, base.note, base.gruppo);
+                ordiniFatti.push(dest);
+            }
+            await omAccSalva(dest, omAccDi(dest).concat(acc.righe));
         }
         // v8.4.0: netti sulle macchine dell'ordine e codici nel listino
         await omOfSalvaNetti(prezzi.netti, ordiniFatti, prezzi.note);
@@ -2060,6 +2243,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (bcs) { e.preventDefault(); omApriComeSet(Number(bcs.dataset.omComeSet)); return; }
         const bt = e.target.closest('[data-om-dao-togli]');
         if (bt) { e.preventDefault(); omTogliDao(Number(bt.dataset.omDaoTogli)); return; }
+        const bacc = e.target.closest('[data-om-acc-arr]');   // v9.7.1: accessorio arrivato
+        if (bacc) { const [ofId, i] = bacc.dataset.omAccArr.split('|').map(Number); omAccArrivato(ofId, i); return; }
         const br = e.target.closest('[data-om-riga]');
         if (br) {
             const [ofId, artId] = br.dataset.omRiga.split('|').map(Number);
@@ -2125,7 +2310,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('om-set-prosegui').addEventListener('click', omComeSetProsegui);
 
     // Finestra ordine
+    // v9.7.1: anche i codici dei LISTINI FORNITORI non ancora nel Listino Agrimacch (es. accessori ECHO): scelto uno,
+    // AGRIDESK lo crea nel Listino Agrimacch (con i dati del fornitore, si controlla prima di salvare), lo collega e lo mette nell'ordine
     macPickerImposta('om-of-art-search', 'om-of-art-results', a => omInPagina(a.marchio, omChiave()), omOfAggiungiArticolo);
+    omAccImposta();   // v9.7.1: accessori dal listino fornitore (righe d'ordine, non vanno in magazzino)
     document.getElementById('om-of-close').addEventListener('click', omChiudiFinestraOf);
     document.getElementById('om-of-annulla').addEventListener('click', omChiudiFinestraOf);
     document.getElementById('om-of-salva').addEventListener('click', omSalvaFinestraOf);

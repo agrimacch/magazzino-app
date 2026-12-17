@@ -1524,6 +1524,8 @@ function lfDestinazioneCambiata(cambiaNome) {
     const mod = lfModello();
     document.getElementById('lf-ricarico').value = String(lfNum(mod ? mod.ricarico : (f ? f.ricarico_default : LF_RICARICO_DEFAULT))).replace('.', ',');
     document.getElementById('lf-calcolo').value = lfUsaPubblico(mod) ? 'PUBBLICO' : 'RICARICO';
+    // v9.7.1: lo sconto sul listino usato l'ultima volta per questo fornitore
+    try { const s = f ? localStorage.getItem('lfSconto:' + f.id) : null; document.getElementById('lf-sconto').value = s ? s.replace('.', ',') : ''; } catch (e) { /* niente */ }
     lfCalcoloCambiato();
     document.getElementById('lf-sostituisci-avviso').classList.toggle('hidden', !l);
     lfRigaCambiata();
@@ -1600,10 +1602,22 @@ function lfLeggiImpostazioni() {
         nome: listinoPulisciTesto(document.getElementById('lf-nome').value),
         scadenza: document.getElementById('lf-scadenza').value || null,
         ricarico: listinoParseNumero(document.getElementById('lf-ricarico').value),
+        sconto: lfLeggiSconto(),   // v9.7.1
         calcolo: document.getElementById('lf-calcolo').value === 'PUBBLICO' ? 'PUBBLICO' : 'RICARICO',
         colonne: colonne,
         titoli: titoli
     };
+}
+
+// v9.7.1: SCONTO SUL LISTINO (uguale per tutti gli articoli, es. ECHO): se nel file non c'e' la colonna Netto,
+// netto = listino IVA esclusa meno lo sconto. Vale per qualsiasi fornitore. Si ricorda per fornitore (su questo dispositivo).
+// null = vuoto, NaN = scritto male
+function lfLeggiSconto() {
+    const el = document.getElementById('lf-sconto');
+    const t = el ? String(el.value || '').replace('%', '').trim() : '';
+    if (!t) return null;
+    const n = listinoParseNumero(t);
+    return (typeof n === 'number' && !isNaN(n) && n >= 0 && n < 100) ? n : NaN;
 }
 
 function lfNumeroCella(ws, r, c) {
@@ -1630,8 +1644,17 @@ async function lfAnteprima() {
         // ricarico non obbligatorio: serve solo per gli articoli senza prezzo al pubblico
         if (typeof imp.ricarico !== 'number' || isNaN(imp.ricarico) || imp.ricarico < 0 || imp.ricarico > 500) imp.ricarico = LF_RICARICO_DEFAULT;
     } else if (typeof imp.ricarico !== 'number' || isNaN(imp.ricarico) || imp.ricarico < 0 || imp.ricarico > 500) errori.push('Ricarico non valido');
-    LF_CAMPI.forEach(c => { if (c.obbligatorio && imp.colonne[c.campo] === null) errori.push('Scegli la colonna: ' + c.titolo); });
+    if (typeof imp.sconto === 'number' && isNaN(imp.sconto)) errori.push('Sconto sul listino non valido (es. 35)');
+    // v9.7.1: senza colonna Netto basta lo sconto sul listino (con la colonna Listino)
+    const nettoDaSconto = (imp.colonne.netto === null || imp.colonne.netto === undefined) && typeof imp.sconto === 'number' && !isNaN(imp.sconto) &&
+        imp.colonne.listino !== null && imp.colonne.listino !== undefined;
+    imp.nettoDaSconto = nettoDaSconto;
+    LF_CAMPI.forEach(c => {
+        if (c.campo === 'netto' && nettoDaSconto) return;
+        if (c.obbligatorio && imp.colonne[c.campo] === null) errori.push('Scegli la colonna: ' + c.titolo + (c.campo === 'netto' ? ' (oppure scrivi lo Sconto sul listino % e scegli la colonna Listino)' : ''));
+    });
     if (errori.length) { await showCustomAlert(errori.join('<br>'), 'Controlla i dati', '&#9888;&#65039;'); return; }
+    try { if (f && typeof imp.sconto === 'number') localStorage.setItem('lfSconto:' + f.id, String(imp.sconto)); } catch (e) { /* niente */ }
 
     const ws = lfWb.Sheets[imp.foglio];
     const rg = lfRange(ws);
@@ -1656,8 +1679,10 @@ async function lfAnteprima() {
             scartate.push({ riga: r + 1, motivo: 'codice non valido', testo: codice + (descr ? ' - ' + descr : '') });
             continue;
         }
-        const netto = lfNumeroCella(ws, r, imp.colonne.netto);
         const listino = lfNumeroCella(ws, r, imp.colonne.listino);
+        const netto = nettoDaSconto
+            ? ((listino === null || isNaN(listino)) ? null : Math.round(listino * (100 - imp.sconto)) / 100)
+            : lfNumeroCella(ws, r, imp.colonne.netto);
         if (netto === null || isNaN(netto) || netto <= 0) {
             scartate.push({ riga: r + 1, motivo: 'netto mancante o non valido', testo: codice + (descr ? ' - ' + descr : '') });
             continue;
@@ -1769,6 +1794,7 @@ function lfRenderAnteprima() {
     if (avvisiCol.length) html += '<div class="lf-avviso-colonne">&#9888;&#65039; ' + avvisiCol.join('<br>&#9888;&#65039; ') + '<br>Controlla le colonne prima di confermare.</div>';
     html += '<p class="mac-aiuto">Listino <strong>' + listinoEsc(p.imp.nome) + '</strong>' +
         (p.imp.scadenza ? ', valido fino al <strong>' + lfDataIt(p.imp.scadenza) + '</strong>' : ', <strong>senza scadenza</strong>') + '. ' +
+        (p.imp.nettoDaSconto ? 'Netto = <strong>listino meno lo sconto del ' + listinoEsc(String(p.imp.sconto).replace('.', ',')) + '%</strong>. ' : '') +
         (p.imp.calcolo === 'PUBBLICO'
             ? 'Prezzo cliente = <strong>prezzo al pubblico consigliato</strong> del fornitore (colonna Listino) + IVA 22%' +
               (p.righe.some(x => x.listino_escl === null) ? '; dove manca: netto + ' + listinoEsc(String(p.imp.ricarico)) + '%, IVA, all\'euro' : '') + '. '
@@ -2378,7 +2404,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('lf-foglio').addEventListener('change', () => lfFoglioCambiato(false));
     document.getElementById('lf-riga').addEventListener('change', lfRigaCambiata);
     document.getElementById('lf-destinazione').addEventListener('change', () => lfDestinazioneCambiata(true));
-    ['lf-nome', 'lf-scadenza', 'lf-ricarico'].forEach(id => document.getElementById(id).addEventListener('change', lfAnnullaAnteprima));
+    ['lf-nome', 'lf-scadenza', 'lf-ricarico', 'lf-sconto'].forEach(id => document.getElementById(id).addEventListener('change', lfAnnullaAnteprima));
     document.getElementById('lf-calcolo').addEventListener('change', () => { lfCalcoloCambiato(); lfAnnullaAnteprima(); });
     document.getElementById('lf-colonne').addEventListener('change', lfAnnullaAnteprima);
     document.getElementById('lf-btn-anteprima').addEventListener('click', lfAnteprima);

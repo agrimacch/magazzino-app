@@ -3001,3 +3001,9 @@
 /* v9.6.8: avvisi sui set configurati */
 .mac-set-avviso { border-color: #f0c36d !important; background: #fffbeb; }
 .mac-set-avviso-testo { font-size: 12px; color: #8a5a00; margin-bottom: 6px; }
+/* v9.7.1: accessori ordinati al fornitore nella bolla */
+.bol-acc { display: flex; flex-direction: column; gap: 6px; }
+.bol-acc-riga { display: grid; grid-template-columns: auto minmax(0, 1fr) 80px; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
+.bol-acc-riga small { color: #6b7280; }
+.bol-acc-si { border-color: #9fd3ad; background: #f0faf3; }
+.bol-acc-riga input[type="number"] { margin: 0; }

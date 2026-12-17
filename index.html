@@ -19,35 +19,35 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Manrope:wght@400;500;600;700;800&family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=9.7.0">
-    <link rel="stylesheet" href="listino.css?v=9.7.0">
-    <link rel="stylesheet" href="listini-fornitori.css?v=9.7.0">
-    <link rel="stylesheet" href="fornitori.css?v=9.7.0">
-    <link rel="stylesheet" href="interventi.css?v=9.7.0">
-    <link rel="stylesheet" href="macchine.css?v=9.7.0">
-    <link rel="stylesheet" href="ordini.css?v=9.7.0">
-    <link rel="stylesheet" href="ordini-macchine.css?v=9.7.0">
-    <link rel="stylesheet" href="azienda.css?v=9.7.0">
-    <link rel="stylesheet" href="richieste.css?v=9.7.0">
-    <link rel="stylesheet" href="buoni.css?v=9.7.0">
-    <link rel="stylesheet" href="mezzi.css?v=9.7.0">
-    <link rel="stylesheet" href="cartellini.css?v=9.7.0">
-    <link rel="stylesheet" href="contanti.css?v=9.7.0">
+    <link rel="stylesheet" href="style.css?v=9.7.1">
+    <link rel="stylesheet" href="listino.css?v=9.7.1">
+    <link rel="stylesheet" href="listini-fornitori.css?v=9.7.1">
+    <link rel="stylesheet" href="fornitori.css?v=9.7.1">
+    <link rel="stylesheet" href="interventi.css?v=9.7.1">
+    <link rel="stylesheet" href="macchine.css?v=9.7.1">
+    <link rel="stylesheet" href="ordini.css?v=9.7.1">
+    <link rel="stylesheet" href="ordini-macchine.css?v=9.7.1">
+    <link rel="stylesheet" href="azienda.css?v=9.7.1">
+    <link rel="stylesheet" href="richieste.css?v=9.7.1">
+    <link rel="stylesheet" href="buoni.css?v=9.7.1">
+    <link rel="stylesheet" href="mezzi.css?v=9.7.1">
+    <link rel="stylesheet" href="cartellini.css?v=9.7.1">
+    <link rel="stylesheet" href="contanti.css?v=9.7.1">
     <!-- grafica nuova fase 1: solo aspetto (colori, carattere, pulsanti, tabelle, finestre) -->
-    <link rel="stylesheet" href="tema.css?v=9.7.0">
+    <link rel="stylesheet" href="tema.css?v=9.7.1">
     <!-- grafica nuova fase 2: menu laterale e intestazione -->
-    <link rel="stylesheet" href="menu.css?v=9.7.0">
+    <link rel="stylesheet" href="menu.css?v=9.7.1">
     <!-- grafica nuova fase 3: Dashboard e menu interni (card con icone a linea) -->
-    <link rel="stylesheet" href="dashboard.css?v=9.7.0">
+    <link rel="stylesheet" href="dashboard.css?v=9.7.1">
     <!-- grafica nuova fase 5: Scrivania (vista operativa della Dashboard) -->
-    <link rel="stylesheet" href="scrivania.css?v=9.7.0">
+    <link rel="stylesheet" href="scrivania.css?v=9.7.1">
     <!-- Ordini Ricambi (dic 2026, in costruzione) -->
-    <link rel="stylesheet" href="ordini-ricambi.css?v=9.7.0">
+    <link rel="stylesheet" href="ordini-ricambi.css?v=9.7.1">
     <!-- App magazziniere (v9.6.0): magazziniere-functions.js -->
-    <link rel="stylesheet" href="magazziniere.css?v=9.7.0">
-    <link rel="stylesheet" href="daltonici.css?v=9.7.0">
+    <link rel="stylesheet" href="magazziniere.css?v=9.7.1">
+    <link rel="stylesheet" href="daltonici.css?v=9.7.1">
     <!-- dic 2026: card compatte + intestazione e barra "Torna a" fisse. Deve restare l'ULTIMO css -->
-    <link rel="stylesheet" href="layout-compatto.css?v=9.7.0">
+    <link rel="stylesheet" href="layout-compatto.css?v=9.7.1">
 
     <!-- SheetJS per import Excel -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
@@ -108,7 +108,7 @@
 
 <body class="loading">
     <!-- Version badge -->
-    <div class="version-badge">v9.7.0</div>
+    <div class="version-badge">v9.7.1</div>
 
     <!-- SCHERMATA LOGIN -->
     <div id="login-screen" class="screen">
@@ -694,6 +694,11 @@
                                 <div class="sti-colonna">
                                     <label id="lf-ricarico-label">Ricarico % *</label>
                                     <input type="text" id="lf-ricarico" inputmode="decimal" value="30">
+                                </div>
+                                <!-- v9.7.1: sconto unico sul listino del fornitore (es. ECHO): netto = listino meno lo sconto, se nel file non c'e' la colonna Netto -->
+                                <div class="sti-colonna">
+                                    <label>Sconto sul listino % <small>(se nel file non c&#39;&egrave; il netto)</small></label>
+                                    <input type="text" id="lf-sconto" inputmode="decimal" placeholder="es. 35" autocomplete="off">
                                 </div>
                                 <div class="sti-colonna">
                                     <label>Foglio</label>
@@ -3952,6 +3957,15 @@
                 </details>
             </div>
             <!-- v8.4.0: netto d'acquisto e codice articolo per modello (ordini-macchine-functions.js, omOfPrezzi) -->
+            <!-- v9.7.1: ACCESSORI dai listini fornitori (righe d'ordine: NON vanno nel Listino Agrimacch ne' in magazzino) -->
+            <div id="om-of-acc-box" class="om-of-acc">
+                <label>&#128295; Accessori dal listino fornitore <small>(solo righe d'ordine: non entrano in magazzino)</small></label>
+                <div class="mac-picker">
+                    <input type="text" id="om-of-acc-cerca" placeholder="&#128269; Cerca codice o descrizione (es. ECA, lama 45, catena .325)..." autocomplete="off">
+                    <div id="om-of-acc-risultati" class="mac-picker-lista hidden"></div>
+                </div>
+                <div id="om-of-acc-righe"></div>
+            </div>
             <div id="om-of-prezzi" class="om-of-prezzi"></div>
             <div class="modal-buttons">
                 <button type="button" id="om-of-salva" class="btn-primary">Salva</button>
@@ -4335,7 +4349,7 @@
         <div class="modal-content whats-new-content">
             <div class="whats-new-header">
                 <h3><span class="agd-i" data-emoji="&#127881;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></span> AGRIDESK v - Aggiornamento!</h3>
-                <p class="version-date">12 Dicembre 2026</p>
+                <p class="version-date">17 Dicembre 2026</p>
             </div>
 
             <!-- INIZIO_FEATURES -->
@@ -4994,40 +5008,40 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Versione bloccata (la libreria non e' piu' mantenuta: cosi' non cambia mai da sola) -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <script src="ricambi-functions.js?v=9.7.0"></script>
+    <script src="ricambi-functions.js?v=9.7.1"></script>
     <!-- Ordini Ricambi (dic 2026, in costruzione) -->
-    <script src="ordini-ricambi-functions.js?v=9.7.0"></script>
-    <script src="ordini-ricambi-libro.js?v=9.7.0"></script>
-    <script src="listino-functions.js?v=9.7.0"></script>
-    <script src="fornitori-functions.js?v=9.7.0"></script>
-    <script src="interventi-functions.js?v=9.7.0"></script>
-    <script src="macchine-functions.js?v=9.7.0"></script>
-    <script src="macchine-esposizione.js?v=9.7.0"></script>
-    <script src="macchine-report.js?v=9.7.0"></script>
-    <script src="macchine-carichi.js?v=9.7.0"></script>
-    <script src="macchine-bolle.js?v=9.7.0"></script>
-    <script src="macchine-raffica.js?v=9.7.0"></script>
-    <script src="listini-fornitori-functions.js?v=9.7.0"></script>
-    <script src="anagrafiche-functions.js?v=9.7.0"></script>
-    <script src="macchine-easy.js?v=9.7.0"></script>
-    <script src="easy-collega.js?v=9.7.0"></script>
-    <script src="ordini-functions.js?v=9.7.0"></script>
-    <script src="macchine-esposizione-doc.js?v=9.7.0"></script>
-    <script src="macchine-collab-listino.js?v=9.7.0"></script>
-    <script src="ordini-macchine-functions.js?v=9.7.0"></script>
-    <script src="azienda-functions.js?v=9.7.0"></script>
-    <script src="richieste-robot-functions.js?v=9.7.0"></script>
-    <script src="buoni-functions.js?v=9.7.0"></script>
-    <script src="mezzi-functions.js?v=9.7.0"></script>
-    <script src="cartellini-functions.js?v=9.7.0"></script>
-    <script src="contanti-functions.js?v=9.7.0"></script>
-    <script src="server-functions.js?v=9.7.0"></script>
-    <script src="magazziniere-functions.js?v=9.7.0"></script>
+    <script src="ordini-ricambi-functions.js?v=9.7.1"></script>
+    <script src="ordini-ricambi-libro.js?v=9.7.1"></script>
+    <script src="listino-functions.js?v=9.7.1"></script>
+    <script src="fornitori-functions.js?v=9.7.1"></script>
+    <script src="interventi-functions.js?v=9.7.1"></script>
+    <script src="macchine-functions.js?v=9.7.1"></script>
+    <script src="macchine-esposizione.js?v=9.7.1"></script>
+    <script src="macchine-report.js?v=9.7.1"></script>
+    <script src="macchine-carichi.js?v=9.7.1"></script>
+    <script src="macchine-bolle.js?v=9.7.1"></script>
+    <script src="macchine-raffica.js?v=9.7.1"></script>
+    <script src="listini-fornitori-functions.js?v=9.7.1"></script>
+    <script src="anagrafiche-functions.js?v=9.7.1"></script>
+    <script src="macchine-easy.js?v=9.7.1"></script>
+    <script src="easy-collega.js?v=9.7.1"></script>
+    <script src="ordini-functions.js?v=9.7.1"></script>
+    <script src="macchine-esposizione-doc.js?v=9.7.1"></script>
+    <script src="macchine-collab-listino.js?v=9.7.1"></script>
+    <script src="ordini-macchine-functions.js?v=9.7.1"></script>
+    <script src="azienda-functions.js?v=9.7.1"></script>
+    <script src="richieste-robot-functions.js?v=9.7.1"></script>
+    <script src="buoni-functions.js?v=9.7.1"></script>
+    <script src="mezzi-functions.js?v=9.7.1"></script>
+    <script src="cartellini-functions.js?v=9.7.1"></script>
+    <script src="contanti-functions.js?v=9.7.1"></script>
+    <script src="server-functions.js?v=9.7.1"></script>
+    <script src="magazziniere-functions.js?v=9.7.1"></script>
     <!-- grafica nuova: emoji iniziali di titoli e pulsanti -> icone a linea (anche quelli scritti dal codice) -->
-    <script src="icone.js?v=9.7.0"></script>
-    <script src="menu.js?v=9.7.0"></script>
-    <script src="scrivania.js?v=9.7.0"></script>
-    <script src="layout-compatto.js?v=9.7.0"></script>
-    <script src="app.js?v=9.7.0"></script>
+    <script src="icone.js?v=9.7.1"></script>
+    <script src="menu.js?v=9.7.1"></script>
+    <script src="scrivania.js?v=9.7.1"></script>
+    <script src="layout-compatto.js?v=9.7.1"></script>
+    <script src="app.js?v=9.7.1"></script>
 </body>
 </html>

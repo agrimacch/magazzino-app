@@ -2342,3 +2342,6 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .modal.modal-intera > .modal-content > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
 .modal.modal-intera .modal-header { position: sticky; top: calc(-1 * max(16px, env(safe-area-inset-top))); z-index: 2; background: #fff; }
 .modal.modal-intera .modal-buttons { position: sticky; bottom: calc(-1 * max(16px, env(safe-area-inset-bottom))); background: #fff; padding: 10px 0; z-index: 2; }
+
+/* v9.7.1: "Esiste gia' nel Listino Agrimacch?" si apre anche dalla finestra a pagina intera dell'ordine al fornitore (z-index 10000): sopra */
+#lf-simili-modal { z-index: 10030; }

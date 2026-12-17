@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.7.1 - 2026-12-17 (PRODUZIONE)
+carico listino fornitore echo
+
 ## v9.7.0 - 2026-12-12 (PRODUZIONE)
 ok cambio modello da ordine
 
