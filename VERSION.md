@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.7.8 - 2026-12-19 (PRODUZIONE)
+consegna domicilio
+
 ## v9.7.4 - 2026-12-17 (PRODUZIONE)
 css ord ok
 
