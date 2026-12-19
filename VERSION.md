@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.7.9 - 2026-12-19 (PRODUZIONE)
+variazione di dest
+
 ## v9.7.8 - 2026-12-19 (PRODUZIONE)
 consegna domicilio
 
