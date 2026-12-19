@@ -203,26 +203,86 @@ function normCodice(v: unknown): string {
     return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-// Richieste mandate a EASY: se il cliente e' arrivato nella copia (stesso C.F. o P.IVA) le segno CREATO
-// e collego l'ordine. Si fa dopo ogni giro di copia delle anagrafiche.
+// "Rossi  Mario" -> "ROSSI MARIO" (senza accenti e segni), per confrontare i nomi
+function normNome(v: unknown): string {
+    return String(v || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim();
+}
+// "+39 041 123456" -> "041123456"
+function normTel(v: unknown): string {
+    return String(v || '').replace(/\D/g, '').replace(/^(0039|39(?=\d{9,}$))/, '');
+}
+
+// Cliente senza C.F. / P.IVA (non piu' obbligatori dal 7/12/2026), o non trovato con quelli:
+// lo riconosco da NOME uguale + almeno un TELEFONO uguale. Restituisce gli id trovati (piu' di uno = dubbio).
+async function clientiPerNome(dati: any): Promise<number[]> {
+    const nome = normNome(dati && dati.ragione_sociale);
+    const tel = [normTel(dati && dati.telefono1), normTel(dati && dati.telefono2)].filter(t => t.length >= 6);
+    if (!nome || !tel.length) return [];
+    // su Supabase cerco con le parole del nome (massimo 3, le piu' lunghe), il confronto preciso lo faccio qui
+    const parole = String(dati.ragione_sociale).toUpperCase().split(/[^A-Z0-9]+/).filter(p => p.length >= 2)
+        .sort((a, b) => b.length - a.length).slice(0, 3);
+    if (!parole.length) return [];
+    const filtri = parole.map(p => 'ragsocfiscale=ilike.*' + encodeURIComponent(p) + '*').join('&');
+    const righe = await db('easy_anagrafiche?select=id,ragsocfiscale,tel1,tel2&' + filtri + '&order=id.desc&limit=200') || [];
+    return righe.filter((x: any) => normNome(x.ragsocfiscale) === nome &&
+        [normTel(x.tel1), normTel(x.tel2)].some(t => t && tel.includes(t))).map((x: any) => Number(x.id));
+}
+
+// Richieste mandate a EASY: se il cliente e' arrivato nella copia le segno CREATO e collego l'ordine.
+// Si riconosce dal C.F. o dalla P.IVA; se mancano, da nome + telefono (solo se e' uno solo).
+// Si fa dopo ogni giro di copia delle anagrafiche.
 async function collegaRichieste(): Promise<number> {
-    const inviate = await db('easy_coda?select=id,codfisc,piva,ordine_id&tipo=eq.CLIENTE&stato=eq.INVIATA&order=id.asc&limit=50') || [];
+    const da = encodeURIComponent(new Date(Date.now() - 60 * 86400000).toISOString());
+    // dalle piu' recenti: le vecchie mai riconosciute non devono bloccare le nuove
+    const inviate = await db('easy_coda?select=id,codfisc,piva,ordine_id,dati,errore&tipo=eq.CLIENTE&stato=eq.INVIATA&created_at=gte.' + da + '&order=id.desc&limit=100') || [];
     let collegate = 0;
     for (const r of inviate) {
+        let idana = 0;
         const codici = [normCodice(r.codfisc), normCodice(r.piva)].filter(c => c.length >= 8);
-        if (!codici.length) continue;
-        const lista = codici.map(c => encodeURIComponent('"' + c + '"')).join(',');
-        const trovati = await db('easy_anagrafiche?select=id&or=(codfisc.in.(' + lista + '),piva.in.(' + lista + '))&order=id.desc&limit=1') || [];
-        if (!trovati.length) continue;
-        const idana = trovati[0].id;
-        await db('easy_coda?id=eq.' + r.id, 'PATCH', { stato: 'CREATO', idanagrafiche: idana, creato_at: new Date().toISOString() });
+        if (codici.length) {
+            const lista = codici.map(c => encodeURIComponent('"' + c + '"')).join(',');
+            const trovati = await db('easy_anagrafiche?select=id&or=(codfisc.in.(' + lista + '),piva.in.(' + lista + '))&order=id.desc&limit=1') || [];
+            if (trovati.length) idana = Number(trovati[0].id);
+        }
+        if (!idana) {
+            const ids = await clientiPerNome(r.dati);
+            if (ids.length === 1) idana = ids[0];
+            else if (ids.length > 1) {
+                const msg = 'in EASY ci sono ' + ids.length + ' clienti con questo nome e telefono (n. ' + ids.slice(0, 5).join(', ') + '): scegli quello giusto con Cambia cliente';
+                if (r.errore !== msg) {
+                    await db('easy_coda?id=eq.' + r.id, 'PATCH', { errore: msg });
+                    await telegram('\u26a0\ufe0f EASY: nuovo cliente ' + ((r.dati || {}).ragione_sociale || '') + ' (richiesta ' + r.id +
+                        (r.ordine_id ? ', ordine ' + r.ordine_id : '') + ') non collegato da solo: ' + msg + '.').catch(() => null);
+                }
+                continue;
+            }
+        }
+        if (!idana) continue;
+        await db('easy_coda?id=eq.' + r.id, 'PATCH', { stato: 'CREATO', idanagrafiche: idana, errore: null, creato_at: new Date().toISOString() });
         await db('macchine_ordini?easy_richiesta_id=eq.' + r.id + '&easy_anagrafica_id=is.null', 'PATCH', { easy_anagrafica_id: idana }).catch(() => {});
         if (r.ordine_id) await db('macchine_ordini?id=eq.' + r.ordine_id + '&easy_anagrafica_id=is.null', 'PATCH', { easy_anagrafica_id: idana }).catch(() => {});
         // v8.11.0: anche le richieste interventi robot che aspettavano questo cliente
         await db('richieste_robot?easy_richiesta_id=eq.' + r.id + '&easy_anagrafica_id=is.null', 'PATCH', { easy_anagrafica_id: idana }).catch(() => {});
         collegate++;
     }
-    return collegate;
+    return collegate + await collegaOrdiniRimasti(da);
+}
+
+// Ordini rimasti senza cliente EASY anche se la richiesta e' gia' CREATO (ordine salvato DOPO che il cliente era arrivato,
+// oppure salvato di nuovo da una pagina aperta da prima). Solo se il cliente dell'ordine e' ancora quello della richiesta.
+async function collegaOrdiniRimasti(da: string): Promise<number> {
+    const ordini = await db('macchine_ordini?select=id,cliente,easy_richiesta_id&easy_richiesta_id=not.is.null&easy_anagrafica_id=is.null&created_at=gte.' + da + '&order=id.desc&limit=200') || [];
+    if (!ordini.length) return 0;
+    const ids = [...new Set(ordini.map((o: any) => Number(o.easy_richiesta_id)))];
+    const create = await db('easy_coda?select=id,dati,idanagrafiche&tipo=eq.CLIENTE&stato=eq.CREATO&idanagrafiche=not.is.null&id=in.(' + ids.join(',') + ')') || [];
+    let n = 0;
+    for (const o of ordini) {
+        const r = create.find((x: any) => Number(x.id) === Number(o.easy_richiesta_id));
+        if (!r || normNome(r.dati && r.dati.ragione_sociale) !== normNome(o.cliente)) continue;
+        await db('macchine_ordini?id=eq.' + o.id + '&easy_anagrafica_id=is.null', 'PATCH', { easy_anagrafica_id: r.idanagrafiche });
+        n++;
+    }
+    return n;
 }
 
 // ---------- v9.5.0: marche e attrezzi di EASY ----------

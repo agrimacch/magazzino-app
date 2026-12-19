@@ -2048,7 +2048,7 @@ function ordMostraEasy() {
             '<button type="button" class="mac-link" id="ord-easy-scollega" title="Il cliente resta scritto, ma non collegato a EASY">scollega</button>';
     } else if (r && r.stato !== 'ANNULLATA') {
         html = '<span class="ana-richiesta ana-rich-' + String(r.stato || '').toLowerCase() + '">Richiesta nuovo cliente EASY n. ' + r.id + ': ' +
-            (ORD_EASY_STATI[r.stato] || macEsc(r.stato || '')) + (r.stato === 'ERRORE' && r.errore ? ' <small>(' + macEsc(String(r.errore).slice(0, 120)) + ')</small>' : '') + '</span>' +
+            (ORD_EASY_STATI[r.stato] || macEsc(r.stato || '')) + ((r.stato === 'ERRORE' || r.stato === 'INVIATA') && r.errore ? ' <small>(' + macEsc(String(r.errore).slice(0, 120)) + ')</small>' : '') + '</span>' +
             (r.stato === 'IN_ATTESA' || r.stato === 'ERRORE' ? ' <button type="button" class="mac-link" id="ord-easy-annulla">annulla richiesta</button>' : '');
     } else if (cliente && typeof anaCollega === 'function') {
         html = '<button type="button" class="mac-link ana-crea" id="ord-easy-crea" title="Il cliente non c&#39;&egrave; in EASY: manda la richiesta di crearlo">&#10133; Non &egrave; in EASY? Crea il cliente in EASY</button>';
@@ -2403,8 +2403,33 @@ async function ordEasyCaricaRichiesta(id) {
     if (!id) return ordMostraEasy();
     const { data } = await supabaseClient.from('easy_coda').select('*').eq('id', id).maybeSingle();
     if (ordEasyRichiesta && ordEasyRichiesta.id === id) ordEasyRichiesta = data || null;
+    ordEasyApplicaCreato();
     ordMostraEasy();
     ordCliRenderScheda();
+}
+
+// dic 2026: la richiesta "Nuovo cliente" e' gia' diventata un cliente EASY (stato CREATO): l'ordine si collega subito.
+// Solo se il cliente scritto nell'ordine e' ancora quello della richiesta.
+function ordEasyApplicaCreato() {
+    const r = ordEasyRichiesta;
+    if (ordEasyId || !r || r.stato !== 'CREATO' || !r.idanagrafiche) return false;
+    const norm = v => String(v || '').toUpperCase().replace(/\s+/g, ' ').trim();
+    const nome = document.getElementById('ord-cliente').value;
+    if (norm(nome) !== norm(r.dati && r.dati.ragione_sociale)) return false;
+    ordImpostaEasy(Number(r.idanagrafiche), nome);
+    return true;
+}
+
+// Prima di salvare l'ordine: il cliente nuovo potrebbe essere stato creato mentre si compilava
+async function ordEasyVerificaRichiesta() {
+    if (ordEasyId || !ordEasyRichiesta || !ordEasyRichiesta.id) return;
+    const btn = document.getElementById('ord-salva');
+    btn.disabled = true;   // niente doppio clic mentre si controlla
+    try {
+        const { data } = await supabaseClient.from('easy_coda').select('*').eq('id', ordEasyRichiesta.id).maybeSingle();
+        if (data && ordEasyRichiesta && ordEasyRichiesta.id === data.id) { ordEasyRichiesta = data; ordEasyApplicaCreato(); }
+    } catch (e) { /* rete: si collega dal server al giro dopo */
+    } finally { btn.disabled = false; }
 }
 
 function ordImpostaEasy(id, nome) {
@@ -2515,6 +2540,7 @@ function ordControllaMacchine(errori) {
 
 async function ordSalva() {
     if (ordInModifica) return ordSalvaModifica();
+    await ordEasyVerificaRichiesta();
     const dispPrima = macDisponibiliPrima(ordFormRighe.map(r => r.articolo_id));   // v9.7.2: proposte delle macchine finite
     const testa = ordLeggiTesta();
     const errori = [];
@@ -2812,6 +2838,7 @@ async function ordSalvaModifica() {
     const o = ordInModifica;
     const dispPrima = macDisponibiliPrima(ordFormRighe.map(r => r.articolo_id));   // v9.7.2
     const primaIds = ordPezziOrdine(o).map(p => p.id);   // v8.9.1: per mandare a EASY solo le macchine aggiunte ora
+    await ordEasyVerificaRichiesta();
     const testa = ordLeggiTesta();
     const errori = [];
     if (!testa.cliente) errori.push('Scegli il cliente');
