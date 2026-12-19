@@ -1599,9 +1599,38 @@
                             </div>
                         </div>
 
+                        <!-- v9.8.0: servizio di consegna a domicilio = riga di servizio dell'ordine (colonna servizio, supabase/consegna-domicilio.sql) -->
+                        <div class="ord-domicilio">
+                            <div class="ord-domicilio-testa">
+                                <label class="ord-domicilio-check">
+                                    <input type="checkbox" id="ord-domicilio-si">
+                                    <span>&#128666; <strong>Consegna a domicilio</strong></span>
+                                </label>
+                                <button type="button" id="ord-domicilio-info" class="mac-info-btn" title="Come funziona" aria-label="Come funziona" aria-expanded="false">i</button>
+                            </div>
+                            <div id="ord-domicilio-guida" class="ord-domicilio-guida hidden">
+                                <ul>
+                                    <li>Metti la spunta: il prezzo si compila da solo dal <strong>paese del cliente</strong>. Le tariffe le imposta l'admin in Dati aziendali.</li>
+                                    <li>Il prezzo si pu&ograve; cambiare a mano. Se il paese non &egrave; in nessuna zona, scrivilo tu.</li>
+                                    <li>Con prezzo <strong>0</strong> nell'ordine esce &quot;Servizio di consegna a domicilio OMAGGIO&quot;.</li>
+                                    <li>La consegna &egrave; sempre l'ultima riga dell'ordine e <strong>non viene scontata</strong>: lo sconto vale solo sugli articoli.</li>
+                                </ul>
+                            </div>
+                            <div id="ord-domicilio-box" class="ord-domicilio-box hidden">
+                                <div class="ord-domicilio-riga">
+                                    <span id="ord-domicilio-testo" class="ord-domicilio-testo"></span>
+                                    <div class="ord-domicilio-prezzo">
+                                        <label for="ord-domicilio-importo">Prezzo &#8364; <small>(IVA inclusa, 0 = omaggio)</small></label>
+                                        <input type="text" id="ord-domicilio-importo" inputmode="decimal" autocomplete="off">
+                                    </div>
+                                </div>
+                                <p id="ord-domicilio-nota" class="mac-aiuto"></p>
+                            </div>
+                        </div>
+
                         <!-- Sconto sull'ordine: il cliente vede i prezzi pieni delle righe e lo sconto solo sul totale -->
                         <div class="ord-sconto-riga">
-                            <label for="ord-sconto">Sconto sul totale <small>(in euro, es. 50, oppure in percentuale, es. 10%)</small></label>
+                            <label for="ord-sconto">Sconto sugli articoli <small>(in euro, es. 50, oppure in percentuale, es. 10%)</small></label>
                             <input type="text" id="ord-sconto" inputmode="decimal" autocomplete="off" placeholder="nessuno">
                         </div>
 
@@ -2710,6 +2739,11 @@
                         <div class="az-titolo">&#128656; Diritto di uscita (rapportini)</div>
                         <p class="mac-aiuto">Nel rapportino del Magazzino esterno mezzi l'uscita si compila da sola in base al paese del cliente (resta modificabile a mano). Se il comune non &egrave; in nessuna zona l'uscita si scrive a mano.</p>
                         <div id="az-uscita"></div>
+
+                        <!-- v9.8.0: tariffe della consegna a domicilio degli ordini clienti (supabase/consegna-domicilio.sql) -->
+                        <div class="az-titolo">&#128666; Consegna a domicilio (ordini clienti)</div>
+                        <p class="mac-aiuto">Con la spunta &quot;Consegna a domicilio&quot; nell'ordine il prezzo si compila da solo in base al paese del cliente (resta modificabile). Importo vuoto = tariffa non ancora decisa: nell'ordine si scrive a mano. Importo 0 = consegna in OMAGGIO.</p>
+                        <div id="az-consegna"></div>
 
                         <!-- v8.5.0: report incassi macchine per e-mail (google/report-incassi.gs + Edge Function report-incassi) -->
                         <div class="az-titolo">&#128231; Report per e-mail</div>

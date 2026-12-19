@@ -73,8 +73,10 @@
 .az-zona-testa input { margin: 0; }
 .az-zona-testa .mac-btn-piccolo { width: auto; margin: 0; }
 .az-zona textarea { text-transform: uppercase; margin-bottom: 0; }
-#az-uscita > .mac-btn-piccolo { width: auto; margin-bottom: 14px; }
-#az-uscita .az-avviso { margin-top: 4px; }
+#az-uscita > .mac-btn-piccolo,
+#az-consegna > .mac-btn-piccolo { width: auto; margin-bottom: 14px; }
+#az-uscita .az-avviso,
+#az-consegna .az-avviso { margin-top: 4px; }
 @media (max-width: 600px) {
     .az-zona-testa { grid-template-columns: minmax(0, 1fr) 90px; }
     .az-zona-testa .mac-btn-piccolo { grid-column: 1 / -1; justify-self: start; }

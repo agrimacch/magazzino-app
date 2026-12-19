@@ -35,6 +35,8 @@ let aziendaUscitaBozza = null;  // zone mentre l'admin le modifica nel pannello 
 let aziendaDati = Object.assign({}, AZIENDA_PREDEFINITA);
 let aziendaCaricata = false;
 let aziendaUscitaColonna = false;  // colonna uscita_zone presente su Supabase?
+let aziendaConsegnaBozza = null;   // v9.8.0: zone della consegna a domicilio mentre l'admin le modifica
+let aziendaConsegnaColonna = false; // colonna consegna_zone presente su Supabase? (supabase/consegna-domicilio.sql)
 let aziendaLogoNuovo = null;    // logo scelto nel pannello e non ancora salvato ('' = togli)
 let aziendaReportColonna = false; // v8.5.0: colonna report_email presente su Supabase?
 let aziendaTariffaColonna = false; // dic 2026: colonna tariffa_manodopera presente su Supabase?
@@ -56,6 +58,8 @@ async function aziendaCarica() {
             AZIENDA_CAMPI.concat(['logo']).forEach(c => { if (data[c] !== null && data[c] !== undefined) d[c] = data[c]; });
             if (Array.isArray(data.uscita_zone)) d.uscita_zone = data.uscita_zone;
             aziendaUscitaColonna = Object.prototype.hasOwnProperty.call(data, 'uscita_zone');
+            if (Array.isArray(data.consegna_zone)) d.consegna_zone = data.consegna_zone;
+            aziendaConsegnaColonna = Object.prototype.hasOwnProperty.call(data, 'consegna_zone');
             aziendaReportColonna = Object.prototype.hasOwnProperty.call(data, 'report_email');
             aziendaTariffaColonna = Object.prototype.hasOwnProperty.call(data, 'tariffa_manodopera');
             d.tariffa_manodopera = Number(data.tariffa_manodopera) > 0 ? Number(data.tariffa_manodopera) : AZIENDA_TARIFFA_PREDEFINITA;
@@ -142,10 +146,15 @@ function aziendaNormComune(t) {
 // ("VIA TREVISO 5, MIRANO"): vince il comune trovato piu' a destra; a pari fine il nome piu' lungo
 // ("QUINTO DI TREVISO" batte "TREVISO", "MIRANO" non diventa "MIRA"). Restituisce { importo, comune } oppure null.
 function aziendaUscitaPer(testo) {
+    return aziendaCercaZona(testo, aziendaZoneUscita());
+}
+
+// Stessa ricerca per qualsiasi elenco di zone [{ importo, comuni }] (uscita dei rapportini, consegna a domicilio)
+function aziendaCercaZona(testo, zone) {
     const t = ' ' + aziendaNormComune(testo) + ' ';
     if (!t.trim()) return null;
     let migliore = null;
-    aziendaZoneUscita().forEach((z, zi) => z.comuni.forEach(c => {
+    zone.forEach((z, zi) => z.comuni.forEach(c => {
         const n = aziendaNormComune(c);
         if (!n) return;
         const pos = t.lastIndexOf(' ' + n + ' ');
@@ -157,6 +166,72 @@ function aziendaUscitaPer(testo) {
     }));
     // dic 2026: zona = 1, 2... (in EASY l'uscita va come DIR_1, DIR_2...)
     return migliore ? { importo: migliore.importo, comune: migliore.comune, zona: migliore.zona } : null;
+}
+
+// ---------- v9.8.0: CONSEGNA A DOMICILIO (ordini clienti) ----------
+// Zone proprie (colonna impostazioni_azienda.consegna_zone). Finche' non sono salvate si parte dagli stessi comuni
+// del diritto di uscita, SENZA importo (null = tariffa non ancora scritta; 0 = consegna omaggio).
+function aziendaZoneConsegna() {
+    const salvate = Array.isArray(aziendaDati.consegna_zone) && aziendaDati.consegna_zone.length ? aziendaDati.consegna_zone : null;
+    if (!salvate) return aziendaZoneUscita().map(z => ({ importo: null, comuni: z.comuni.slice() }));
+    return salvate.map(x => ({
+        importo: x.importo === null || x.importo === undefined || x.importo === '' ? null : Number(x.importo),
+        comuni: (x.comuni || []).map(c => String(c).trim()).filter(Boolean)
+    }));
+}
+
+// { importo (null = tariffa non scritta), comune, zona } oppure null se il comune non e' in nessuna zona
+function aziendaConsegnaPer(testo) {
+    return aziendaCercaZona(testo, aziendaZoneConsegna());
+}
+
+// "45,50" -> 45.5; vuoto -> null; testo non valido o negativo -> NaN
+function aziendaConsegnaNumero(v) {
+    const t = String(v === null || v === undefined ? '' : v).replace(/[\s\u20ac]/g, '');
+    if (!t) return null;
+    const n = Number(t.replace(',', '.'));
+    return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN;
+}
+
+function aziendaConsegnaApri() {
+    aziendaConsegnaBozza = aziendaZoneConsegna().map(z => ({ importo: z.importo === null ? '' : String(z.importo).replace('.', ','), comuni: z.comuni.slice() }));
+    aziendaConsegnaRender();
+}
+
+function aziendaConsegnaRender() {
+    const box = document.getElementById('az-consegna');
+    if (!box) return;
+    if (!aziendaConsegnaColonna) {
+        box.innerHTML = '<div class="az-avviso">&#9888;&#65039; Per impostare le tariffe esegui una volta su Supabase lo script <strong>supabase/consegna-domicilio.sql</strong>, poi riapri questo pannello.</div>';
+        return;
+    }
+    box.innerHTML = aziendaConsegnaBozza.map((z, i) =>
+        '<div class="az-zona">' +
+            '<div class="az-zona-testa">' +
+                '<label for="az-cons-imp-' + i + '">Zona ' + (i + 1) + ' &middot; consegna &euro; <small>(IVA compresa)</small></label>' +
+                '<input type="text" id="az-cons-imp-' + i + '" inputmode="decimal" autocomplete="off" placeholder="importo" value="' + aziendaEsc(z.importo) + '" oninput="aziendaConsegnaCampo(' + i + ', \'importo\', this.value)">' +
+                '<button type="button" class="btn-back mac-btn-piccolo" onclick="aziendaConsegnaTogli(' + i + ')">&#10006; Togli zona</button>' +
+            '</div>' +
+            '<label for="az-cons-com-' + i + '">Comuni <small>(separati da virgola)</small></label>' +
+            '<textarea id="az-cons-com-' + i + '" rows="3" oninput="aziendaConsegnaCampo(' + i + ', \'comuni\', this.value)">' + aziendaEsc(z.comuni.join(', ')) + '</textarea>' +
+        '</div>').join('') +
+        '<button type="button" class="btn-back mac-btn-piccolo" onclick="aziendaConsegnaAggiungi()">&#10133; Aggiungi zona</button>';
+}
+
+function aziendaConsegnaCampo(i, campo, valore) {
+    if (!aziendaConsegnaBozza || !aziendaConsegnaBozza[i]) return;
+    if (campo === 'importo') aziendaConsegnaBozza[i].importo = String(valore);
+    else aziendaConsegnaBozza[i].comuni = String(valore).split(',').map(x => x.trim()).filter(Boolean);
+}
+
+function aziendaConsegnaAggiungi() {
+    aziendaConsegnaBozza.push({ importo: '', comuni: [] });
+    aziendaConsegnaRender();
+}
+
+function aziendaConsegnaTogli(i) {
+    aziendaConsegnaBozza.splice(i, 1);
+    aziendaConsegnaRender();
 }
 
 // Pannello: zone modificabili
@@ -427,6 +502,7 @@ async function openDatiAzienda() {
     document.getElementById('az-logo-file').value = '';
     aziendaUscitaBozza = aziendaZoneUscita().map(z => ({ importo: z.importo, comuni: z.comuni.slice() }));
     aziendaUscitaRender();
+    aziendaConsegnaApri();
     aziendaTariffaRender();
     aziendaReportRender();
     aziendaMostraLogo();
@@ -507,6 +583,16 @@ async function aziendaSalva() {
         }
         dati.uscita_zone = zone;
     }
+    if (aziendaConsegnaColonna && aziendaConsegnaBozza) {
+        const zc = aziendaConsegnaBozza
+            .map(z => ({ importo: aziendaConsegnaNumero(z.importo), comuni: z.comuni.map(c => c.toUpperCase()) }))
+            .filter(z => z.comuni.length);
+        if (zc.some(z => z.importo !== null && isNaN(z.importo))) {
+            await showCustomAlert('Un importo della consegna non &egrave; scritto bene: usa solo numeri (es. 45 oppure 45,50). Vuoto = tariffa non ancora decisa.', 'Consegna a domicilio', '&#9888;&#65039;');
+            return;
+        }
+        dati.consegna_zone = zc;
+    }
     if (aziendaTariffaColonna && document.getElementById('az-tariffa-manodopera')) {
         const t = aziendaTariffaLeggi();
         if (!(t > 0)) {
@@ -536,6 +622,7 @@ async function aziendaSalva() {
         await aziendaCarica();
         aziendaUscitaBozza = aziendaZoneUscita().map(z => ({ importo: z.importo, comuni: z.comuni.slice() }));
         aziendaUscitaRender();
+        aziendaConsegnaApri();
         aziendaTariffaRender();
         aziendaReportRender();
         aziendaMostraLogo();
@@ -578,5 +665,6 @@ document.addEventListener('DOMContentLoaded', () => {
 window.openDatiAzienda = openDatiAzienda;
 window.aziendaCarica = aziendaCarica;
 window.aziendaUscitaPer = aziendaUscitaPer;
+window.aziendaConsegnaPer = aziendaConsegnaPer;
 window.aziendaReportChiedi = aziendaReportChiedi;
 window.aziendaTariffaNota = aziendaTariffaNota;

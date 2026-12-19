@@ -513,7 +513,8 @@ function ordBadgeStato(stato) {
 }
 
 function ordRigheOrdine(o) {
-    return ordRighe.filter(r => r.ordine_id === o.id).sort((a, b) => a.posizione - b.posizione);
+    // v9.8.0: la consegna a domicilio sempre per ultima
+    return ordRighe.filter(r => r.ordine_id === o.id).sort((a, b) => (a.servizio ? 1 : 0) - (b.servizio ? 1 : 0) || a.posizione - b.posizione);
 }
 
 // dic 2026: ordine CON SCONTRINO con almeno una macchina consegnata e non ancora saldato
@@ -1140,13 +1141,15 @@ function ordRenderFormRighe() {
     const box = document.getElementById('ord-righe');
     if (!box) return;
     ordAggiornaNoInst();
-    if (ordFormRighe.length === 0) {
+    ordConsegnaRender();   // v9.8.0
+    if (!ordFormRighe.some(r => !r.servizio)) {
         box.innerHTML = '<p class="mac-aiuto">Nessun articolo. Cerca qui sotto nel listino oppure aggiungi una riga libera.</p>';
         ordAggiornaTotale();
         return;
     }
     const richieste = ordRichiesteDisponibili();
     box.innerHTML = ordFormRighe.map((r, i) => {
+        if (r.servizio) return '';   // consegna a domicilio: ha il suo riquadro
         const a = r.articolo_id ? macArticolo(r.articolo_id) : null;
         const nuove = ordQtaNuove(r);
         // Riga gia' salvata (ordine in modifica): cosa c'e' gia' nell'ordine
@@ -1237,12 +1240,17 @@ function ordSubtotale() {
     return Math.round(ordFormRighe.reduce((s, r) => s + (Number(r.prezzo_totale) || 0), 0) * 100) / 100;
 }
 
+// v9.8.0: solo gli articoli, senza la consegna a domicilio (lo sconto vale su questi)
+function ordSubtotaleArticoli() {
+    return Math.round(ordFormRighe.filter(r => !r.servizio).reduce((s, r) => s + (Number(r.prezzo_totale) || 0), 0) * 100) / 100;
+}
+
 // Legge il campo sconto: { euro, percento, errore }
 function ordLeggiSconto() {
     const el = document.getElementById('ord-sconto');
     const testo = el ? String(el.value || '').trim() : '';
     if (!testo) return { euro: 0, percento: null, errore: null };
-    const sub = ordSubtotale();
+    const sub = ordSubtotaleArticoli();
     if (testo.indexOf('%') !== -1) {
         const p = listinoParseNumero(testo.replace(/%/g, ''));
         if (typeof p !== 'number' || isNaN(p) || p < 0 || p > 100) return { euro: 0, percento: null, errore: 'Sconto: la percentuale deve essere tra 0 e 100' };
@@ -1254,9 +1262,132 @@ function ordLeggiSconto() {
     return { euro: Math.round(n * 100) / 100, percento: null, errore: null };
 }
 
+// ========================================
+// CONSEGNA A DOMICILIO (v9.8.0)
+// ----------------------------------------
+// E' una riga dell'ordine (libera, non tocca il magazzino) con servizio = 'CONSEGNA' (supabase/consegna-domicilio.sql).
+// Nel modulo non sta tra le righe degli articoli ma nel suo riquadro con la spunta; al salvataggio va SEMPRE per ultima
+// (cosi' la posizione delle macchine mandata a EASY non cambia). Prezzo dal paese del cliente (Dati aziendali),
+// modificabile; 0 = OMAGGIO. Lo sconto dell'ordine vale solo sugli articoli, non sulla consegna.
+// ========================================
+const ORD_SERV_CONSEGNA = 'CONSEGNA';
+
+function ordConsegnaRiga() {
+    return ordFormRighe.find(r => r.servizio === ORD_SERV_CONSEGNA) || null;
+}
+
+function ordConsegnaDescrizione(prezzo) {
+    return 'SERVIZIO DI CONSEGNA A DOMICILIO' + (prezzo === 0 ? ' OMAGGIO' : '');
+}
+
+// Campo servizio da salvare con la riga (mandato solo per la consegna: gli altri ordini funzionano anche senza la colonna)
+function ordCampoServizio(r) {
+    return r.servizio ? { servizio: r.servizio } : {};
+}
+
+// Importo della consegna di un ordine salvato (0 se non c'e' o se e' omaggio)
+function ordConsegnaEuro(o) {
+    return Math.round(ordRigheOrdine(o).filter(r => r.servizio === ORD_SERV_CONSEGNA).reduce((t, r) => t + (Number(r.prezzo_totale) || 0), 0) * 100) / 100;
+}
+
+// Tariffa per il paese del cliente: { importo, comune } | null. Si guarda la citta' dell'indirizzo ("VIA TREVISO 5, 30035 MIRANO"
+// = MIRANO); se l'indirizzo e' scritto senza CAP si cerca in tutto il testo.
+function ordConsegnaTariffa() {
+    const ind = String((document.getElementById('ord-indirizzo') || {}).value || '').trim();
+    if (!ind || typeof aziendaConsegnaPer !== 'function') return null;
+    return aziendaConsegnaPer(ordSpezzaIndirizzo(ind).citta || ind);
+}
+
+function ordConsegnaImposta(r, prezzo) {
+    r.prezzo_totale = prezzo;
+    r.descrizione = ordConsegnaDescrizione(prezzo);
+}
+
+function ordConsegnaSpunta(si) {
+    const c = ordConsegnaRiga();
+    if (si && !c) {
+        const r = { articolo_id: null, servizio: ORD_SERV_CONSEGNA, descrizione: '', codice: '', quantita: 1, prezzo_totale: null,
+            disponibilita: 'LIBERA', prezzoManuale: true, unitario: null, consegnaManuale: false, consegnaErrore: false };
+        const t = ordConsegnaTariffa();
+        ordConsegnaImposta(r, t && t.importo !== null ? t.importo : null);
+        ordFormRighe.push(r);
+    } else if (!si && c) {
+        ordFormRighe = ordFormRighe.filter(r => r !== c);
+    }
+    ordRenderFormRighe();
+}
+
+// Cliente o indirizzo cambiato: il prezzo segue il paese, salvo che sia stato scritto a mano
+function ordConsegnaAggiorna() {
+    const c = ordConsegnaRiga();
+    if (c && !c.consegnaManuale) {
+        const t = ordConsegnaTariffa();
+        ordConsegnaImposta(c, t && t.importo !== null ? t.importo : null);
+    }
+    ordConsegnaRender();
+    if (c) ordAggiornaTotale();
+}
+
+function ordConsegnaPrezzoScritto(testo) {
+    const c = ordConsegnaRiga();
+    if (!c) return;
+    const t = String(testo || '').trim();
+    const n = t ? listinoParseNumero(t) : null;
+    c.consegnaErrore = !!t && (typeof n !== 'number' || isNaN(n) || n < 0);
+    c.consegnaManuale = true;
+    ordConsegnaImposta(c, !t || c.consegnaErrore ? null : Math.round(n * 100) / 100);
+    ordConsegnaRender();
+    ordAggiornaTotale();
+}
+
+// "usa la tariffa" del paese del cliente
+function ordConsegnaUsaTariffa() {
+    const c = ordConsegnaRiga();
+    if (!c) return;
+    c.consegnaManuale = false;
+    c.consegnaErrore = false;
+    ordConsegnaAggiorna();
+}
+
+function ordConsegnaRender() {
+    const casella = document.getElementById('ord-domicilio-si');
+    if (!casella) return;
+    const c = ordConsegnaRiga();
+    casella.checked = !!c;
+    document.getElementById('ord-domicilio-box').classList.toggle('hidden', !c);
+    if (!c) return;
+    document.getElementById('ord-domicilio-testo').textContent = ordConsegnaDescrizione(c.prezzo_totale);
+    const campo = document.getElementById('ord-domicilio-importo');
+    if (document.activeElement !== campo) campo.value = c.prezzo_totale === null || c.prezzo_totale === undefined ? (c.consegnaErrore ? campo.value : '') : listinoNumeroPerForm(c.prezzo_totale);
+    const t = ordConsegnaTariffa();
+    const indirizzo = String((document.getElementById('ord-indirizzo') || {}).value || '').trim();
+    let nota;
+    if (c.consegnaErrore) nota = '&#9888;&#65039; Prezzo non valido: scrivi un importo in euro (0 = omaggio).';
+    else if (!indirizzo) nota = 'Scegli il cliente: il prezzo si compila dal suo paese. Oppure scrivilo tu.';
+    else if (!t) nota = '&#9888;&#65039; Il paese del cliente non &egrave; in nessuna zona di consegna: scrivi tu il prezzo.';
+    else if (t.importo === null) nota = '&#9888;&#65039; Per ' + macEsc(t.comune) + ' la tariffa non &egrave; ancora impostata in Dati aziendali: scrivi tu il prezzo.';
+    else if (c.prezzo_totale === t.importo) nota = 'Tariffa di <strong>' + macEsc(t.comune) + '</strong> (zona ' + t.zona + ').';
+    else nota = 'Prezzo scritto a mano. La tariffa di <strong>' + macEsc(t.comune) + '</strong> &egrave; ' + macEuro(t.importo) + ' <button type="button" class="mac-link" id="ord-domicilio-usa">usa questa</button>';
+    document.getElementById('ord-domicilio-nota').innerHTML = nota;
+}
+
+// Prima di salvare: controllo del prezzo e riga messa in fondo
+function ordConsegnaControlla(errori) {
+    const c = ordConsegnaRiga();
+    if (!c) return;
+    if (c.consegnaErrore || c.prezzo_totale === null || c.prezzo_totale === undefined) {
+        errori.push('<strong>Consegna a domicilio</strong>: scrivi il prezzo (0 = omaggio)');
+    }
+    if (ordFormRighe[ordFormRighe.length - 1] !== c) {
+        ordFormRighe = ordFormRighe.filter(r => r !== c).concat([c]);
+        ordRenderFormRighe();   // gli indici delle righe sono cambiati
+    }
+}
+
 // Colonna nuova mancante su Supabase: quale script eseguire
 function ordSuggerisciScript(error) {
     const msg = String(error && error.message || '');
+    if (/servizio/i.test(msg)) return '<br><br>Esegui su Supabase lo script <strong>supabase/consegna-domicilio.sql</strong> (consegna a domicilio).';
     if (/consumabile/i.test(msg)) return '<br><br>Esegui su Supabase lo script <strong>supabase/ordini-consumabili.sql</strong> (righe dei consumabili).';
     if (/quantita_check/i.test(msg)) return '<br><br>Esegui su Supabase lo script <strong>supabase/ordini-riga-testo.sql</strong> (righe libere con quantit&agrave; 0).';
     if (/fatture/i.test(msg)) return '<br><br>Esegui su Supabase lo script <strong>supabase/ordini-fatture.sql</strong> (numero e data delle fatture).';
@@ -1389,8 +1520,9 @@ function ordAggiornaTotale() {
         det.classList.toggle('hidden', !mostra);
         det.innerHTML = !mostra ? '' : (sc.errore ? '<span class="ord-sconto-errore">&#9888;&#65039; ' + sc.errore + '</span>' :
             ac.errore ? '<span class="ord-sconto-errore">&#9888;&#65039; ' + ac.errore + '</span>' :
-            '<div><span>Totale articoli</span><span>' + macEuro(sub) + '</span></div>' +
-            '<div><span>Sconto' + (sc.percento !== null ? ' ' + String(sc.percento).replace('.', ',') + '%' : '') + '</span><span>&minus; ' + macEuro(sc.euro) + '</span></div>');
+            '<div><span>Totale articoli</span><span>' + macEuro(ordSubtotaleArticoli()) + '</span></div>' +
+            '<div><span>Sconto' + (sc.percento !== null ? ' ' + String(sc.percento).replace('.', ',') + '%' : '') + '</span><span>&minus; ' + macEuro(sc.euro) + '</span></div>' +
+            (sub > ordSubtotaleArticoli() ? '<div><span>Consegna a domicilio</span><span>' + macEuro(sub - ordSubtotaleArticoli()) + '</span></div>' : ''));
     }
     // Acconto e saldo sotto il totale
     let saldo = document.getElementById('ord-saldo-dettaglio');
@@ -1814,6 +1946,7 @@ function ordCliImpostaModo(modo) {
     if (modo === 'cerca') document.getElementById('ord-cliente-cerca').value = '';
     ordCliRenderScheda();
     ordMostraEasy();
+    ordConsegnaAggiorna();   // v9.8.0: la consegna segue il paese del cliente
 }
 
 function ordCliRenderScheda() {
@@ -2389,7 +2522,8 @@ async function ordSalva() {
     ordControllaClienteMetodo(testa, errori, !ordInModifica);
     await ordConsControlla(errori);   // v8.14.0
     ordControllaDocumento(testa, errori);
-    if (ordFormRighe.length === 0) errori.push('Aggiungi almeno un articolo');
+    ordConsegnaControlla(errori);   // v9.8.0
+    if (!ordFormRighe.some(r => !r.servizio)) errori.push('Aggiungi almeno un articolo');
     if (ordLeggiSconto().errore) errori.push(ordLeggiSconto().errore);
     if (ordErroreAcconto()) errori.push(ordErroreAcconto());
     ordFormRighe.forEach((r, i) => {
@@ -2446,7 +2580,7 @@ async function ordSalva() {
             prezzo_totale: r.prezzo_totale,
             // "In arrivo" sul documento e' come "da ordinare" (la macchina non e' ancora in casa)
             disponibilita: r.articolo_id ? (r.disponibilita === 'IN_ARRIVO' ? 'DA_ORDINARE' : r.disponibilita) : 'LIBERA',
-            ...ordCampoMontaggio(r), ...ordConsCampi(r), ...ordCampoGestione(r)
+            ...ordCampoMontaggio(r), ...ordConsCampi(r), ...ordCampoGestione(r), ...ordCampoServizio(r)
         }));
         const { data: righeSalvate, error: errRighe } = await supabaseClient.from('macchine_ordini_righe').insert(righeDb).select('*');
         if (errRighe) throw errRighe;
@@ -2579,6 +2713,7 @@ function ordApriModifica(id) {
         disponibilitaDb: r.disponibilita, prezzoManuale: true, prezzoOrig: r.prezzo_totale,
         montaggio: r.montaggio || null,
         gestione: r.gestione || null, consegnataAt: r.consegnata_at || null, consegnataAtOrig: r.consegnata_at || null,   // v9.6.4
+        servizio: r.servizio || null, consegnaManuale: !!r.servizio,   // v9.8.0: il prezzo salvato non cambia da solo
         // v8.14.0: riga dall'Inventario Consumabili
         consumabile_id: r.consumabile_id || null, provenienza: r.consumabile_provenienza || (r.consumabile_id ? 'SCORTA' : null),
         scaricati: Number(r.consumabile_scaricati) || 0,
@@ -2685,7 +2820,8 @@ async function ordSalvaModifica() {
     ordControllaDocumento(testa, errori);
     if (ordLeggiSconto().errore) errori.push(ordLeggiSconto().errore);
     if (ordErroreAcconto()) errori.push(ordErroreAcconto());
-    if (ordFormRighe.length === 0) errori.push('Lascia almeno un articolo (per togliere tutto usa &quot;Annulla ordine&quot;)');
+    ordConsegnaControlla(errori);   // v9.8.0
+    if (!ordFormRighe.some(r => !r.servizio)) errori.push('Lascia almeno un articolo (per togliere tutto usa &quot;Annulla ordine&quot;)');
     ordFormRighe.forEach((r, i) => {
         r.descrizione = listinoPulisciTesto(r.descrizione);
         r.codice = listinoPulisciTesto(r.codice);
@@ -2753,7 +2889,7 @@ async function ordSalvaModifica() {
                 // riga salvata: "da ordinare" sul documento se c'e' qualcosa da ordinare o in arrivo
                 disponibilita: r.rigaId && nuove === 0 ? (r.disponibilitaDb || dispDb)
                     : (r.rigaId && r.disponibilitaDb === 'DA_ORDINARE' ? 'DA_ORDINARE' : dispDb),
-                ...ordCampoMontaggio(r), ...ordConsCampi(r), ...ordCampoGestione(r)
+                ...ordCampoMontaggio(r), ...ordConsCampi(r), ...ordCampoGestione(r), ...ordCampoServizio(r)
             };
             let rigaDb = null;
             if (r.rigaId) {
@@ -2848,14 +2984,15 @@ function ordApriDettaglio(id, senzaAggiornareEasy) {
                     (r.codice ? ' <small>' + macEsc(r.codice) + '</small>' : '') +
                     (ordComponentiSetTesto(r, pezzi) ? '<br><small class="ord-det-comp">Comprende: ' + macEsc(ordComponentiSetTesto(r, pezzi)) + '</small>' : '') +
                     '</span><strong>' + macEuro(r.prezzo_totale) + '</strong></div>' +
-                (r.disponibilita === 'LIBERA' ? '<div class="ord-det-libera">Riga libera (non tocca il magazzino)</div>'
+                (r.servizio ? '' : r.disponibilita === 'LIBERA' ? '<div class="ord-det-libera">Riga libera (non tocca il magazzino)</div>'
                     : '<div class="ord-det-pezzi">' + (quadri || '<em>nessuna macchina collegata</em>') + '</div>') +
                 (ordPuoCambiareModello(o, r) ? '<div class="ord-det-cambia"><button type="button" class="btn-back mac-btn-piccolo" data-ord-azione="cambia-modello" data-riga="' + r.id + '">&#128260; Cambia modello (es. nuova versione)</button></div>' : '') +
             '</div>';
         }).join('') + '</div>' +
         ordEasyBoxHtml(o) +
-        (Number(o.sconto) > 0 ? '<div class="ord-det-sconto"><span>Totale articoli</span><span>' + macEuro(Number(o.totale) + Number(o.sconto)) + '</span></div>' +
-            '<div class="ord-det-sconto"><span>Sconto</span><span>&minus; ' + macEuro(o.sconto) + '</span></div>' : '') +
+        (Number(o.sconto) > 0 ? '<div class="ord-det-sconto"><span>Totale articoli</span><span>' + macEuro(Number(o.totale) + Number(o.sconto) - ordConsegnaEuro(o)) + '</span></div>' +
+            '<div class="ord-det-sconto"><span>Sconto</span><span>&minus; ' + macEuro(o.sconto) + '</span></div>' +
+            (ordConsegnaEuro(o) > 0 ? '<div class="ord-det-sconto"><span>Consegna a domicilio</span><span>' + macEuro(ordConsegnaEuro(o)) + '</span></div>' : '') : '') +
         '<div class="ord-det-totale"><span>TOTALE' + (o.pagato ? '<span class="ord-badge-pagato">&#128182; PAGATO' + (o.saldo_data ? ' IL ' + ordDataIt(o.saldo_data) : '') + (o.saldo_operatore ? ' &middot; ' + macEsc(ordChi(o.saldo_operatore)) : '') + '</span>' : '') + '</span><strong>' + macEuro(o.totale) + '</strong></div>' +
         (o.consegnato_at && !o.annullato_at ? '<div class="ord-det-consegnato">&#9989; Consegnato al cliente il <strong>' + ordDataIt(ordDataLocaleISO(o.consegnato_at)) + '</strong></div>' : '') +
         ordAccontiOrdine(o).map(a => '<div class="ord-det-saldo"><span>' + ordEtichettaAcconto(a) + (a.metodo ? ' (' + macEsc(a.metodo) + ')' : '') +
@@ -3672,8 +3809,10 @@ async function ordElimina(o) {
 function ordTotaliPdfHtml(o, caselle) {
     const righe = [];
     if (Number(o.sconto) > 0) {
-        righe.push({ cls: 'ordd-sconto', e: 'Totale articoli', v: repEuroPdf(Number(o.totale) + Number(o.sconto)) });
+        righe.push({ cls: 'ordd-sconto', e: 'Totale articoli', v: repEuroPdf(Number(o.totale) + Number(o.sconto) - ordConsegnaEuro(o)) });
         righe.push({ cls: 'ordd-sconto', e: 'Sconto', v: '&minus; ' + repEuroPdf(o.sconto) });
+        // v9.8.0: lo sconto e' solo sugli articoli, la consegna si aggiunge dopo
+        if (ordConsegnaEuro(o) > 0) righe.push({ cls: 'ordd-sconto', e: 'Consegna a domicilio', v: repEuroPdf(ordConsegnaEuro(o)) });
     }
     righe.push({ cls: '', e: 'TOTALE', v: (o.totale !== null && o.totale !== undefined ? repEuroPdf(o.totale) : ''), tot: true });
     if (!o.pagato && Number(o.acconto) > 0) {
@@ -3742,7 +3881,7 @@ function ordHtmlStampa(o, righeTotali) {
     };
     const magazzini = righe.map(magRiga);
     const daOrdinare = magazzini.some(m => m === 'Da ordinare' || m === 'Ordinata');
-    const disponibile = righe.some((r, i) => !r.articolo_id || magazzini[i] === 'Disponibile');
+    const disponibile = righe.some((r, i) => (!r.articolo_id && !r.servizio) || magazzini[i] === 'Disponibile');
     const casella = (spuntata) => '<span class="ordd-casella">' + (spuntata ? '&#10005;' : '') + '</span>';
     const campo = (etichetta, valore, colspan) => '<td class="ordd-etich">' + etichetta + '</td><td class="ordd-val"' + (colspan ? ' colspan="' + colspan + '"' : '') + '>' + macEsc(valore || '') + '</td>';
 
@@ -4452,6 +4591,16 @@ document.addEventListener('DOMContentLoaded', () => {
         ordCliScegliEasy(c);
     });
     document.getElementById('ord-sconto').addEventListener('input', ordAggiornaTotale);
+    // v9.8.0: consegna a domicilio
+    document.getElementById('ord-domicilio-si').addEventListener('change', (e) => ordConsegnaSpunta(e.target.checked));
+    document.getElementById('ord-domicilio-importo').addEventListener('input', (e) => ordConsegnaPrezzoScritto(e.target.value));
+    document.getElementById('ord-domicilio-nota').addEventListener('click', (e) => { if (e.target.closest('#ord-domicilio-usa')) ordConsegnaUsaTariffa(); });
+    document.getElementById('ord-indirizzo').addEventListener('input', ordConsegnaAggiorna);
+    document.getElementById('ord-domicilio-info').addEventListener('click', (e) => {
+        const chiusa = document.getElementById('ord-domicilio-guida').classList.toggle('hidden');
+        e.currentTarget.classList.toggle('attivo', !chiusa);
+        e.currentTarget.setAttribute('aria-expanded', String(!chiusa));
+    });
     document.getElementById('ord-pagato').addEventListener('change', ordAggiornaTotale);
     document.getElementById('ord-saldo-data').addEventListener('change', ordAggiornaTotale);
     document.getElementById('ord-consegnato').addEventListener('change', (e) => {

@@ -2101,8 +2101,13 @@ async function macSostAggiornaRiga(p, nuovoArt, adesso, utente) {
         prezzo_totale: prezzoUno === null ? riga.prezzo_totale : Math.round((Number(riga.prezzo_totale) - prezzoUno) * 100) / 100
     }).eq('id', riga.id);
     if (e3) throw e3;
-    const { data: altre } = await supabaseClient.from('macchine_ordini_righe').select('posizione').eq('ordine_id', riga.ordine_id);
-    const posizione = Math.max(0, ...(altre || []).map(r => r.posizione || 0)) + 1;
+    const { data: altre } = await supabaseClient.from('macchine_ordini_righe').select('*').eq('ordine_id', riga.ordine_id);
+    // v9.8.0: la consegna a domicilio resta l'ultima riga (la posizione delle macchine va a EASY)
+    const posizione = Math.max(0, ...(altre || []).filter(r => !r.servizio).map(r => r.posizione || 0)) + 1;
+    for (const s of (altre || []).filter(r => r.servizio)) {
+        const { error: eS } = await supabaseClient.from('macchine_ordini_righe').update({ posizione: posizione + 1 }).eq('id', s.id);
+        if (eS) throw eS;
+    }
     const nuova = {
         ordine_id: riga.ordine_id, posizione: posizione, articolo_id: nuovoArt.id, descrizione: descr, codice: nuovoArt.modello || null,
         quantita: 1, prezzo_totale: prezzoUno, disponibilita: riga.disponibilita

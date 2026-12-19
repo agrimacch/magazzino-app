@@ -89,11 +89,11 @@ function repRicaviPerPezzo() {
         if (!p.ordine_riga_id) return;
         (perRiga[p.ordine_riga_id] = perRiga[p.ordine_riga_id] || []).push(p);
     });
-    // Sconto sul totale dell'ordine: ridistribuito su tutte le righe in proporzione al prezzo
+    // Sconto dell'ordine: ridistribuito sugli articoli in proporzione al prezzo (v9.8.0: non sulla consegna a domicilio)
     const fattore = {};
     if (typeof ordOrdini !== 'undefined') {
         const somme = {};
-        ordRighe.forEach(r => { somme[r.ordine_id] = (somme[r.ordine_id] || 0) + (Number(r.prezzo_totale) || 0); });
+        ordRighe.filter(r => !r.servizio).forEach(r => { somme[r.ordine_id] = (somme[r.ordine_id] || 0) + (Number(r.prezzo_totale) || 0); });
         ordOrdini.forEach(o => {
             const s = somme[o.id] || 0;
             if (Number(o.sconto) > 0 && s > 0) fattore[o.id] = Math.max(0, s - Number(o.sconto)) / s;

@@ -1532,3 +1532,21 @@ body.ord-pad-aperto { overflow: hidden; }
 .ord-tag-riserv { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: #fff3d6; color: #7a5a1e; border: 1px dashed #e2c98f; }
 /* v9.6.8: cambia modello di una riga */
 .ord-det-cambia { margin-top: 6px; }
+
+/* ============================================ */
+/* v9.8.0: CONSEGNA A DOMICILIO (modulo ordine) */
+/* ============================================ */
+.ord-domicilio { margin-top: 14px; padding: 10px 12px; border: 1px solid #c7d7bd; border-radius: 10px; background: #f7faf4; }
+.ord-domicilio-testa { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ord-modulo .ord-domicilio-check { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 400; cursor: pointer; }
+.ord-modulo .ord-domicilio-check input { width: auto; margin: 0; }
+.ord-domicilio-guida { margin-top: 8px; font-size: 13px; line-height: 1.5; }
+.ord-domicilio-guida ul { margin: 0; padding-left: 18px; }
+.ord-domicilio-box { margin-top: 10px; padding-top: 10px; border-top: 1px solid #dfe8d8; }
+.ord-domicilio-riga { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
+.ord-domicilio-testo { flex: 1 1 260px; font-weight: 700; padding-bottom: 10px; }
+.ord-domicilio-prezzo { flex: 0 1 240px; }
+.ord-domicilio-prezzo label { margin-top: 0; }
+.ord-domicilio-prezzo input { width: 100%; margin: 0; }
+.ord-domicilio .mac-aiuto { margin: 8px 0 0; }
+.ord-domicilio-guida.hidden, .ord-domicilio-box.hidden { display: none; }
