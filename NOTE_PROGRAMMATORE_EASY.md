@@ -1,6 +1,6 @@
 # Note per il programmatore di EASY
 
-Aggiornato: 7 dicembre 2026
+Aggiornato: 19 dicembre 2026
 
 ## Cose da chiedere al programmatore
 
@@ -37,6 +37,15 @@ Vogliamo rendere **obbligatorio il codice fiscale o la partita IVA**. Se in EASY
 dobbiamo poterlo **aggiungere**, quindi serve poter **modificare l'anagrafica** di un cliente gia' esistente
 (es. anche telefono cambiato).
 
+### 5. Consegna a domicilio dell'ordine cliente (NUOVO 19/12/2026)
+Negli ordini clienti di AGRIDESK c'e' il **servizio di consegna a domicilio**, con il prezzo secondo la zona del
+cliente. Oggi a EASY mandiamo solo le macchine vendute (richiesta di carico su POST .../erp/coda), quindi la consegna
+in EASY non arriva. Vorremmo mandarla, come facciamo gia' con il diritto di uscita nella scheda di riparazione
+(righe DIR_1, DIR_2).
+- **Con quale codice** la vuole EASY? Per esempio CONS_1, CONS_2 secondo la zona.
+- **Si puo' ricevere insieme alle macchine dell'ordine** (stesso id_ordine), anche se non ha una matricola?
+- **Consegna in omaggio**: come la vuole EASY quando il prezzo e' 0?
+
 ---
 
 ## Cose da aggiungere noi (in AGRIDESK) quando il programmatore ha fatto il suo lavoro
@@ -61,3 +70,6 @@ dobbiamo poterlo **aggiungere**, quindi serve poter **modificare l'anagrafica** 
 - Scheda cliente nell'ordine: "Modifica dati" manda le modifiche anche a EASY (oggi valgono solo per l'ordine).
 - Codice fiscale o partita IVA obbligatori anche per i clienti gia' in EASY: se mancano, l'app li chiede e li
   aggiunge in EASY.
+
+### Dopo il punto 5 (consegna a domicilio)
+- Mandare a EASY anche la consegna a domicilio dell'ordine, con il codice e nel modo decisi dal programmatore.
