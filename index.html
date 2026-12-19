@@ -1612,6 +1612,7 @@
                                 <ul>
                                     <li>Metti la spunta: il prezzo si compila da solo dal <strong>paese del cliente</strong>. Le tariffe le imposta l'admin in Dati aziendali.</li>
                                     <li>Il prezzo si pu&ograve; cambiare a mano. Se il paese non &egrave; in nessuna zona, scrivilo tu.</li>
+                                    <li>Si consegna altrove? Spunta <strong>Variazione di destinazione</strong> e scrivi via e paese: il prezzo segue quel paese e l'indirizzo esce nell'ordine.</li>
                                     <li>Con prezzo <strong>0</strong> nell'ordine esce &quot;Servizio di consegna a domicilio OMAGGIO&quot;.</li>
                                     <li>La consegna &egrave; sempre l'ultima riga dell'ordine e <strong>non viene scontata</strong>: lo sconto vale solo sugli articoli.</li>
                                 </ul>
@@ -1625,6 +1626,22 @@
                                     </div>
                                 </div>
                                 <p id="ord-domicilio-nota" class="mac-aiuto"></p>
+                                <!-- variazione di destinazione (colonne destinazione_via / destinazione_paese, supabase/consegna-destinazione.sql) -->
+                                <label class="ord-domicilio-check ord-domicilio-dest-check">
+                                    <input type="checkbox" id="ord-domicilio-dest-si">
+                                    <span><strong>Variazione di destinazione</strong> <small>(si consegna a un indirizzo diverso da quello del cliente)</small></span>
+                                </label>
+                                <div id="ord-domicilio-dest" class="form-row ord-due hidden">
+                                    <div class="form-col">
+                                        <label for="ord-domicilio-via">Via e civico <span class="ord-obbl">*</span></label>
+                                        <input type="text" id="ord-domicilio-via" autocomplete="off">
+                                    </div>
+                                    <div class="form-col">
+                                        <label for="ord-domicilio-paese">Paese <span class="ord-obbl">*</span></label>
+                                        <input type="text" id="ord-domicilio-paese" list="ord-domicilio-paesi" autocomplete="off">
+                                        <datalist id="ord-domicilio-paesi"></datalist>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 

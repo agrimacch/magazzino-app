@@ -666,5 +666,6 @@ window.openDatiAzienda = openDatiAzienda;
 window.aziendaCarica = aziendaCarica;
 window.aziendaUscitaPer = aziendaUscitaPer;
 window.aziendaConsegnaPer = aziendaConsegnaPer;
+window.aziendaZoneConsegna = aziendaZoneConsegna;
 window.aziendaReportChiedi = aziendaReportChiedi;
 window.aziendaTariffaNota = aziendaTariffaNota;

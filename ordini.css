@@ -1550,3 +1550,7 @@ body.ord-pad-aperto { overflow: hidden; }
 .ord-domicilio-prezzo input { width: 100%; margin: 0; }
 .ord-domicilio .mac-aiuto { margin: 8px 0 0; }
 .ord-domicilio-guida.hidden, .ord-domicilio-box.hidden { display: none; }
+.ord-modulo .ord-domicilio-dest-check { margin-top: 12px; }
+.ord-domicilio #ord-domicilio-dest { margin-top: 10px; }
+.ord-domicilio #ord-domicilio-dest input { margin-bottom: 0; }
+.ord-det-dest { font-size: 12px; color: #374151; margin-top: 3px; }
