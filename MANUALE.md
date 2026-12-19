@@ -1,11 +1,11 @@
 # &#128230; AGRIDESK (ex AGRIMAG) - Manuale d'uso e di manutenzione
 
-**Versione app:** 8.8.0 + **grafica nuova** (dicembre 2026, vedi capitolo 4)
-**Ultimo aggiornamento manuale:** 3 dicembre 2026
+**Versione app:** 9.7.4 (dicembre 2026; grafica nuova: vedi capitolo 4)
+**Ultimo aggiornamento manuale:** 19 dicembre 2026
 **Indirizzo:** magazzino.agrimacch.it
 **Tecnologie:** HTML + CSS + JavaScript (senza framework), Supabase (database e login), Vercel (pubblicazione), GitHub (codice)
 
-> **Nota sui numeri di versione.** Il numero vero dell'app &egrave; quello della nuvoletta in basso a destra e di `VERSION.md` (oggi 8.8.0). In alcuni capitoli di questo manuale le funzioni nuove hanno un numero "di lavoro" (v8.8.0 ... v8.14.2) scritto mentre si sviluppavano: indica l'ordine in cui sono arrivate, non la versione pubblicata. D'ora in poi le novit&agrave; sono indicate con la **data**.
+> **Nota sui numeri di versione.** Il numero vero dell'app &egrave; quello della nuvoletta in basso a destra e di `VERSION.md` (oggi 9.7.4). In alcuni capitoli di questo manuale le funzioni nuove hanno un numero "di lavoro" (v8.8.0 ... v8.14.2) scritto mentre si sviluppavano: indica l'ordine in cui sono arrivate, non la versione pubblicata. D'ora in poi le novit&agrave; sono indicate con la **data**.
 
 ---
 
@@ -1209,6 +1209,32 @@ Libro degli ordini ai fornitori per **Consumabili e Ricambi** e **Scorte**, sepa
 - **Matricola (v9.5.1):** al carico verso EASY si usa la matricola **attuale** della macchina (anche se scritta dopo la vendita). Se la macchina non ha matricola, la funzione `server-ponte` ne inventa una: **AGD + numero della macchina** (es. AGD123) e la salva anche sulla macchina in AGRIDESK (modificata da "EASY (matricola inventata)"), perch&eacute; EASY senza matricola non fa il carico.
 - **Import Excel del Listino, marchio cambiato (v9.5.2):** se nel file cambi solo il modo di scrivere il **marchio** (es. "MM" &rarr; "M.M." come in EASY) l'articolo viene **rinominato** e non cancellato + creato nuovo, quando per lo stesso attrezzo + modello + note c'&egrave; un solo articolo sparito e una sola riga nuova (come gi&agrave; per le note cambiate). Le macchine in inventario restano sull'articolo.
 - **n_riga_ordine (v9.5.3):** al carico va anche `n_riga_ordine` = posizione della riga dell'ordine da cui &egrave; partita la macchina (1, 2, 3... come nel PDF; righe con quantit&agrave; 2 o pi&ugrave; = stesso numero per tutte le macchine).
+
+## Ordini clienti: consegna parziale e consegnati non saldati (v9.0.7 - v9.0.9, dic 2026)
+
+- **Consegna parziale:** con pi&ugrave; macchine in casa, **Consegnato al cliente** chiede quali consegnare adesso (spunte, con modello e matricola) e la data. Quelle non spuntate restano in casa per il cliente e si consegnano dopo con lo stesso pulsante. Nell'elenco compare **CONSEGNATO IN PARTE 1/3**; l'ordine risulta consegnato solo quando sono uscite tutte.
+- **Componenti del set:** nel dettaglio e nel PDF, sotto una riga SET, si vedono i componenti dati al cliente con le loro matricole.
+- **Consegnati non saldati:** ordini con **Scontrino**, con almeno una macchina consegnata e non ancora pagati per intero. Le fatture e gli ordini annullati non contano. Nell'elenco hanno l'etichetta **DA SALDARE** con l'importo; filtro stato **Consegnati non saldati (scontrino)**.
+- **Report per e-mail, il sabato alle 13:** un PDF con gli ordini non saldati e un secondo PDF con i **rapportini** non saldati (solo con scontrino e scheda chiusa consegnata). Arrivano solo per e-mail, non vengono salvati.
+- **Chi riceve cosa:** in **Dati aziendali**, per ogni e-mail si accendono i report: Incassi settimana (luned&igrave; alle 6), Vendite del mese (il primo del mese alle 6), Non saldati (sabato alle 13). Poi **Salva dati aziendali**.
+- **Script e file:** `supabase/report-non-saldati.sql`; funzione `report-incassi` (`supabase/report-incassi.ts`) e script Google `google/report-incassi.gs`.
+
+## Rapportini: cliente EASY, pagamento e scheda di riparazione (v9.1.8 - v9.2.10, dic 2026)
+
+- **Cliente:** sempre da EASY (ricerca, dalla richiesta di intervento, oppure **Nuovo cliente**, che lo crea in EASY; lo pu&ograve; fare anche il tecnico).
+- **Macchina:** attrezzo, marca, modello e matricola, scelti tra le **macchine del cliente in EASY** o scritti a mano. Dalla richiesta di intervento passano al rapportino.
+- **Pagamento:** Scontrino (con il numero) o Fattura, metodo dall'elenco di EASY, acconto con la data, **PAGATO** con la data. Lo segna anche il tecnico. I contanti dei rapportini **non** entrano in Incasso macchine.
+- **Scheda EASY:** stato (elenco degli stati delle riparazioni di EASY, copiato ogni ora; un rapportino nuovo parte da IN LAVORAZIONE), operatore (iniziali), data di consegna, ritiro (CLIENTE / NOI / ASSISTENZA), consegna (CLIENTE / NOI), numero scheda con l'eventuale testo dopo il + (es. 1234+GARANZIA) e **note interne**, che non vanno sul PDF del cliente.
+- **Invio a EASY:** salvando con lo stato **SCHEDA CHIUSA_CONSEGNATO** e un cliente EASY la scheda parte da sola, **una volta sola**. Se il rapportino si corregge dopo, va rimandata a mano con **Manda di nuovo a EASY**. Il pulsante **Manda a EASY** dice anche cosa manca; accanto si vede se la richiesta &egrave; arrivata, in attesa o rifiutata (con il motivo).
+- **Cosa arriva in EASY:** l'uscita come prima riga (DIR_1 / DIR_2 = zona 1 / 2), poi i ricambi; la manodopera solo come importo e tempo, senza una riga sua. Prezzi in euro **IVA esclusa**. La tariffa della manodopera si cambia solo in **Dati aziendali**.
+- **Script e file:** `supabase/assistenza-easy-completo.sql` (unico, li contiene tutti); richiesta tipo `RIPARAZIONE` in `easy_coda`; funzione `server-ponte` e ponte `server/ponte.mjs` (v1.8.2 o successiva).
+
+## Buoni: reparto Macchine o Ricambi (v9.2.7, dic 2026)
+
+- Nel nuovo buono si sceglie il **Reparto** (obbligatorio): **Macchine** o **Ricambi**.
+- I buoni **Macchine** contano nei report per e-mail (incassi della settimana e vendite del mese) come gli ordini clienti. Se sono pagati in **contanti** entrano in **Incasso macchine**: all'inizio i soldi sono di chi ha fatto il buono, poi si passano col QR e si versano come gli altri (dalla v9.6.1 anche gli assegni).
+- I buoni omaggio non sono un incasso. Annullando un buono si toglie anche il suo incasso.
+- **Script:** `supabase/buoni-macchine.sql`.
 
 ## App magazziniere (v9.6.0, dic 2026, copia di lavoro magazziniere)
 - **Cosa e':** una sezione pensata solo per il lavoro del magazziniere, da PC, iPad e telefono (stesso indirizzo dell'app). File `magazziniere-functions.js` e `magazziniere.css`; database `supabase/magazziniere-setup.sql` (da eseguire una volta, solo aggiunte).
