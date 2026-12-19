@@ -1,11 +1,11 @@
 # &#128230; AGRIDESK (ex AGRIMAG) - Manuale d'uso e di manutenzione
 
-**Versione app:** 9.7.4 (dicembre 2026; grafica nuova: vedi capitolo 4)
+**Versione app:** 9.8.0 (dicembre 2026; grafica nuova: vedi capitolo 4)
 **Ultimo aggiornamento manuale:** 19 dicembre 2026
 **Indirizzo:** magazzino.agrimacch.it
 **Tecnologie:** HTML + CSS + JavaScript (senza framework), Supabase (database e login), Vercel (pubblicazione), GitHub (codice)
 
-> **Nota sui numeri di versione.** Il numero vero dell'app &egrave; quello della nuvoletta in basso a destra e di `VERSION.md` (oggi 9.7.4). In alcuni capitoli di questo manuale le funzioni nuove hanno un numero "di lavoro" (v8.8.0 ... v8.14.2) scritto mentre si sviluppavano: indica l'ordine in cui sono arrivate, non la versione pubblicata. D'ora in poi le novit&agrave; sono indicate con la **data**.
+> **Nota sui numeri di versione.** Il numero vero dell'app &egrave; quello della nuvoletta in basso a destra e di `VERSION.md` (oggi 9.8.0). In alcuni capitoli di questo manuale le funzioni nuove hanno un numero "di lavoro" (v8.8.0 ... v8.14.2) scritto mentre si sviluppavano: indica l'ordine in cui sono arrivate, non la versione pubblicata. D'ora in poi le novit&agrave; sono indicate con la **data**.
 
 ---
 
@@ -1378,7 +1378,7 @@ prova con `node ponte.mjs stampa C:\...\file.pdf`, poi riavvio del servizio. Va 
 - **Proposte d'ordine delle macchine finite** (`supabase/macchine-proposte.sql`, tabella macchine_proposte): come per i consumabili. Quando un modello del Listino Agrimacch passa da 1 o piu' disponibili a 0 perche' venduto (ordine cliente nuovo o modificato, assegnazione a un cliente nel quaderno) nasce una proposta, se il modello non e' gia' ordinato / da ordinare per il magazzino e non ha gia' una proposta aperta. I modelli gia' a zero prima non contano. Si vede nella Scrivania (Da fare) e in Ordini Fornitore, in cima alla pagina del marchio: quantita' + "Da ordinare" (diventa una riga da ordinare per il magazzino) oppure "Scarta". I set non hanno proposte (contano i componenti).
 - **Accessori da ordinare** (Ordini Fornitore > Da ordinare > **Aggiungi riga**; tabella macchine_of_acc_dao in `supabase/of-accessori.sql`): nella ricerca della finestra, sotto i modelli, "Dai listini fornitori": scelto un accessorio (es. codice ECHO) diventa una riga **da ordinare** con quantita', netto e nota (es. per quale cliente). Nel blocco Da ordinare si spunta come le macchine e con "Segna come ordinate" passa nell'ordine al fornitore (riga accessorio); "togli" lo cancella. Anche nella finestra Nuovo ordine / modifica la ricerca dei modelli trova gli accessori dei listini fornitori.
 
-## Ordini clienti: consegna a domicilio (dic 2026, copia di lavoro consegna-domicilio)
+## Ordini clienti: consegna a domicilio (v9.8.0, dic 2026)
 - **Nel modulo ordine**, sotto gli articoli, la spunta **Consegna a domicilio**. Il prezzo (IVA inclusa) si compila da solo dal **paese del cliente** e si pu&ograve; cambiare a mano; **usa questa** rimette la tariffa. Se il paese non &egrave; in nessuna zona, o la tariffa non &egrave; ancora impostata, il prezzo si scrive a mano (vuoto = l'ordine non si salva).
 - **Nell'ordine e nel PDF** esce per ultima la riga "SERVIZIO DI CONSEGNA A DOMICILIO" con il prezzo. Con prezzo **0**: "SERVIZIO DI CONSEGNA A DOMICILIO **OMAGGIO**".
 - **Sconto:** vale solo sugli articoli, mai sulla consegna (il campo ora si chiama "Sconto sugli articoli"). Con lo sconto, nei totali si vedono Totale articoli, Sconto, Consegna a domicilio, TOTALE.
@@ -1393,3 +1393,6 @@ prova con `node ponte.mjs stampa C:\...\file.pdf`, poi riavvio del servizio. Va 
 - **Adesso:** si riconosce da C.F. / P.IVA oppure da **nome + telefono uguali**. Se in EASY ci sono pi&ugrave; clienti con lo stesso nome e telefono l'app non sceglie: avviso nell'ordine e su Telegram (gruppo AGRIDESK sistema), e si usa Cambia cliente. Gli ordini rimasti indietro (ultimi 60 giorni) si collegano da soli.
 - **Se non si collega:** controllare che in EASY nome e telefono siano uguali a quelli scritti nell'ordine.
 - **File:** `supabase/server-ponte.ts` (da ripubblicare), `ordini-functions.js`. Nessuno script SQL, il ponte sul server non cambia.
+
+## Ordini clienti: dettaglio a schermo intero (v9.8.0, dic 2026)
+Toccando un ordine gi&agrave; fatto, la finestra con il dettaglio e i pulsanti si apre a **schermo intero** (PC, iPad e telefono), come quelle degli Ordini Fornitore. In `index.html` la finestra `ord-dettaglio-modal` ha la classe `modal-intera`.
