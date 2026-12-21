@@ -1510,8 +1510,11 @@ function ordLeggiAcconto(totale) {
         if (!testo || typeof n !== 'number' || isNaN(n) || n <= 0) { errore = errore || 'Acconto ' + (i + 1) + ': scrivi l&#39;importo in euro (es. 200)'; return; }
         if (!a.data) { errore = errore || 'Acconto ' + (i + 1) + ': manca la data'; return; }
         if (a.data > ordOggiISO()) { errore = errore || 'Acconto ' + (i + 1) + ': la data &egrave; nel futuro'; return; }
+        // 21/12/2026: l'ora di registrazione la prende solo un acconto nuovo (una diversa per ognuno);
+        // un acconto gia' salvato senza ora resta senza (prima diventava "adesso" e finiva negli incassi di oggi)
         lista.push({ data: a.data, importo: Math.round(n * 100) / 100, metodo: a.metodo || null,
-            operatore: a.operatore || (typeof macUtente === 'function' ? macUtente() : null), at: a.at || new Date().toISOString() });
+            operatore: a.gia ? (a.operatore || null) : (a.operatore || (typeof macUtente === 'function' ? macUtente() : null)),
+            at: a.gia ? (a.at || null) : (a.at || new Date(Date.now() + i).toISOString()) });
     });
     lista.sort((x, y) => String(x.data).localeCompare(String(y.data)));
     const euro = Math.round(lista.reduce((t, a) => t + a.importo, 0) * 100) / 100;
@@ -2827,7 +2830,8 @@ function ordApriModifica(id) {
     if (document.getElementById('ord-privacy')) document.getElementById('ord-privacy').checked = !!o.privacy_consenso;   // v9.6.0
     document.getElementById('ord-sconto').value = Number(o.sconto) > 0 ? String(o.sconto).replace('.', ',') : '';
     // acconti: un vecchio acconto senza data prende la data dell'ordine
-    ordAcconti = ordAccontiOrdine(o).map(a => ({ data: a.data || o.data || ordOggiISO(), importo: a.importo, metodo: a.metodo || '', operatore: a.operatore || null, at: a.at || null }));
+    // gia: acconto gia' salvato (21/12/2026): modificando l'ordine tiene la sua ora e il suo operatore (anche se mancano)
+    ordAcconti = ordAccontiOrdine(o).map(a => ({ data: a.data || o.data || ordOggiISO(), importo: a.importo, metodo: a.metodo || '', operatore: a.operatore || null, at: a.at || null, gia: true }));
     ordRenderAcconti();
     document.getElementById('ord-pagato').checked = !!o.pagato;
     document.getElementById('ord-saldo-data').value = o.saldo_data || '';
