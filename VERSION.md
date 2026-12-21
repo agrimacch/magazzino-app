@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.8.1 - 2026-12-21 (PRODUZIONE)
+ok incasso
+
 ## v9.8.0 - 2026-12-21 (PRODUZIONE)
 err incasso
 
