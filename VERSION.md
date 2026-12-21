@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.8.0 - 2026-12-21 (PRODUZIONE)
+err incasso
+
 ## v9.7.9 - 2026-12-19 (PRODUZIONE)
 variazione di dest
 
