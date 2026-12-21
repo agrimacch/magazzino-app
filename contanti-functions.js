@@ -128,7 +128,15 @@ async function openContanti() {
             contPuoVersa = contAdmin();
         }
     } catch (err) {
-        if (box) box.innerHTML = '<p class="cont-vuoto">&#10060; Incassi non caricati. Hai eseguito su Supabase <strong>supabase/ordini-incasso.sql</strong> e <strong>supabase/contanti-setup.sql</strong>?</p>';
+        // dic 2026: si mostra il motivo vero (prima c'era solo il suggerimento degli script) e si puo' riprovare
+        const m = String((err && (err.message || err.details || err.hint)) || err || 'errore sconosciuto');
+        const script = /contanti_|function .* does not exist|schema cache|PGRST20/i.test(m + ' ' + ((err && err.code) || ''));
+        const permesso = /autorizzat|permission|denied|42501/i.test(m + ' ' + ((err && err.code) || ''));
+        if (box) box.innerHTML = '<p class="cont-vuoto">&#10060; Incassi non caricati.<br><small>Motivo: ' + contEsc(m) + (err && err.code ? ' (' + contEsc(err.code) + ')' : '') + '</small>' +
+            (permesso ? '<br><br>Il tuo utente non ha il permesso: in Gestione Utenti deve essere <strong>Admin</strong> o <strong>Operatore</strong>.' : '') +
+            (script ? '<br><br>Esegui su Supabase gli script <strong>supabase/ordini-incasso.sql</strong> e <strong>supabase/contanti-setup.sql</strong>.' : '') +
+            (!permesso && !script ? '<br><br>Controlla la connessione e riprova. Se continua, manda una foto di questa schermata.' : '') +
+            '<br><br><button type="button" class="btn-back mac-btn-piccolo" onclick="contCaricato=false;openContanti()">&#128260; Riprova</button></p>';
         console.error('Contanti - caricamento:', err);
         return;
     }
