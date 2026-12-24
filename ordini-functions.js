@@ -421,6 +421,8 @@ async function ordCaricaDati() {
 
 async function openOrdiniClienti() {
     if (!macPuoGestire()) return;
+    // dic 2026: i programmi per il PDF si scaricano subito (il primo PDF non deve aspettarli)
+    setTimeout(() => { if (typeof pdfCaricaLibrerie === 'function') pdfCaricaLibrerie().catch(() => {}); }, 1500);
     // Pulsanti di prova (Drive) solo per l'admin
     const provaDrive = document.getElementById('ord-prova-drive');
     if (provaDrive) provaDrive.classList.toggle('hidden', currentUserRole !== 'admin');
@@ -2714,7 +2716,7 @@ async function ordSalva() {
     await ordEasyMacchineVendute(ordine.id, []);   // v8.9.1: macchine gia' in casa vendute con l'ordine -> EASY
     ordSwitchTab('elenco');
     ordApriDettaglio(ordine.id);
-    ordSalvaSuDrive(ordine.id);   // PDF su Drive in automatico (non blocca)
+    ordSalvaSuDriveDopo(ordine.id);   // PDF nell'archivio in automatico (dietro, qualche secondo dopo)
     // Robot / antizanzare con installazione: richiesta di montaggio in Assistenza (non blocca)
     if (typeof rrSincronizzaOrdine === 'function') rrSincronizzaOrdine(ordine.id);
 }
@@ -3005,7 +3007,7 @@ async function ordSalvaModifica() {
     await ordEasyMacchineVendute(id, primaIds);   // v8.9.1: macchine in casa aggiunte con la modifica -> EASY
     ordSwitchTab('elenco');
     ordApriDettaglio(id);
-    ordSalvaSuDrive(id);   // PDF aggiornato (dati / firma / righe)
+    ordSalvaSuDriveDopo(id);   // PDF aggiornato (dati / firma / righe), dietro
     // Dati cliente, righe o "senza installazione" cambiati: aggiorna / togli la richiesta di montaggio
     if (typeof rrSincronizzaOrdine === 'function') rrSincronizzaOrdine(id);
 }
@@ -4225,6 +4227,7 @@ async function pdfCreaDaHtml(html, opz) {
     const velo = document.createElement('div');
     velo.className = 'pdf-velo';
     velo.innerHTML = '<div>&#8987; Creazione del PDF...</div>';
+    if (opz.silenzioso) velo.style.display = 'none';   // dic 2026: copia d'archivio fatta dietro, senza coprire lo schermo
     const foglio = document.createElement('div');
     foglio.className = 'pdf-foglio';
     foglio.innerHTML = html;
@@ -4315,26 +4318,55 @@ async function ordCreaPdfBase64(o) {
     return ordCreaPdf(o, 'base64');
 }
 
-// formato: 'base64' (per Drive) oppure 'blob' (per aprirlo / stamparlo)
-async function ordCreaPdf(o, formato) {
+// dic 2026: l'ultimo PDF fatto per ogni ordine (html del foglio + blob). Se l'ordine non e' cambiato,
+// la copia d'archivio usa quello invece di rifarlo (prima dopo il salvataggio si aspettava due volte).
+const ordPdfFatto = {};   // id ordine -> { html, blob, at }
+let ordPdfInCorso = 0;    // PDF in creazione (l'archivio aspetta che finiscano)
+
+function ordPdfFoglio(o) {
     const margini = { alto: 10, sx: 10, basso: 10, dx: 10 };
-    let pdf;
     if (ordAltezzaModulo(o) > ORD_ALTEZZA_A4_PX) {
         // v8.3.0: tante righe = piu' pagine a grandezza normale (prima si rimpiccioliva tutto in una pagina).
         // Si taglia sotto una riga (mai a meta'), niente righe vuote, numero di pagina in basso.
-        pdf = await pdfCreaDaHtml(ordHtmlStampa(o, 0), {
+        return { html: ordHtmlStampa(o, 0), opz: {
             margini: margini,
-            archivio: formato === 'base64',
             tagli: 'tr, .ordd-condizioni',
             numeriPagina: true,
             // v8.9.x: l'ultima pagina parte almeno dall'ultima riga dell'ordine (mai solo totali e firma)
             ultimoBlocco: '.ordd-righe > tbody:first-of-type > tr:not(.ordd-manuale-riga):not(.ordd-vuota)'
-        });
-    } else {
-        pdf = await pdfCreaDaHtml(ordHtmlStampa(o, ordRigheCheRiempiono(o)), { margini: margini, unaPagina: true, archivio: formato === 'base64' });
+        } };
     }
-    if (formato === 'blob') return pdf.output('blob');
-    return String(pdf.output('datauristring')).split(',')[1];
+    return { html: ordHtmlStampa(o, ordRigheCheRiempiono(o)), opz: { margini: margini, unaPagina: true } };
+}
+
+function ordBlobBase64(blob) {
+    return new Promise((ok, ko) => {
+        const fr = new FileReader();
+        fr.onload = () => ok(String(fr.result).split(',')[1]);
+        fr.onerror = () => ko(fr.error);
+        fr.readAsDataURL(blob);
+    });
+}
+
+// formato: 'base64' (per Drive / server, fatto dietro senza coprire lo schermo) oppure 'blob' (per aprirlo / stamparlo)
+async function ordCreaPdf(o, formato) {
+    const f = ordPdfFoglio(o);
+    if (formato !== 'blob') {
+        const c = ordPdfFatto[o.id];
+        if (c && c.html === f.html && Date.now() - c.at < 10 * 60 * 1000) return ordBlobBase64(c.blob);   // stesso foglio: niente da rifare
+    }
+    ordPdfInCorso++;
+    try {
+        const pdf = await pdfCreaDaHtml(f.html, Object.assign({}, f.opz, formato === 'blob' ? {} : { archivio: true, silenzioso: true }));
+        if (formato === 'blob') {
+            const blob = pdf.output('blob');
+            ordPdfFatto[o.id] = { html: f.html, blob: blob, at: Date.now() };
+            return blob;
+        }
+        return String(pdf.output('datauristring')).split(',')[1];
+    } finally {
+        ordPdfInCorso--;
+    }
 }
 
 async function ordDriveChiama(corpo) {
@@ -4356,6 +4388,15 @@ async function ordDriveChiama(corpo) {
 
 const ordDriveInCorso = {};   // id ordine -> true mentre salva
 const ordDriveErrore = {};    // id ordine -> ultimo errore
+
+// dic 2026: dopo il salvataggio la copia d'archivio parte qualche secondo dopo (intanto si puo' aprire il PDF,
+// che poi viene riusato) e mai mentre si sta creando un altro PDF
+function ordSalvaSuDriveDopo(id) {
+    setTimeout(async () => {
+        for (let k = 0; k < 60 && ordPdfInCorso > 0; k++) await new Promise(r => setTimeout(r, 500));
+        ordSalvaSuDrive(id);
+    }, 4000);
+}
 
 async function ordSalvaSuDrive(id) {
     const o = ordOrdini.find(x => x.id === id);
