@@ -1,5 +1,8 @@
 # Changelog App Magazzino
 
+## v9.8.2 - 2026-12-24 (PRODUZIONE)
+velocità crazione ord pdf
+
 ## v9.8.1 - 2026-12-21 (PRODUZIONE)
 ok incasso
 
